@@ -69,28 +69,56 @@
      ['Recibe: ______________________________      Fecha y hora: ______________________________','Disponibilidad / observaciones: _________________________________________________________']
   };
  }
+ function supplyForm(record,f,brand={}){
+  const c=record.caseRow;
+  const date=(value)=>/^\d{4}-\d{2}-\d{2}$/.test(value||'')?value.split('-').reverse().join('/'):value;
+  const rows=(record.items||[]).filter(x=>['Material','Insumo'].includes(x.type))
+   .map((x,i)=>[i+1,x.description,x.specification,x.quantity,x.unit]);
+  while(rows.length<6)rows.push([rows.length+1,'','','','']);
+  return {layout:'supply-form',title:'Solicitud de insumos para procedimientos quirúrgicos',
+   institution:brand.name||f.institution||'',logo:brand.logo||'',code:'FR-CE-001',
+   paper:'letter',orientation:'portrait',color:brand.color||f.color,
+   fields:[
+    {label:'Paciente',value:c.paciente,wide:true},{label:'Documento',value:c.documento},{label:'Edad',value:c.edad},
+    {label:'Historia clínica'},{label:'Caso interno',value:record.id},
+    {label:'Fecha de cirugía',value:date(c.fecha)},{label:'Hora',value:c.hora},
+    {label:'Quirófano',value:c.qno},{label:'Especialidad',value:c.especialidad,wide:true},{label:'CUPS',value:c.cups},
+    {label:'Cirujano',value:c.especialista,wide:true},{label:'Instrumentador',wide:true},
+    {label:'Procedimiento',value:c.procedimiento,full:true}
+   ],
+   head:['N.º','Insumo o material','Referencia / especificación','Cant.','Unidad'],
+   sections:[{rows}],
+   followup:[
+    {name:'Solicitado por',fields:['Nombre y firma','Fecha y hora']},
+    {name:'Farmacia',fields:['Nombre y firma','Fecha y hora'],options:['Disponible','Solicitar compra']},
+    {name:'Compras',fields:['Proveedor','Fecha de entrega']}
+   ]};
+ }
  function internalForm(kind){
   if(!record?.caseRow)return alert('Abra de nuevo el caso.','error');
   if(!window.confirm('El formato contiene datos del paciente. Úselo solo dentro de la institución. ¿Continuar?'))return;
   const c=record.caseRow,f=format(),support=kind==='instrumental';
-  const items=(record.items||[]).filter(x=>support?['Instrumental','Soporte'].includes(x.type):['Material','Insumo'].includes(x.type));
+  if(!support){
+   const logo=$('programBrandLogo'),brandName=$('programInstitutionName')?.textContent;
+   const brand={name:brandName==='Cirugía'?'':brandName,logo:logo&&!logo.hidden?logo.getAttribute('src'):'',color:getComputedStyle(document.body).getPropertyValue('--qx-ui-accent').trim()};
+   const model=supplyForm(record,f,brand);
+   close('programMaterialModal');window.QxProgramPrint.printReport(model);
+   post('print',{mode:'materials',ref:c.fecha}).catch(()=>{});
+   return;
+  }
+  const items=(record.items||[]).filter(x=>['Instrumental','Soporte'].includes(x.type));
   const blank='________________',line=(v)=>String(v??'').trim()||blank,qty=x=>x.quantity+' '+x.unit;
-  const model={title:support?'Solicitud de instrumental y soportes especiales':'Solicitud de insumos quirúrgicos',institution:f.institution||'',
-   code:support?'FR-CE-002':'FR-CE-001',version:'',date:c.fecha,meta:'Caso interno: '+record.id,issueLabel:'Uso interno · No enviar a proveedores',paper:'letter',orientation:'portrait',color:f.color,confidential:true,
-   intro:['Paciente: '+line(c.paciente)+' · Documento: '+line(c.documento)+(support?'':' · Edad: '+line(c.edad)),
+  const model={title:'Solicitud de instrumental y soportes especiales',institution:f.institution||'',
+   code:'FR-CE-002',version:'',date:c.fecha,meta:'Caso interno: '+record.id,issueLabel:'Uso interno · No enviar a proveedores',paper:'letter',orientation:'portrait',color:f.color,confidential:true,
+   intro:['Paciente: '+line(c.paciente)+' · Documento: '+line(c.documento),
     'Historia clínica: '+blank,'Fecha y hora de cirugía: '+line(c.fecha)+' · '+line(c.hora),
     'Especialidad: '+line(c.especialidad)+' · Cirujano: '+line(c.especialista)+' · Sala: '+line(c.qno),
-    ...(support?[]:['Instrumentador: '+blank]),
     'Procedimiento: '+line(c.procedimiento)],
-   head:support?['Cantidad','Instrumental o soporte','Caja / referencia','Observaciones']:['Cantidad','Insumo','Referencia','Observaciones'],
-   sections:[{name:support?'Instrumental y soportes solicitados':'Material solicitado',rows:items.length?items.map(x=>[qty(x),x.description,x.specification,'']):[['','','',''],['','','',''],['','','','']]}],
-   notes:support?['Soportes: □ VAC  □ Torre especial  □ Microscopio  □ Motor  □ Arco en C  □ Navegación  □ Otro',
+   head:['Cantidad','Instrumental o soporte','Caja / referencia','Observaciones'],
+   sections:[{name:'Instrumental y soportes solicitados',rows:items.length?items.map(x=>[qty(x),x.description,x.specification,'']):[['','','',''],['','','',''],['','','','']]}],
+   notes:['Soportes: □ VAC  □ Torre especial  □ Microscopio  □ Motor  □ Arco en C  □ Navegación  □ Otro',
       'Justificación del soporte: __________________________________________________________',
       'Central de Esterilización: □ Disponible  □ Solicitud enviada a Compras     Fecha y firma: ____________________',
-      'Compras: Proveedor: _____________________  Fecha de entrega: _____________________',
-      'Observaciones: __________________________________________________________________']:
-     ['Solicitado por: __________________________  Fecha: ______________  Firma: __________________',
-      'Revisado por Farmacia: □ Disponible  □ Solicitar compra     Fecha y firma: ____________________',
       'Compras: Proveedor: _____________________  Fecha de entrega: _____________________',
       'Observaciones: __________________________________________________________________']
   };
@@ -128,5 +156,7 @@
   $('materialReportPrint').onclick=e=>request(e.currentTarget,'materials');
   $('materialPurchasePrint').onclick=e=>request(e.currentTarget,'purchase');
  }
- window.QxProgramMaterials={mount,edit,clear,reportModel};
+ const exports={mount,edit,clear,reportModel,supplyForm};
+ if(typeof window!=='undefined')window.QxProgramMaterials=exports;
+ if(typeof module!=='undefined')module.exports=exports;
 })();

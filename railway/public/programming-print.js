@@ -31,6 +31,36 @@
       #qx-print-report tr{break-inside:avoid}
       #qx-print-report .qx-print-page+.qx-print-page{break-before:page}
       #qx-print-report .qx-print-confidential{font-size:8pt;margin-top:6pt;color:#394964}
+      #qx-print-report .qx-supply{--form-accent:#293b55;color:#1e2831}
+      #qx-print-report .qx-supply header{display:grid;grid-template-columns:minmax(0,1fr) 106pt;gap:14pt;align-items:center;padding:0 0 10pt;margin:0 0 12pt;border-bottom:1.6pt solid var(--form-accent)}
+      #qx-print-report .qx-supply-brand{display:flex;gap:10pt;align-items:center}
+      #qx-print-report .qx-supply-logo{display:block;max-width:72pt;max-height:40pt;object-fit:contain}
+      #qx-print-report .qx-supply h1{font-size:16pt;line-height:1.12;margin:3pt 0 0;color:#1e2831}
+      #qx-print-report .qx-supply-meta{border-left:.5pt solid #aab3b9;padding-left:10pt;font-size:8pt;line-height:1.45}
+      #qx-print-report .qx-supply-kicker{font-size:8pt;text-transform:uppercase;font-weight:700;letter-spacing:.06em;color:var(--form-accent)}
+      #qx-print-report .qx-supply h2{font-size:10pt;margin:12pt 0 5pt}
+      #qx-print-report .qx-supply-data{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:.5pt solid #aab3b9;border-left:.5pt solid #aab3b9}
+      #qx-print-report .qx-supply-field{display:block;min-width:0;padding:4pt 6pt;min-height:32pt;box-sizing:border-box;border-right:.5pt solid #aab3b9;border-bottom:.5pt solid #aab3b9;overflow-wrap:anywhere}
+      #qx-print-report .qx-supply-field.wide{grid-column:span 2}
+      #qx-print-report .qx-supply-field.full{grid-column:1/-1}
+      #qx-print-report .qx-supply-field span:first-child{display:block;font-size:8.5pt;color:#47545d}
+      #qx-print-report .qx-supply-value{display:block;margin-top:2pt;font-weight:700;font-size:10pt}
+      #qx-print-report .qx-supply table{table-layout:fixed}
+      #qx-print-report .qx-supply th,#qx-print-report .qx-supply td{border-color:#aab3b9;padding:4pt 5pt;box-sizing:border-box}
+      #qx-print-report .qx-supply td{height:23pt}
+      #qx-print-report .qx-supply th:first-child,#qx-print-report .qx-supply td:first-child{text-align:center;width:5%}
+      #qx-print-report .qx-supply th:nth-child(2){width:37%}
+      #qx-print-report .qx-supply th:nth-child(3){width:32%}
+      #qx-print-report .qx-supply th:nth-child(4){width:10%}
+      #qx-print-report .qx-supply td:nth-child(4){text-align:right}
+      #qx-print-report .qx-supply-followup{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6pt;break-inside:avoid}
+      #qx-print-report .qx-supply-followup section{border:.5pt solid #aab3b9;padding:6pt;break-inside:avoid}
+      #qx-print-report .qx-supply-followup h3{margin:0 0 5pt;font-size:9pt}
+      #qx-print-report .qx-supply-followup p{padding-top:13pt;border-bottom:.5pt solid #c1c7cb;margin:0 0 4pt;font-size:8pt}
+      #qx-print-report .qx-supply-options{display:flex;flex-wrap:wrap;gap:4pt 8pt;font-size:7.5pt}
+      #qx-print-report .qx-supply-options i{display:inline-block;vertical-align:-1pt;border:.6pt solid #4e5961;width:7pt;height:7pt;margin-right:3pt}
+      #qx-print-report .qx-supply-observations{height:48pt;border:.5pt solid #aab3b9;break-inside:avoid}
+      #qx-print-report .qx-supply-foot{font-size:8pt;border-top:.5pt solid #aab3b9;color:#47545d;margin-top:10pt;padding-top:4pt}
     }
     .qx-print-controls{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-bottom:.6rem}
     .qx-print-controls[hidden],.qx-print-controls [hidden]{display:none!important}
@@ -131,10 +161,48 @@
     document.title=printing.oldTitle;
     printing=null;
   }
+  function renderSupplyForm(model){
+    const page=elem("section",undefined,"qx-print-page qx-supply"),header=elem("header");
+    if(/^#[0-9a-f]{6}$/i.test(model.color||""))page.style.setProperty("--form-accent",model.color);
+    const brand=elem("div",undefined,"qx-supply-brand"),labels=elem("div"),metadata=elem("div",undefined,"qx-supply-meta");
+    if(/^data:image\/png;base64,[A-Za-z0-9+/=]{1,350000}$/.test(model.logo||"")){
+      const logo=elem("img",undefined,"qx-supply-logo");logo.src=model.logo;logo.alt="";brand.append(logo);
+    }
+    labels.append(elem("div",model.institution||"Servicio de cirugía","qx-supply-kicker"),elem("h1",model.title));
+    brand.append(labels);
+    metadata.append(elem("p","Código: "+model.code),elem("p","Versión: __________"),elem("p","Vigencia: __________"));
+    header.append(brand,metadata);page.append(header,elem("h2","Datos del procedimiento"));
+    const data=elem("div",undefined,"qx-supply-data");
+    for(const field of model.fields){
+      const box=elem("div",undefined,"qx-supply-field"+(field.full?" full":field.wide?" wide":""));
+      box.append(elem("span",field.label),elem("span",field.value,"qx-supply-value"));data.append(box);
+    }
+    page.append(data,elem("h2","Insumos solicitados"));
+    const table=elem("table"),thead=elem("thead"),tr=elem("tr"),tbody=elem("tbody");
+    for(const label of model.head){const th=elem("th",label);th.scope="col";tr.append(th)}
+    thead.append(tr);
+    for(const row of model.sections[0].rows){const line=elem("tr");for(const value of row)line.append(elem("td",value));tbody.append(line)}
+    table.append(thead,tbody);page.append(table,elem("h2","Observaciones"),elem("div",undefined,"qx-supply-observations"));
+    page.append(elem("h2","Gestión de la solicitud"));
+    const grid=elem("div",undefined,"qx-supply-followup");
+    for(const step of model.followup){
+      const cell=elem("section");cell.append(elem("h3",step.name));
+      if(step.options?.length){
+        const choices=elem("div",undefined,"qx-supply-options");
+        for(const option of step.options){const label=elem("span");label.append(elem("i"),document.createTextNode(option));choices.append(label)}
+        cell.append(choices);
+      }
+      for(const label of step.fields)cell.append(elem("p",label));
+      grid.append(cell);
+    }
+    page.append(grid,elem("footer","Uso interno · Información confidencial · No enviar a proveedores","qx-supply-foot"));
+    return page;
+  }
   function printDoc(model){
     stopPrint();
     const report=elem("main"); report.id="qx-print-report"; report.setAttribute("aria-hidden","true");
-    for(const section of model.sections){
+    if(model.layout==="supply-form")report.append(renderSupplyForm(model));
+    else for(const section of model.sections){
       const page=elem("section",undefined,"qx-print-page"),header=elem("header");
       header.style.borderBottomColor=model.color;
       if(model.code||model.version||model.publishedDate){

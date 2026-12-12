@@ -43,3 +43,25 @@ test("mantiene la revisión emitida en la versión imprimible",()=>{
   });
   assert.match(model.issueLabel,/Rev\. 2/);
 });
+
+test("FR-CE-001 keeps surgical supplies and materials separate from instruments and preserves handwriting space",()=>{
+  const {supplyForm}=require("../public/programming-materials.js");
+  const row={paciente:"Paciente ficticio",fecha:"2026-12-18",cups:"DEMO"};
+  const items=[
+    {type:"Insumo",description:"Apósito",specification:"Ref. 001",quantity:2,unit:"unidad"},
+    {type:"Material",description:"Material B",quantity:3,unit:"paquete"},
+    {type:"Instrumental",description:"Caja A"},
+    {type:"Soporte",description:"Equipo B"}
+  ];
+  const result=supplyForm({id:"DEMO-01",caseRow:row,items},{institution:"Institución genérica"},{name:"Clínica ficticia",color:"#17615E"});
+  assert.equal(result.code,"FR-CE-001");
+  assert.equal(result.layout,"supply-form");
+  assert.equal(result.institution,"Clínica ficticia");
+  assert.equal(result.fields.find(x=>x.label==="Fecha de cirugía").value,"18/12/2026");
+  assert.equal(result.fields.find(x=>x.label==="Historia clínica").value,undefined);
+  assert.deepEqual(result.sections[0].rows[0],[1,"Apósito","Ref. 001",2,"unidad"]);
+  assert.deepEqual(result.sections[0].rows[5],[6,"","","",""]);
+  assert.equal(result.sections[0].rows.length,6);
+  assert.doesNotMatch(JSON.stringify(result),/Caja A|Equipo B/);
+  assert.equal(supplyForm({caseRow:row,items:Array(30).fill(items[0])},{}).sections[0].rows.length,30);
+});
