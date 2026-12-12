@@ -61,16 +61,15 @@
  #qx-print-report .qx-con-footer span:last-child{text-align:right}
  #qx-print-report .qx-consolidated-sheet .consolidated{width:100%;border-collapse:collapse;margin:0}
  #qx-print-report .qx-consolidated-sheet .consolidated td,#qx-print-report .qx-consolidated-sheet .consolidated th{border:.35pt solid color-mix(in srgb,var(--print-accent) 28%,white);font-size:8pt;padding:0 1.5pt;text-align:center}
- #qx-print-report .qx-consolidated-sheet .consolidated thead th:not(.void){background:color-mix(in srgb,var(--print-accent) 65%,#131a22)!important;color:white!important;height:29pt;text-transform:uppercase}
+ #qx-print-report .qx-consolidated-sheet .consolidated thead th{background:color-mix(in srgb,var(--print-accent) 65%,#131a22)!important;color:white!important;height:29pt;text-transform:uppercase}
  #qx-print-report .qx-consolidated-sheet .consolidated .qx-roster-label{width:76pt}
  #qx-print-report .qx-consolidated-sheet .consolidated .qx-roster-label:nth-child(2){width:91pt}
  #qx-print-report .qx-consolidated-sheet .consolidated .qx-con-room{background:color-mix(in srgb,var(--print-accent) 19%,white)!important;font-size:12pt;vertical-align:middle}
  #qx-print-report .qx-consolidated-sheet .consolidated tbody:nth-of-type(even) .qx-con-room{background:color-mix(in srgb,var(--print-accent) 26%,white)!important}
  #qx-print-report .qx-consolidated-sheet .consolidated tbody tr:first-child>*{border-top:.8pt solid var(--print-accent)}
- #qx-print-report .qx-consolidated-sheet .consolidated tbody tr:nth-child(even) td:not(.void){background:color-mix(in srgb,var(--print-accent) 5%,white)}
+ #qx-print-report .qx-consolidated-sheet .consolidated tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--print-accent) 5%,white)}
  #qx-print-report .qx-consolidated-sheet .consolidated tbody tr{height:var(--qx-hour-height);break-inside:avoid}
- #qx-print-report .qx-consolidated-sheet .consolidated tbody td{overflow-wrap:anywhere;vertical-align:top}
- #qx-print-report .qx-consolidated-sheet .consolidated tbody td.void{background:#e3e7e7}
+ #qx-print-report .qx-consolidated-sheet .consolidated tbody td{background:transparent;overflow-wrap:anywhere;vertical-align:top}
  #qx-print-report .qx-con-surgical,#qx-print-report .qx-con-anesthesia{min-height:calc(var(--qx-hour-height) / 2 - .6pt);padding:.3pt 0}
  #qx-print-report .qx-con-surgical{border-bottom:.35pt solid color-mix(in srgb,var(--print-accent) 24%,white)}
  #qx-print-report .qx-con-anesthesia .pending{font-weight:700}

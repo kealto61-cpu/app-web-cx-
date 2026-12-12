@@ -126,6 +126,7 @@
   for(const k of model.head){const th=e('th',k,'qx-roster-label');th.scope='col';headers.append(th);}
   for(const day of model.days){
    const th=e('th','','qx-roster-day'+(day.valid?'':' void'));th.scope='col';
+   if(!day.valid)th.setAttribute('aria-label',day.number+': día no aplicable');
    th.append(e('b',day.number),e('small',day.label));headers.append(th);
   }
   thead.append(headers);tbl.append(thead);
@@ -137,23 +138,21 @@
    const hour=e('th',row.labels[1],'qx-con-hour');hour.scope='row';tr.append(hour);
    for(const cell of row.cells){
     const td=e('td','',cell===null?'void':'');
-    if(cell!==null){
-     const top=e('div','','qx-con-surgical'),bottom=e('div','','qx-con-anesthesia'),staff=new Map();
-     for(const event of cell){
-      if(event.heading){const x=e('div');x.append(e('b',event.heading),e('small',join(event.specialty,event.range)));top.append(x);}
-      for(const a of event.anesthesia||[])staff.set(a.name+'|'+a.range,a);
-     }
-     for(const a of staff.values()){const x=e('div');x.append(e('b',a.name),e('small',a.range));bottom.append(x);}
-     if(cell.some(x=>x.pending))bottom.append(e('small','Pendiente asignar anestesiólogo','pending'));
-     td.append(top,bottom);
+    const top=e('div','','qx-con-surgical'),bottom=e('div','','qx-con-anesthesia'),staff=new Map();
+    for(const event of cell||[]){
+     if(event.heading){const x=e('div');x.append(e('b',event.heading),e('small',join(event.specialty,event.range)));top.append(x);}
+     for(const a of event.anesthesia||[])staff.set(a.name+'|'+a.range,a);
     }
+    for(const a of staff.values()){const x=e('div');x.append(e('b',a.name),e('small',a.range));bottom.append(x);}
+    if(cell?.some(x=>x.pending))bottom.append(e('small','Pendiente asignar anestesiólogo','pending'));
+    td.append(top,bottom);
     tr.append(td);
    }
    body.append(tr);
   }
   page.append(tbl);
   if(!section.rows.length)page.append(e('p','Sin asignaciones para este mes.'));
-  page.append(e('p','Especialista, especialidad y horario arriba; anestesiólogo y horario abajo.','qx-con-caption'),
+  page.append(e('p','Arriba: especialista, especialidad y horario. Abajo: anestesiólogo y horario. Las fechas que no existen en el mes quedan vacías.','qx-con-caption'),
    labeledRows([['Usuario que realiza la gestión','________________________'],['Fecha y hora','________________________']],'qx-con-meta qx-con-signoff'));
   const footer=e('footer','','qx-con-footer');footer.append(e('span','Uso interno restringido.'),e('span',model.code+' V'+model.version));page.append(footer);
  }
