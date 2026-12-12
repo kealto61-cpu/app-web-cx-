@@ -5,11 +5,18 @@
   "type": "module",
   "scripts": {
     "start": "bun run server.ts",
-    "test": "bun test"
+    "test": "bun test",
+    "vendor:prepare": "bun run scripts/prepare-reader-assets.ts"
   },
   "dependencies": {
     "postgres": "^3.4.7",
-    "web-push": "^3.6.7"
+    "web-push": "^3.6.7",
+    "@e965/xlsx": "0.20.3",
+    "@tesseract.js-data/spa": "1.0.0",
+    "jspdf-autotable": "3.8.4",
+    "pdfjs-dist": "5.6.205",
+    "tesseract.js": "7.0.0",
+    "tesseract.js-core": "7.0.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8"

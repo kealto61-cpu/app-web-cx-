@@ -1,3 +1,5 @@
+import {serveReaderAsset} from "./reader-assets.ts";
+import {PIN_ALGORITHM,hashPin,verifyPin,challengeHash,validChallenge,newCode,validEmail,sendSecurityCode,newTotpSecret,sealSecret,openSecret,totpStep,consumeSecond,generateRecoveryCodes} from './auth-security.ts';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {simulationSchema} from './simulation-schema.ts';
 import {PRIMARY_SITE,ident,siteRows,initSites,siteAdmin,chooseSite,siteGrants,inSite,adaptSiteSql} from './sites.ts';
@@ -145,7 +147,7 @@ const SECURITY_HEADERS={
   "referrer-policy":"no-referrer",
   "permissions-policy":"camera=(), microphone=(), geolocation=()",
   "strict-transport-security":"max-age=31536000; includeSubDomains",
-  "content-security-policy":"default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob: https://cdnjs.cloudflare.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+  "content-security-policy":"default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
 };
 function withSecurity(headers={}){return Object.assign({},SECURITY_HEADERS,headers)}
 function json(data,status=200,headers={}){return new Response(JSON.stringify(data),{status,headers:withSecurity(Object.assign({"content-type":"application/json; charset=utf-8","cache-control":"no-store"},headers))})}
@@ -155,7 +157,6 @@ function b64(v){return Buffer.from(v).toString("base64url")}function sign(p){con
 function verify(t){try{const [b,s]=String(t||"").split(".");if(!b||!s)return null;const e=createHmac("sha256",sessionKey).update(b).digest(),g=Buffer.from(s,"base64url");if(e.length!==g.length||!timingSafeEqual(e,g))return null;const p=JSON.parse(Buffer.from(b,"base64url").toString("utf8"));return p.exp&&Date.now()<p.exp?p:null}catch{return null}}
 function cookies(req){const o={};(req.headers.get("cookie")||"").split(";").forEach(x=>{const i=x.indexOf("=");if(i>0)o[x.slice(0,i).trim()]=decodeURIComponent(x.slice(i+1).trim())});return o}
 function sess(req){return verify(cookies(req).qx_session||"")}function sha(v){return createHash("sha256").update(String(v||"")).digest("hex")}
-function secureHash(pin,salt,pepper){let acc=String(pin||"")+"|"+String(salt||"");for(let i=0;i<600;i++)acc=createHmac("sha256",pepper+"|"+salt+"|"+i).update(acc).digest("hex");return acc}
 function eqHex(a,b){try{const x=Buffer.from(String(a||""),"hex"),y=Buffer.from(String(b||""),"hex");return x.length===y.length&&timingSafeEqual(x,y)}catch{return false}}
 function safeDate(s){return /^\d{4}-\d{2}-\d{2}$/.test(s||"")?s:new Date().toLocaleDateString("en-CA",{timeZone:"America/Bogota"})}
 function norm(s){return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toUpperCase()}
@@ -246,17 +247,16 @@ function validPin(pin){
   if(/^\d+$/.test(p)&&("0123456789012345".includes(p)||"9876543210987654".includes(p)))return false;
   return true;
 }
-function hashRailwayPin(pin,salt){return secureHash(pin,salt,AUTH_PEPPER_V2)}
-function verifyUserPinPayload(u,pin){
-  const hash=String(u["HASH PIN"]||""),salt=String(u["SALT PIN"]||""),algo=String(u["ALGORITMO PIN"]||"");
-  if(!salt||algo!=="RAILWAY_V2")return false;
-  return eqHex(hashRailwayPin(pin,salt),hash);
+function hashRailwayPin(pin){return hashPin(pin,AUTH_PEPPER_V2)}
+function verifyUserPinPayload(u,pin){return verifyPin(u,pin,AUTH_PEPPER_V2)}
+async function rehashPin(user,pin){
+ user["HASH PIN"]=await hashRailwayPin(pin);user["SALT PIN"]="";user["ALGORITMO PIN"]=PIN_ALGORITHM;
 }
 function parseBlockedUntil(v){
   const t=Date.parse(String(v||""));
   return Number.isFinite(t)?t:0;
 }
-async function registerLoginFailurePayload(payload){
+async function registerLoginFailurePayload(payload,db){
   const u=Object.assign({},payload||{});
   const failures=Number(u["INTENTOS FALLIDOS"]||0)+1;
   let blocked="";
@@ -268,19 +268,20 @@ async function registerLoginFailurePayload(payload){
   u["INTENTOS FALLIDOS"]=String(failures);
   u["BLOQUEADO HASTA"]=blocked;
   u["ACTUALIZADO EN"]=nowBog();
-  await patchUserRow(String(u["ID USUARIO"]||""),u);
+  await patchUserRow(String(u["ID USUARIO"]||""),u,db);
   return u;
 }
-async function clearLoginFailuresPayload(payload){
+async function clearLoginFailuresPayload(payload,db){
   const u=Object.assign({},payload||{});
   u["INTENTOS FALLIDOS"]="0";
   u["BLOQUEADO HASTA"]="";
   u["ÚLTIMO INGRESO"]=nowBog();
   u["ACTUALIZADO EN"]=nowBog();
-  await patchUserRow(String(u["ID USUARIO"]||""),u);
+  await patchUserRow(String(u["ID USUARIO"]||""),u,db);
   return u;
 }
 
+const dummyPinHash=await hashRailwayPin(randomBytes(8).toString("hex"));
 async function authDelay(){await Bun.sleep(400)}
 function isAdminSession(s){return ["SUPERADMIN","ADMIN"].includes(String(s?.role||"").toUpperCase())}
 async function getRolePermissions(roleCode){
@@ -502,7 +503,6 @@ async function bootstrapStandalone(){
     if(!username||!name||!validPin(pin)){
       throw new Error('Database has no users. Set BOOTSTRAP_ADMIN_USER, BOOTSTRAP_ADMIN_NAME and a valid BOOTSTRAP_ADMIN_PIN.');
     }
-    const salt='BOOTSTRAP-'+randomUUID().replace(/-/g,'').toUpperCase();
     const userId='USR-'+randomUUID().replace(/-/g,'').slice(0,12).toUpperCase();
     const user={
       'ID USUARIO':userId,
@@ -510,9 +510,9 @@ async function bootstrapStandalone(){
       'NOMBRE':name,
       'ROL':'SUPERADMIN',
       'ESTADO':'ACTIVO',
-      'HASH PIN':hashRailwayPin(pin,salt),
-      'SALT PIN':salt,
-      'ALGORITMO PIN':'RAILWAY_V2',
+      'HASH PIN':await hashRailwayPin(pin),
+      'SALT PIN':'',
+      'ALGORITMO PIN':PIN_ALGORITHM,
       'VERSIÓN SESIÓN':'1',
       'CAMBIO PIN REQUERIDO':'NO',
       'CREADO EN':nowBog(),
@@ -611,11 +611,102 @@ await institutionDb.unsafe(`insert into qx_program_patient(document,name,phone,s
  on conflict(document) do nothing`);
 
 await rotateWeakTrackingTokensAtStartup();
+const accountAttempts=new Map();
+function accountRateAllowed(req,server){return allowRate(accountAttempts,requestIp(req,server),25,10*60000)}
+function sameAuthOrigin(req,url){
+ const origin=req.headers.get('origin');if(!origin)return true;
+ try{return new URL(origin).host===url.host&&['http:','https:'].includes(new URL(origin).protocol)}catch{return false}
+}
+async function handleAccountSecurity(req,url,session=null){
+ const path=url.pathname.slice('/api/account/'.length),b=req.method==='POST'?(await body(req))||{}:{};
+ const emailReady=Boolean(Bun.env.QX_RESEND_API_KEY&&Bun.env.QX_AUTH_EMAIL_FROM);
+ const fail=(error,status=400)=>({error,status});
+ const tokenMessage={ok:true,message:'Si la cuenta tiene un correo verificado, recibirá un código.'};
+ const result=await institutionDb.begin(async db=>{
+  const rows=session?await db.unsafe("select user_id,payload from qx_users where user_id=$1 for update",[session.uid]):
+   await db.unsafe("select user_id,payload from qx_users where username=$1 for update",[String(b.user||'').trim().toLowerCase().slice(0,40)]);
+  const row=rows[0],u=row?.payload,uid=row?.user_id;
+  if(!u||norm(u['ESTADO'])!=='ACTIVO')return path==='recovery-request'?tokenMessage:fail('No se pudo validar la solicitud.');
+  const ver=String(u['VERSIÓN SESIÓN']||'1');
+  if(session&&String(session.ver)!==ver)return fail('La sesión cambió. Inicie sesión nuevamente.',401);
+  const code=String(b.code||'').trim(),otp=String(b.otp||'').trim();
+  const save=async()=>await patchUserRow(uid,u,db);
+  const challenge=(value,kind)=>({hash:challengeHash(value,AUTH_PEPPER_V2,uid,kind),exp:Date.now()+15*60000,version:ver});
+  const valid=(stored,kind)=>validChallenge(stored,code,AUTH_PEPPER_V2,uid,kind,ver);
+  const authorize=async()=>await verifyUserPinPayload(u,String(b.currentPin||''))&&consumeSecond(u,otp,AUTH_PEPPER_V2,uid);
+  if(path==='security'&&session&&req.method==='GET')return {ok:true,mfa:Boolean(u['MFA SECRET']),emailReady,recoveryVerified:Boolean(u['RECOVERY EMAIL']),backupCount:Array.isArray(u['MFA BACKUP'])?u['MFA BACKUP'].length:0};
+  if(req.method!=='POST')return fail('Método no permitido.',405);
+  if(!session&&path==='recovery-request'){
+   if(!emailReady||!validEmail(String(u['RECOVERY EMAIL']||'')))return tokenMessage;
+   if(Number(u['RECOVERY REQUEST']?.issued||0)>Date.now()-60000)return tokenMessage;
+   const next=newCode();u['RECOVERY REQUEST']={...challenge(next,'reset'),issued:Date.now()};await save();
+   return {...tokenMessage,delivery:{email:u['RECOVERY EMAIL'],purpose:'reset' as const,code:next}};
+  }
+  if(!session&&path==='recovery-reset'){
+   if(!validPin(b.newPin))return fail('El nuevo PIN debe tener de 6 a 16 letras y números.');
+   if(!u['RECOVERY EMAIL']||!valid(u['RECOVERY REQUEST'],'reset'))return fail('Código de recuperación inválido o vencido.');
+   if(u['MFA SECRET']&&!otp)return {requiresOtp:true};
+   if(!consumeSecond(u,otp,AUTH_PEPPER_V2,uid))return fail('Código de autenticación incorrecto.');
+   await rehashPin(u,String(b.newPin));delete u['RECOVERY REQUEST'];delete u['RECOVERY ENROLL'];delete u['MFA ENROLL'];
+   u['BLOQUEADO HASTA']='';u['INTENTOS FALLIDOS']='0';u['CAMBIO PIN REQUERIDO']='NO';u['PIN ACTUALIZADO EN']=nowBog();
+   u['VERSIÓN SESIÓN']=String(Number(ver)+1);await save();return {ok:true,auditUid:uid,auditAction:'RECUPERAR PIN'};
+  }
+  if(!session)return fail('Solicitud no autorizada.',401);
+  if(path==='email-start'){
+   if(!emailReady)return fail('El servicio de correo institucional aún no está configurado.',503);
+   const email=String(b.email||'').trim().toLowerCase();
+   if(!validEmail(email))return fail('Ingrese un correo válido.');
+   if(Number(u['RECOVERY ENROLL']?.issued||0)>Date.now()-60000)return fail('Espera un minuto antes de reenviar el código.',429);
+   if(!await authorize())return fail('PIN o segundo factor incorrecto.',401);
+   const next=newCode();u['RECOVERY ENROLL']={...challenge(next,'verify'),email,issued:Date.now()};await save();
+   return {ok:true,delivery:{email,purpose:'verify' as const,code:next}};
+  }
+  if(path==='email-confirm'){
+   const c=u['RECOVERY ENROLL'];
+   if(!valid(c,'verify'))return fail('Código de verificación inválido o vencido.');
+   u['RECOVERY EMAIL']=c.email;delete u['RECOVERY ENROLL'];delete u['RECOVERY REQUEST'];await save();
+   return {ok:true,auditUid:uid,auditAction:'VERIFICAR CORREO DE RECUPERACIÓN'};
+  }
+  if(path==='mfa-start'){
+   if(u['MFA SECRET'])return fail('El autenticador ya está activo.');
+   if(!await authorize())return fail('PIN incorrecto.',401);
+   const secret=newTotpSecret();
+   u['MFA ENROLL']={secret:sealSecret(secret,AUTH_PEPPER_V2,uid),exp:Date.now()+10*60000,version:ver};await save();
+   const label=encodeURIComponent('Cirugía Institucional:'+u['USUARIO']);
+   return {ok:true,secret,uri:'otpauth://totp/'+label+'?secret='+secret+'&issuer=Cirug%C3%ADa%20Institucional&digits=6&period=30'};
+  }
+  if(path==='mfa-confirm'){
+   const c=u['MFA ENROLL'];if(u['MFA SECRET']||!c||c.version!==ver||c.exp<=Date.now())return fail('Inicie una nueva configuración del autenticador.');
+   if(!await verifyUserPinPayload(u,String(b.currentPin||'')))return fail('PIN incorrecto.',401);
+   const step=totpStep(openSecret(c.secret,AUTH_PEPPER_V2,uid),otp);
+   if(step===null)return fail('Código del autenticador incorrecto.');
+   const recovery=generateRecoveryCodes(AUTH_PEPPER_V2,uid);u['MFA SECRET']=c.secret;u['MFA LAST']=step;u['MFA BACKUP']=recovery.hashes;
+   delete u['MFA ENROLL'];delete u['RECOVERY ENROLL'];delete u['RECOVERY REQUEST'];
+   u['VERSIÓN SESIÓN']=String(Number(ver)+1);await save();return {ok:true,recoveryCodes:recovery.codes,auditUid:uid,auditAction:'HABILITAR AUTENTICADOR'};
+  }
+  if(path==='mfa-disable'){
+   if(!u['MFA SECRET'])return fail('El autenticador no está activo.');
+   if(!await authorize())return fail('PIN o segundo factor incorrecto.',401);
+   for(const field of ['MFA SECRET','MFA BACKUP','MFA LAST','MFA ENROLL','RECOVERY ENROLL','RECOVERY REQUEST'])delete u[field];
+   u['VERSIÓN SESIÓN']=String(Number(ver)+1);await save();return {ok:true,auditUid:uid,auditAction:'DESHABILITAR AUTENTICADOR'};
+  }
+  return fail('Acción no disponible.',404);
+ });
+ const {delivery,status=200,auditUid,auditAction,...payload}=result as any;
+ if(delivery){
+  const sent=await sendSecurityCode(Bun.env,delivery.email,delivery.purpose,delivery.code);
+  if(!sent&&session)return json({error:'No se pudo entregar el correo. Intenta nuevamente.'},503);
+ }
+ if(auditAction)await audit(session,auditAction,'USUARIOS',auditUid,'Cambio de seguridad');
+ return json(payload,status);
+}
+
 Bun.serve({port:PORT,async fetch(req,server){try{
  const url=new URL(req.url);if(url.pathname==='/api/programming/identity-public'&&req.method==='GET')return json({identity:normalizeProgrammingIdentity(await readSystemConfig('IDENTIDAD PROGRAMACION',identityDefaults))||identityDefaults});if(url.pathname==="/health"){await sql.unsafe('select 1');const count=await sql.unsafe('select count(*)::int as n from qx_pasp_care_catalog');return json({ok:true,version:'6.0.0-standalone',dataMode:DATA_MODE,schema:DB_SCHEMA,push:false,educationalCards:count[0].n});}if(url.pathname==="/")return html(PAGE);
- if(['/pdf-identity.js','/approved-formats.js','/approved-formats.css','/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
+ if(['/account-security.js','/pdf-identity.js','/pasp-pdf-template.js','/pasp-pdf.js','/approved-formats.js','/approved-formats.css','/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
  if(url.pathname==='/api/care-guides-public'&&req.method==='GET'){const catalog=await sql.unsafe('select payload from qx_pasp_care_catalog'),dictionary=await sql.unsafe('select payload from qx_pasp_dictionary');return json(searchCare(catalog.map(r=>r.payload),dictionary.map(r=>r.payload),Object.fromEntries(url.searchParams),true));}
  if(url.pathname==='/api/application-settings/public'){const response=await handleApplicationSettings(req,url,{sql,session:null,json});if(response)return response;}
+ if(url.pathname.startsWith("/vendor/")&&(req.method==="GET"||req.method==="HEAD"))return await serveReaderAsset(url.pathname,withSecurity);
  if(url.pathname==="/sw.js")return textResponse(SW,"application/javascript; charset=utf-8");
  if(url.pathname==="/manifest.webmanifest")return textResponse(MANIFEST,"application/manifest+json; charset=utf-8");
  if(url.pathname==="/api/push/config")return json({enabled:PUSH_READY,publicKey:PUSH_READY?VAPID_PUBLIC_KEY:""});
@@ -645,43 +736,52 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    return json({ok:true,estadoPublico:terminal?"":publicState(c.estado,c.destino),actualizado:c.avisoFecha||c.actualizado,active:!terminal&&trackingActiveState(c.estado),terminal,aviso:c.aviso||"",avisoFecha:c.avisoFecha||""});
  }
  if(url.pathname==="/api/login"&&req.method==="POST"){
+   if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
    if(!loginRateAllowed(req,server)){await authDelay();return json({error:"Usuario o PIN incorrectos."},429)}
-   const b=await body(req),u=String(b.user||"").trim().toLowerCase(),pin=String(b.pin||"");
-   const r=await sql.unsafe("select user_id,payload from qx_users where username=$1 limit 1",[u]);
-   if(!r.length){secureHash(pin,"DUMMY-SALT",AUTH_PEPPER_V2);await authDelay();return json({error:"Usuario o PIN incorrectos."},401)}
-   let x=objectPayload(r[0].payload);
-   const blockedUntil=parseBlockedUntil(x["BLOQUEADO HASTA"]);
-   const blocked=blockedUntil>Date.now();
-   const active=norm(x["ESTADO"])==="ACTIVO";
-   const pinShape=/^[A-Za-z0-9]{6,16}$/.test(pin);
-   const ok=!blocked&&active&&pinShape&&verifyUserPinPayload(x,pin);
-   if(!ok){
-     if(active&&!blocked)x=await registerLoginFailurePayload(x);
-     await authDelay();
-     return json({error:"Usuario o PIN incorrectos."},401);
-   }
-   x=await clearLoginFailuresPayload(x);
+   const b=(await body(req))||{},u=String(b.user||"").trim().toLowerCase().slice(0,40),pin=String(b.pin||""),otp=String(b.otp||"").trim();
+   const login=await institutionDb.begin(async db=>{
+    const r=await db.unsafe("select user_id,payload from qx_users where username=$1 for update",[u]);
+    if(!r.length){await verifyUserPinPayload({"ALGORITMO PIN":PIN_ALGORITHM,"HASH PIN":dummyPinHash},pin);return null}
+    let x=objectPayload(r[0].payload);
+    const blocked=parseBlockedUntil(x["BLOQUEADO HASTA"])>Date.now(),active=norm(x["ESTADO"])==="ACTIVO";
+    const ok=!blocked&&active&&await verifyUserPinPayload(x,pin);
+    if(!ok){if(active&&!blocked)await registerLoginFailurePayload(x,db);return null}
+    if(x['MFA SECRET']&&!otp)return {requiresOtp:true};
+    if(!consumeSecond(x,otp,AUTH_PEPPER_V2,r[0].user_id)){await registerLoginFailurePayload(x,db);return null}
+    if(x['ALGORITMO PIN']!==PIN_ALGORITHM)await rehashPin(x,pin);
+    return {account:await clearLoginFailuresPayload(x,db)};
+   });
+   if(!login){await authDelay();return json({error:"Credenciales o código incorrectos."},401)}
+   if(login.requiresOtp)return json({requiresOtp:true});
+   const x=login.account;
    const p={uid:x["ID USUARIO"],user:x["USUARIO"],name:x["NOMBRE"],role:x["ROL"],ver:String(x["VERSIÓN SESIÓN"]||"1"),exp:Date.now()+SESSION_TTL};
    const t=sign(p),permissions=await getRolePermissions(p.role);
    return json({ok:true,user:p.user,name:p.name,role:p.role,permissions,mustChangePin:norm(x["CAMBIO PIN REQUERIDO"])==="SI",token:sha(t)},200,{"set-cookie":"qx_session="+encodeURIComponent(t)+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=21600"});
  }
+ if(url.pathname==='/api/account/recovery-request'||url.pathname==='/api/account/recovery-reset'){
+   if(req.method!=='POST'||!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
+   if(!accountRateAllowed(req,server))return json({error:'Espera antes de volver a intentar.'},429);
+   return await handleAccountSecurity(req,url);
+ }
  if(url.pathname==="/api/logout"&&req.method==="POST"){
    const current=sess(req);
-   if(current){
-     const hit=await findUserById(current.uid);
-     if(hit){
-       const u=Object.assign({},hit.payload);
-       u["VERSIÓN SESIÓN"]=String(Number(u["VERSIÓN SESIÓN"]||1)+1);
-       u["ACTUALIZADO EN"]=nowBog();
-       await patchUserRow(hit.user_id,u);
-     }
-   }
+   if(current)await institutionDb.begin(async db=>{
+    const hits=await db.unsafe("select user_id,payload from qx_users where user_id=$1 for update",[current.uid]);
+    const hit=hits[0];if(!hit||String(hit.payload["VERSIÓN SESIÓN"]||"1")!==String(current.ver||"1"))return;
+    const u={...hit.payload,"VERSIÓN SESIÓN":String(Number(current.ver||1)+1),"ACTUALIZADO EN":nowBog()};
+    await patchUserRow(hit.user_id,u,db);
+   });
    return json({ok:true},200,{"set-cookie":"qx_session=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0"});
  }
  const s=sess(req);if(!s)return json({error:"Sesión no autorizada o vencida."},401);const account=await findUserById(s.uid);if(!account||norm(account.payload['ESTADO'])!=='ACTIVO'||String(account.payload['VERSIÓN SESIÓN']||'1')!==String(s.ver||'1'))return json({error:'La sesión cambió. Inicie sesión nuevamente.'},401);
  const permissions=await getRolePermissions(account.payload['ROL']);s.role=account.payload['ROL'];const mustChangePin=norm(account.payload['CAMBIO PIN REQUERIDO'])==='SI';
  if(url.pathname==='/api/me')return json({valid:true,user:s.user,name:account.payload['NOMBRE']||s.name,role:s.role,permissions,mustChangePin,token:sha(cookies(req).qx_session)});
  if(mustChangePin&&url.pathname!=='/api/change-pin')return json({error:'Debe cambiar el PIN temporal antes de continuar.'},403);
+ if(url.pathname.startsWith('/api/account/')){
+  if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
+  if(req.method!=='GET'&&!accountRateAllowed(req,server))return json({error:'Espera antes de volver a intentar.'},429);
+  return await handleAccountSecurity(req,url,s);
+ }
  if(url.pathname==='/api/sites'||url.pathname==='/api/sites/rooms')return await siteAdmin(req,url,{db:institutionDb,root:DB_SCHEMA,account,s,body,json,audit,initialize:initSiteNamespace,rooms:targetRooms});
  const institutionOnly=/^\/api\/(?:users(?:\/|$)|roles(?:-admin|\/|$)|change-pin$|programming\/identity$|logistics-signature$)/.test(url.pathname);
  if(institutionOnly)return await dispatch();
@@ -756,7 +856,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  if(url.pathname==='/api/pasp/operated-cases'&&req.method==='GET'){if(DATA_MODE!=='SIMULATED')return json({error:'El módulo PASP está disponible solo con datos SIMULADOS en esta fase.'},503);if(!hasPermission(permissions,'CUIDADOS_POSTOP')&&!hasPermission(permissions,'PASP_LLAMADAS_REGISTRAR'))return permissionDenied('CUIDADOS_POSTOP');const rows=(await casesFor(url.searchParams.get('date')||'')).filter(p=>p.operado);return json({ok:true,rows,sourceKind:'SIMULADO'});}
  if(url.pathname==='/api/prophylaxis-rules'){const response=await handleProphylaxisConfiguration(req,url,{sql,session:s,json});if(response)return response;}
  if(['/api/application-settings','/api/indicator-definitions'].includes(url.pathname)){const response=await handleApplicationSettings(req,url,{sql,session:s,json});if(response)return response;}
- if(url.pathname.startsWith('/api/pasp/')){const response=await handlePasp(req,url,{sql,session:s,permissions,json,audit,outbox,findCase,mapCase,listOperatedCases:async()=>{const rows=await sql.unsafe('select payload from qx_cases order by surgery_date,surgery_time,case_id');return rows.map(r=>mapCase(r.payload)).filter(c=>c.operado)},readSystemConfig,writeSystemConfig,readApplicationSettings:()=>readApplicationSettings(sql)});if(response)return response;}
+ if(url.pathname.startsWith('/api/pasp/')){const response=await handlePasp(req,url,{sql,session:s,site:activeSite(),permissions,json,audit,outbox,findCase,mapCase,listOperatedCases:async()=>{const rows=await sql.unsafe('select payload from qx_cases order by surgery_date,surgery_time,case_id');return rows.map(r=>mapCase(r.payload)).filter(c=>c.operado)},readSystemConfig,writeSystemConfig,readApplicationSettings:()=>readApplicationSettings(sql)});if(response)return response;}
  if(url.pathname==='/api/care-guides'&&req.method==='GET'){if(!hasPermission(permissions,'CUIDADOS_POSTOP'))return permissionDenied('CUIDADOS_POSTOP');const catalog=await sql.unsafe('select payload from qx_pasp_care_catalog'),dictionary=await sql.unsafe('select payload from qx_pasp_dictionary');return json(searchCare(catalog.map(r=>r.payload),dictionary.map(r=>r.payload),Object.fromEntries(url.searchParams),false));}
  if(['/api/mci','/api/kpi','/api/download','/api/reinterventions'].includes(url.pathname)&&req.method==='GET'){
    const date=safeDate(url.searchParams.get('date')),isDownload=url.pathname==='/api/download',reportRange=isDownload?resolveReportRange(url.searchParams,date):null;
@@ -819,11 +919,18 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  if(url.pathname==="/api/change-pin"&&req.method==="POST"){
    const b=await body(req),current=String(b.currentPin||""),next=String(b.newPin||"");
    if(!validPin(next))return json({error:"El nuevo PIN debe tener de 6 a 16 letras y números."},400);
-   const hit=await findUserById(s.uid);if(!hit)return json({error:"Usuario no encontrado."},404);
-   const u=Object.assign({},hit.payload);if(!verifyUserPinPayload(u,current))return json({error:"PIN actual incorrecto."},401);
-   const salt=randomUUID().replace(/-/g,""),version=Number(u["VERSIÓN SESIÓN"]||1)+1;
-   u["HASH PIN"]=hashRailwayPin(next,salt);u["SALT PIN"]=salt;u["ALGORITMO PIN"]="RAILWAY_V2";u["PIN ACTUALIZADO EN"]=nowBog();u["CAMBIO PIN REQUERIDO"]="NO";u["VERSIÓN SESIÓN"]=String(version);u["ACTUALIZADO EN"]=nowBog();
-   await patchUserRow(hit.user_id,u);await outbox("USUARIO",String(u["ID USUARIO"]||""),"CAMBIO_PIN",{"ID USUARIO":u["ID USUARIO"],"USUARIO":u["USUARIO"],"ACTUALIZADO EN":u["ACTUALIZADO EN"]});await audit(s,"CAMBIO PIN","USUARIOS",String(u["ID USUARIO"]||""),"Cambio de PIN propio");
+   const changed=await institutionDb.begin(async db=>{
+    const hits=await db.unsafe("select user_id,payload from qx_users where user_id=$1 for update",[s.uid]);
+    const hit=hits[0];if(!hit||norm(hit.payload['ESTADO'])!=='ACTIVO'||String(hit.payload['VERSIÓN SESIÓN']||'1')!==String(s.ver||'1'))return null;
+    const u={...hit.payload};
+    if(!await verifyUserPinPayload(u,current))return null;
+    await rehashPin(u,next);
+    delete u['RECOVERY REQUEST'];delete u['RECOVERY ENROLL'];delete u['MFA ENROLL'];
+    u["PIN ACTUALIZADO EN"]=nowBog();u["CAMBIO PIN REQUERIDO"]="NO";u["VERSIÓN SESIÓN"]=String(Number(s.ver||1)+1);u["ACTUALIZADO EN"]=nowBog();
+    await patchUserRow(hit.user_id,u,db);return u;
+   });
+   if(!changed)return json({error:"PIN actual incorrecto o sesión no vigente."},401);
+   await outbox("USUARIO",String(changed["ID USUARIO"]||""),"CAMBIO_PIN",{"ID USUARIO":changed["ID USUARIO"],"USUARIO":changed["USUARIO"],"ACTUALIZADO EN":changed["ACTUALIZADO EN"]});await audit(s,"CAMBIO PIN","USUARIOS",String(changed["ID USUARIO"]||""),"Cambio de PIN propio");
    return json({ok:true});
  }
  if(url.pathname==="/api/users"&&req.method==="GET"){if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede administrar la configuración y los accesos."},403);
@@ -882,8 +989,8 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    if(!validPin(pin))return json({error:"El PIN debe tener de 6 a 16 letras y números."},400);
    const dup=await sql.unsafe("select 1 from qx_users where username=$1 limit 1",[usuario]);if(dup.length)return json({error:"Ese usuario ya existe."},409);
    const validRoles=await sql.unsafe("select payload from qx_roles");if(!validRoles.some(x=>{const p=objectPayload(x.payload);return String(p["ID ROL"]||"").toUpperCase()===rol&&String(p["ESTADO"]||"ACTIVO").toUpperCase()==="ACTIVO"}))return json({error:"Rol no válido."},400);
-   const salt=randomUUID().replace(/-/g,""),id="USR-"+randomUUID().slice(0,8).toUpperCase(),created=nowBog();
-   const u={"ID USUARIO":id,"USUARIO":usuario,"NOMBRE":nombre,"SEDES AUTORIZADAS":grants,"CARGO":String(b.cargo??"").trim().slice(0,120),"SERVICIO":String(b.servicio??"").trim().slice(0,120),"ROL":rol,"HASH PIN":hashRailwayPin(pin,salt),"ESTADO":"ACTIVO","CREADO EN":created,"CREADO POR":s.user,"ÚLTIMO INGRESO":"","ACTUALIZADO EN":created,"CAMBIO PIN REQUERIDO":b.forceChange||rol==="ESPECIALISTA"?"SI":"NO","SALT PIN":salt,"PIN ACTUALIZADO EN":created,"INTENTOS FALLIDOS":"0","BLOQUEADO HASTA":"","VERSIÓN SESIÓN":"1","ALGORITMO PIN":"RAILWAY_V2"};
+   const id="USR-"+randomUUID().slice(0,8).toUpperCase(),created=nowBog();
+   const u={"ID USUARIO":id,"USUARIO":usuario,"NOMBRE":nombre,"SEDES AUTORIZADAS":grants,"CARGO":String(b.cargo??"").trim().slice(0,120),"SERVICIO":String(b.servicio??"").trim().slice(0,120),"ROL":rol,"HASH PIN":await hashRailwayPin(pin),"ESTADO":"ACTIVO","CREADO EN":created,"CREADO POR":s.user,"ÚLTIMO INGRESO":"","ACTUALIZADO EN":created,"CAMBIO PIN REQUERIDO":b.forceChange||rol==="ESPECIALISTA"?"SI":"NO","SALT PIN":"","PIN ACTUALIZADO EN":created,"INTENTOS FALLIDOS":"0","BLOQUEADO HASTA":"","VERSIÓN SESIÓN":"1","ALGORITMO PIN":PIN_ALGORITHM};
    await sql.unsafe("insert into qx_users(user_id,username,payload,updated_at) values($1,$2,$3::jsonb,now())",[id,usuario,JSON.stringify(u)]);await outbox("USUARIO",id,"CREAR",{"ID USUARIO":id,"USUARIO":usuario,"NOMBRE":nombre,"ROL":rol,"ESTADO":"ACTIVO"});await audit(s,"CREAR USUARIO","USUARIOS",id,usuario+" · "+rol);
    return json({ok:true,id,usuario});
  }
@@ -922,10 +1029,17 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  }
  if(url.pathname==="/api/users/reset-pin"&&req.method==="POST"){if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede administrar la configuración y los accesos."},403);
    const b=await body(req),pin=String(b.pin||"");if(!validPin(pin))return json({error:"El PIN debe tener de 6 a 16 letras y números."},400);
-   const hit=await findUserById(b.id);if(!hit)return json({error:"Usuario no encontrado."},404);
-   const u=Object.assign({},hit.payload),salt=randomUUID().replace(/-/g,""),version=Number(u["VERSIÓN SESIÓN"]||1)+1;
-   u["HASH PIN"]=hashRailwayPin(pin,salt);u["SALT PIN"]=salt;u["ALGORITMO PIN"]="RAILWAY_V2";u["PIN ACTUALIZADO EN"]=nowBog();u["CAMBIO PIN REQUERIDO"]=b.forceChange?"SI":"NO";u["VERSIÓN SESIÓN"]=String(version);u["ACTUALIZADO EN"]=nowBog();u["INTENTOS FALLIDOS"]="0";u["BLOQUEADO HASTA"]="";
-   await patchUserRow(hit.user_id,u);await outbox("USUARIO",String(u["ID USUARIO"]||""),"REINICIAR_PIN",{"ID USUARIO":u["ID USUARIO"],"USUARIO":u["USUARIO"]});await audit(s,"REINICIAR PIN","USUARIOS",String(u["ID USUARIO"]||""),String(u["USUARIO"]||""));
+   const changed=await institutionDb.begin(async db=>{
+    const hits=await db.unsafe("select user_id,payload from qx_users where user_id=$1 for update",[String(b.id||"")]);
+    const hit=hits[0];if(!hit)return null;
+    const u={...hit.payload},version=Number(u["VERSIÓN SESIÓN"]||1)+1;
+    await rehashPin(u,pin);
+    delete u['RECOVERY REQUEST'];delete u['RECOVERY ENROLL'];delete u['MFA ENROLL'];
+    u["PIN ACTUALIZADO EN"]=nowBog();u["CAMBIO PIN REQUERIDO"]=b.forceChange?"SI":"NO";u["VERSIÓN SESIÓN"]=String(version);u["ACTUALIZADO EN"]=nowBog();u["INTENTOS FALLIDOS"]="0";u["BLOQUEADO HASTA"]="";
+    await patchUserRow(hit.user_id,u,db);return u;
+   });
+   if(!changed)return json({error:"Usuario no encontrado."},404);
+   await outbox("USUARIO",String(changed["ID USUARIO"]||""),"REINICIAR_PIN",{"ID USUARIO":changed["ID USUARIO"],"USUARIO":changed["USUARIO"]});await audit(s,"REINICIAR PIN","USUARIOS",String(changed["ID USUARIO"]||""),String(changed["USUARIO"]||""));
    return json({ok:true});
  }
 

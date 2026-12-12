@@ -1,0 +1,7 @@
+# Lector local de órdenes e importación
+- El navegador procesa PDF, OCR e importación de planillas. Cargar un archivo activa la vista de revisión; solo **Guardar paciente** sube el soporte solicitado, después del registro.
+- Las librerías PDF.js, SheetJS, AutoTable, Tesseract, su trabajador y el modelo en español se sirven desde el mismo dominio. No se envían archivos al proveedor de una librería ni se usan sus CDN durante la operación.
+- SheetJS `0.20.3` se obtiene de un espejo npm versionado. La preparación valida su SHA-256 contra el archivo de la distribución oficial. El lock incluye la integridad del resto de paquetes.
+- La ruta `/vendor/` sirve archivos públicos permitidos, no soportes de pacientes. WebAssembly se habilita de forma específica; no se habilita `unsafe-eval` de JavaScript.
+- Ambos Dockerfiles preparan las dependencias locales. En una instalación manual, desde `railway/`: `bun install --frozen-lockfile --ignore-scripts --omit=optional`, `bun run vendor:prepare`, luego `bun run start`. La carpeta generada `public/vendor/` no se debe subir a Git.
+- Para verificar, abrir Programación → Nuevo paciente, cargar una orden PDF ficticia sin capa de texto, comprobar nombre, documento y CUPS en la revisión, y aplicar sin guardar. Validar también un XLSX ficticio en carga masiva. El resultado no garantiza exactitud con órdenes borrosas o formatos nuevos; verificar contra la fuente.

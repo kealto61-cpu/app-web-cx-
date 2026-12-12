@@ -459,6 +459,16 @@ describe('coordination and patient safety governance', () => {
     expect((await request('/config', { scope: 'SCHEMA', expectedVersion: 2, config: edited, reason: 'Cambio de mapeo SIMULADO inválido' }, options)).status).toBe(400);
   });
 
+  test('el PASP nuevo usa 24 h y quinto día posoperatorio, conserva fines de semana y no inventa hora', async () => {
+    const e=await episode({surgeryDate:'2026-10-02'});
+    expect(e.call1).toEqual({scheduledDate:'2026-10-03'});
+    expect(e.call2.scheduledDate).toBe('');
+    const saved=await call(e,{realDate:'2026-10-08'});
+    expect(saved.episode.call2.scheduledDate).toBe('2026-10-07');
+    const q=await request('/call-queue',undefined,{listOperatedCases:async()=>[{id:'QX-NIGHT-QA',operado:true,fecha:'2026-10-02',horaInicioCirugia:'23:20',horaFinCirugia:'00:10'}]});
+    expect(q.body.rows.find(r=>r.sourceCaseId==='QX-NIGHT-QA').call1).toEqual({scheduledDate:'2026-10-04',scheduledTime:'00:10'});
+  });
+
   test('configured first and second call intervals are actually used for future simulated episodes', async () => {
     const options = { session: superadmin, permissions: ['*'] };
     const cfg = { scheduling: { ...schemaSeed.scheduling, defaultMode: 'CALENDAR_DAYS', first: { ...schemaSeed.scheduling.first, offsetCalendarDays: 5 }, second: { ...schemaSeed.scheduling.second, offsetCalendarDays: 8, base: 'firstCall.realDate' } } };
@@ -607,7 +617,7 @@ describe('PASP matrix indicators', () => {
     const firstEpisode = await episode();
     const secondEpisode = await episode({ surgeryDate: '2026-10-02', documentNumber: 'SIM-QA-0002', patientName: 'Paciente SIMULADO QA 2' });
     const outside = await episode({ surgeryDate: '2026-10-20', documentNumber: 'SIM-QA-OUTSIDE', patientName: 'Paciente SIMULADO fuera de cohorte' });
-    const first = await call(firstEpisode, { realDate: '2026-10-05', clinical: { feelsWell: 'Sí' } });
+    const first = await call(firstEpisode, { realDate: '2026-10-02', clinical: { feelsWell: 'Sí' } });
     const second = await call(first.episode, { number: 2, thirdCall:{enabled:true,date:'2026-10-10',reason:'Reintento SIMULADO'}, realDate: '2026-10-09', contactResult: 'Buzón', clinical: {}, classification: 'Buzón', conduct: '', extra: {} });
     const third = await call(second.episode, { number: 3, realDate: '2026-10-10' });
     await call(outside, { realDate: '2026-10-21' });
@@ -734,4 +744,25 @@ test('real call date validation rejects missing late-entry reasons and dates bef
  expect(future.status).toBe(400);expect(future.body.error).toContain('futuro');
  const saved=await req({realDateReason:'Registro posterior verificado'});
  expect(saved.status).toBe(200);expect(saved.body.call.realDateReason).toBe('Registro posterior verificado');
+});
+
+test('el consolidado PDF excluye datos identificables y ambos formatos exigen permisos clínicos y de descarga', async () => {
+  const e=await episode();
+  const q='/print/consolidated?from=2026-10-01&to=2026-10-31';
+  const detail='/print/episodes/'+e.id;
+  for(const endpoint of [q,detail]){
+    expect((await request(endpoint)).status).toBe(403);
+    expect((await request(endpoint,undefined,{permissions:['DESCARGAS']})).status).toBe(403);
+  }
+  const opts={permissions:[...permissions,'DESCARGAS']};
+  const summary=await request(q,undefined,opts);
+  expect(summary.status).toBe(200);
+  expect(summary.body.rows).toHaveLength(1);
+  expect(summary.body.totals.episodes).toBe(1);
+  const content=JSON.stringify(summary.body);
+  for(const v of [e.patientName,e.phone,e.documentNumber])if(v)expect(content).not.toContain(v);
+  const form=await request(detail,undefined,opts);
+  expect(form.status).toBe(200);
+  expect(form.body.episode.documentNumber).toBe(e.documentNumber);
+  expect(form.body.episode).not.toHaveProperty('history');
 });

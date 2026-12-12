@@ -1,0 +1,74 @@
+// Standalone integration check: bun run tests/auth-security-http.ts
+// All database and provider effects are synthetic and disposable.
+import {mock} from 'bun:test';
+import {PGlite} from '@electric-sql/pglite';
+import {pgliteAdapter} from './pglite-adapter';
+import {legacyPin,totpAt,PIN_ALGORITHM} from '../auth-security';
+import assert from 'node:assert/strict';
+const engine=new PGlite();
+mock.module('postgres',()=>({default:(_url,options)=>{
+ const adapter=pgliteAdapter(engine);
+ const ready=options?.connection?.search_path?engine.exec('set search_path=qx_simulation'):Promise.resolve();
+ return {...adapter,async unsafe(sql,args=[]){await ready;return adapter.unsafe(sql,args)},async begin(cb){await ready;return adapter.begin(cb)}};
+}}));
+const pepper='disposable-verified-recovery-auth-test-pepper';
+Object.assign(Bun.env,{DATABASE_URL:'postgresql://test@localhost/disposable',DATA_MODE:'SIMULATED',DB_SCHEMA:'qx_simulation',DEMO_ADMIN_PIN:'Synthetic61',PORT:'18827',AUTH_PEPPER:pepper,SESSION_SECRET:'disposable-session-key-not-for-production-use',QX_RESEND_API_KEY:'synthetic',QX_AUTH_EMAIL_FROM:'Demo <demo@example.invalid>'});
+const mail:any[]=[];const original=globalThis.fetch;
+globalThis.fetch=((url,opts)=>{
+ if(url==='https://api.resend.com/emails'){
+  const msg=JSON.parse(String(opts?.body));
+  assert.deepEqual(msg.to,['nurse@example.invalid']);
+  mail.push(msg);return Promise.resolve(new Response('{}',{status:200}));
+ }
+ return original(url,opts);
+}) as typeof fetch;
+await import('../server.ts');
+let cookie='';
+async function api(path,payload?,record=true){
+ const response=await fetch('http://127.0.0.1:18827/api/'+path,{headers:{'Content-Type':'application/json',...(cookie?{cookie}:{})},
+ ...(payload===undefined?{}:{method:'POST',body:JSON.stringify(payload)})});
+ const set=response.headers.get('set-cookie');if(set&&record)cookie=set.split(';')[0];
+ return {status:response.status,body:await response.json(),issued:Boolean(set)};
+}
+function getCode(){return mail.at(-1).text.match(/Código de un solo uso: ([A-Za-z0-9_-]{27})/)[1];}
+try {
+ // Convert the bootstrap account to an old hash to test migration across a real login.
+ const before=(await engine.query<any>("select payload from qx_users where username='demo'")).rows[0].payload;
+ const oldSalt='synthetic-legacy-salt';
+ Object.assign(before,{'HASH PIN':legacyPin('Synthetic61',oldSalt,pepper),'SALT PIN':oldSalt,'ALGORITMO PIN':'RAILWAY_V2'});
+ await engine.query("update qx_users set payload=$1::jsonb where username='demo'",[JSON.stringify(before)]);
+ assert.equal((await api('login',{user:'demo',pin:'Synthetic61'})).status,200);
+ assert.equal((await engine.query<any>("select payload from qx_users where username='demo'")).rows[0].payload['ALGORITMO PIN'],PIN_ALGORITHM);
+ assert.equal((await api('account/email-start',{email:'nurse@example.invalid',currentPin:'Synthetic61'})).status,200);
+ const verification=getCode();
+ assert.equal((await api('account/email-confirm',{code:verification})).body.ok,true);
+ assert.equal((await api('account/email-confirm',{code:verification})).status,400);
+ assert.equal((await api('account/security')).body.recoveryVerified,true);
+ const setup=await api('account/mfa-start',{currentPin:'Synthetic61'});
+ assert.equal(setup.status,200);
+ const confirmed=await api('account/mfa-confirm',{currentPin:'Synthetic61',otp:totpAt(setup.body.secret,Math.floor(Date.now()/30000))});
+ assert.equal(confirmed.status,200);
+ const backups=confirmed.body.recoveryCodes;
+ assert.equal(backups.length,8);
+ assert.equal((await api('me')).status,401);
+ cookie='';
+ const pass1=await api('login',{user:'demo',pin:'Synthetic61'});
+ assert.equal(pass1.body.requiresOtp,true);assert.equal(pass1.issued,false);
+ assert.equal((await api('login',{user:'demo',pin:'Synthetic61',otp:backups[0]})).issued,true);
+ cookie='';
+ assert.equal((await api('login',{user:'demo',pin:'Synthetic61',otp:backups[0]})).status,401);
+ const existing=await api('account/recovery-request',{user:'demo'});
+ const unknown=await api('account/recovery-request',{user:'noaccount'});
+ assert.deepEqual(existing.body,unknown.body);
+ assert.equal(mail.length,2);
+ const reset=getCode();
+ const reset1=await api('account/recovery-reset',{user:'demo',code:reset,newPin:'Changed62'});
+ assert.equal(reset1.body.requiresOtp,true);
+ const reset2=await api('account/recovery-reset',{user:'demo',code:reset,newPin:'Changed62',otp:backups[1]});
+ assert.equal(reset2.body.ok,true);
+ assert.equal((await api('account/recovery-reset',{user:'demo',code:reset,newPin:'Changed63',otp:backups[2]})).status,400);
+ assert.equal((await api('login',{user:'demo',pin:'Changed62'})).body.requiresOtp,true);
+ assert.equal((await api('login',{user:'demo',pin:'Changed62',otp:backups[2]})).issued,true);
+ console.log('OK: HTTP legacy migration, enrollment, email verification, TOTP, inactive sessions, one-use backup and mailbox recovery with MFA preserved.');
+ process.exit(0);
+}catch(e){console.error(e);process.exit(1)}
