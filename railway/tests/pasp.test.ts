@@ -766,3 +766,23 @@ test('el consolidado PDF excluye datos identificables y ambos formatos exigen pe
   expect(form.body.episode.documentNumber).toBe(e.documentNumber);
   expect(form.body.episode).not.toHaveProperty('history');
 });
+
+test('plazos PASP editables por permiso administrativo y congelados en cada episodio nuevo',async()=>{
+  const old=await episode();
+  const auth={session:{role:'ADMIN',user:'admin-qa',name:'Administrador ficticio'},permissions:['PASP_CONFIGURAR']};
+  const current=await request('/config',undefined,auth);
+  const change={reason:'Ensayo ficticio del protocolo',expectedVersion:current.body.version,config:{scheduling:{...current.body.config.scheduling,firstHours:36,secondDay:7}}};
+  expect((await request('/config',change)).status).toBe(403);
+  expect((await request('/config',{...change,config:{scheduling:{...change.config.scheduling,firstHours:40,secondDay:1}}},auth)).status).toBe(400);
+  expect((await request('/config',change,auth)).status).toBe(200);
+  expect((await request('/config',change,auth)).status).toBe(409);
+  const next=await episode();
+  expect(next.followupOffsets).toEqual({firstHours:36,secondDay:7});
+  expect(next.call1).toEqual({scheduledDate:'2026-10-03'});
+  const previous=await call(old,{realDate:'2026-10-02'});
+  expect(previous.episode.call1.scheduledDate).toBe('2026-10-02');
+  expect(previous.episode.call2.scheduledDate).toBe('2026-10-06');
+  expect((await call(next)).episode.call2.scheduledDate).toBe('2026-10-08');
+  const q=await request('/call-queue',undefined,{listOperatedCases:async()=>[{id:'QA-36H',operado:true,fecha:'2026-10-01',horaInicioCirugia:'13:00',horaFinCirugia:'14:00'}]});
+  expect(q.body.rows.find(r=>r.sourceCaseId==='QA-36H').call1).toEqual({scheduledDate:'2026-10-03',scheduledTime:'02:00'});
+});

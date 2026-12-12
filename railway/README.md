@@ -39,7 +39,7 @@ La lista muestra pendientes, pacientes sin llamadas, vencidos, pendientes para h
 
 **Cuidados POP** conserva el buscador educativo por procedimiento y anestesia. Revise los eventos en **Coordinación** y los campos, listas, reglas y cuidados en **Configuración**. El portal de acompañantes consulta un token individual y recibe avisos mientras está abierto; esta versión no activa servicios de notificación de pago.
 
-Los episodios nuevos proponen la primera llamada 24 horas después del fin real de cirugía cuando hay hora verificable y la segunda en el quinto día calendario posoperatorio, habilitada tras registrar la primera. Sin hora verificable se programa la fecha sin asignar una hora. No se reescriben fichas ni fechas ya registradas.
+Los episodios nuevos proponen la primera llamada 24 horas después del fin real de cirugía cuando hay hora verificable y la segunda en el quinto día calendario posoperatorio, habilitada tras registrar la primera. Sin hora verificable se programa la fecha sin asignar una hora. No se reescriben fichas ni fechas ya registradas. En Configuración → PASP → Plazos de llamadas, un administrador con permiso PASP puede cambiar las horas y el día posoperatorio, con motivo y auditoría. Cada episodio conserva la regla con la que fue creado.
 
 La exportación de matriz mantiene los 70 campos originales para las primeras dos llamadas. **Consolidado PDF** (FR-CE-007) y **Ficha PDF** (FR-CE-008) se generan desde Seguimiento con la identidad de la sede activa y permiso de descarga. El consolidado usa códigos PASP, no nombres, documentos ni teléfonos. Las fichas adicionales y adendas permanecen en el historial por episodio. Los indicadores incluyen los intentos y llamadas adicionales según el denominador documentado de cada medida.
 
