@@ -34,7 +34,6 @@
   dialog.addEventListener('close',()=>{if(!dialog.open)clear()});
   $('qxBatchPurchases').onclick=()=>open('COMPRAS');$('qxBatchCentral').onclick=()=>open('CENTRAL');
   $('qxBatchSupplies').onclick=()=>open('INSUMOS');
-  $('qxBatchSignature').onclick=()=>window.QxLogisticsSignature.open();
   $('qxBatchSend').onclick=async()=>{
    const ref=plan,n=seq;if(!ref||saving||ref.day!==$('date').value){void load();return;}
    saving=true;$('qxBatchSend').disabled=true;

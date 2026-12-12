@@ -29,7 +29,7 @@ export function programmingIntakePage(source:string){
  const notification='<button type="button" class="btn soft" id="qxSpecManageOpen" data-program-edit>Solicitudes de especialistas</button>';
  unique(notification,'');
  unique(gridButton,gridButton+notification+batchActions.join('').replace('Órdenes de compra','Solicitudes de compra').replace('Equipos para Central','Solicitudes de instrumental')+'<button type="button" class="btn soft" id="qxBatchSupplies" data-program-edit>Solicitudes de insumos</button>');
- const toolAnchor='<button class="btn" id="newPatient">Nuevo caso</button>';
+ const toolAnchor='<button class="btn" id="newPatient">Agregar paciente</button>';
  unique(toolAnchor,toolAnchor+otherActions);
  unique('<p id="programGridStatus" aria-live="polite"></p>','<p id="programGridStatus" aria-live="polite"></p><div id="qxMonthlyRoster" class="panel table-wrap" role="region" aria-label="Malla mensual" tabindex="0"></div><details id="qxManageBlocks" data-program-edit><summary>Gestionar bloques</summary></details>');
  unique('<div class="panel" style="margin-bottom:10px">','<div id="qxProfReadPanel" class="panel" hidden>');
@@ -60,7 +60,7 @@ export function programmingIntakePage(source:string){
  unique(redirect,`    if(saved.pending||saved.case?.estado==='PENDIENTE PROGRAMACIÓN'){
      state.editPatientId=null;closeModal('patientModal');
      window.QxProgrammingWorkspace?.showPending();
-     appAlert('Paciente guardado en Pendientes. Desde allí puedes programarlo.','success');
+     appAlert('Paciente guardado en Base de pacientes.','success');
      return;
     }
 `+redirect);

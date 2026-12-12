@@ -3,7 +3,7 @@
  const q=id=>document.getElementById(id);
  const panel=q('qxAccountDialog');if(!panel)return;
  const form=q('qxAccountForm'),fields=q('qxAccountFields'),status=q('qxAccountStatus'),send=q('qxAccountSend'),choices=q('qxAccountChoices');
- let action=null,signed=false,mustReenter=false,context={},reenter=null,view=0,sessionRevision=0;
+ let action=null,signed=false,mustReenter=false,context={},reenter=null,canUseSignature=()=>false,view=0,sessionRevision=0;
  const message=s=>{status.textContent=s||'';};
  const request=async(path,values)=>{
   const res=await fetch('/api/account/'+path,values===undefined?{credentials:'same-origin'}:{
@@ -59,7 +59,7 @@
   if(q('sn')?.textContent==='Sin sesión'||!q('login')?.classList.contains('hidden'))return;
   try{const r=await request('profile');if(stamp===sessionRevision&&q('login')?.classList.contains('hidden'))setSummary(r.profile);}catch{}
  }
- function profileHome(){resetView('Mi perfil');choice('Actualizar mis datos',editProfile);choice('Cambiar PIN',()=>{panel.close();q('changePinBtn').click()});choice('Correo de recuperación',recoveryEmail);choice('Seguridad',security);}
+ function profileHome(){resetView('Mi perfil');choice('Actualizar mis datos',editProfile);choice('Cambiar PIN',()=>{panel.close();q('changePinBtn').click()});choice('Correo de recuperación',recoveryEmail);choice('Seguridad',security);if(canUseSignature()&&window.QxLogisticsSignature)choice('Firma de logística',()=>{panel.close();void window.QxLogisticsSignature.open();});}
  function back(){choice('Volver a Mi perfil',profileHome);}
  async function editProfile(){
   resetView('Actualizar mis datos');const stamp=view;
@@ -158,5 +158,5 @@
  });
  panel.addEventListener('cancel',e=>{if(send.disabled)e.preventDefault();});
  panel.addEventListener('close',()=>{resetView('Seguridad');if(mustReenter){mustReenter=false;reenter?.('La seguridad cambió. Ingresa nuevamente.')}signed=false;});
- window.QxAccountSecurity={mount:fn=>{reenter=fn;},clear:()=>{sessionRevision++;if(signed&&panel.open)panel.close();}};
+ window.QxAccountSecurity={mount:(fn,permission)=>{reenter=fn;if(typeof permission==="function")canUseSignature=permission;},clear:()=>{sessionRevision++;if(signed&&panel.open)panel.close();}};
 })();

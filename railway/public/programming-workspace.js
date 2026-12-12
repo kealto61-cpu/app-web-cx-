@@ -10,14 +10,12 @@
  const confirmWorking=(id,fn)=>async()=>{let b=$(id);if(b.disabled)return;b.disabled=true;try{await fn()}catch(e){status(e.message,'error')}finally{b.disabled=false}};
  function permissions(){
   document.querySelectorAll('[data-program-edit]').forEach(x=>x.hidden=!canEdit());
-  $('programRoomsBtn').hidden=hooks.role()!=='SUPERADMIN'||mode==='published';
   $('newPatient').hidden=mode==='published';
   $('programRegistryBtn').hidden=!canEdit()||mode==='published';
   $('programTemplateGrid').hidden=!format.gridTemplate;
   const day=$('date').value;
   $('programPublish').hidden=!canEdit()||mode!=='agenda';
   $('newPatient').hidden=mode!=='agenda';
-  $('materialReportBtn').hidden=mode!=='agenda';
   $('programPrintMenu').hidden=!['agenda','published'].includes(mode)||(mode==='published'&&!published?.publication);
  }
  function dateMonth(){return $('date').value.slice(0,7)}
@@ -109,9 +107,7 @@
   mode=panel;
   $('programPrintMenu').open=false;
   $('programAgenda').hidden=panel!=='agenda';$('programGrid').hidden=panel!=='grid';$('programPublished').hidden=panel!=='published';
-  $('programPending').hidden=panel!=='pending';
-  $('programmingPrintControls').hidden=panel==='grid'||panel==='pending';
-  if(panel==='pending')loadPending();
+  $('programmingPrintControls').hidden=panel==='grid';
   if(panel==='published')loadPublished();else refresh();
   document.querySelectorAll('[data-program-tab]').forEach(x=>{const chosen=x.dataset.programTab===panel;x.classList.toggle('active',chosen);x.setAttribute('aria-pressed',String(chosen))});
   if(panel==='grid'){
@@ -141,8 +137,9 @@
   }catch(e){if(request===accountRequest)status(e.message,'error');}
  }
  function openRegistry(){
+  if(!canEdit())return;
   for(const k of ['registryDocument','registryName','registryPhone','registrySex'])set(k,'');
-  $('programPatientStatus').textContent='';hooks.open('programPatientModal');$('registryDocument').focus();
+  $('programPatientStatus').textContent='';set('pendingProcedure','');set('pendingCups','');hooks.open('programPatientModal');$('registryDocument').focus();void loadPending();
  }
  function fillRegistry(p){
   set('registryName',p?.name);set('registryPhone',p?.phone);set('registrySex',p?.sex);
@@ -163,9 +160,10 @@
    if(k===moveRead)$('moveRoom').innerHTML=select('Seleccione quirófano',r.qnos||[]);
   }catch(e){if(k===moveRead){$('moveRoom').innerHTML=select('Sin quirófanos',[]);status(e.message,'error')}}
  }
- function openMove(id){
-  const p=mode==='pending'?pending.find(x=>x.id===id):hooks.rows().find(x=>x.id===id);
-  if(!p||(mode!=='pending'&&p.estado!=='PROGRAMADO'))return;
+ function openMove(id,fromRegistry=false){
+  const p=(fromRegistry?pending:hooks.rows()).find(x=>x.id===id);
+  if(!p||(!fromRegistry&&p.estado!=='PROGRAMADO'))return;
+  if(fromRegistry)hooks.close('programPatientModal');
   $('programMoveTitle').textContent=p.pendingAt?'Volver a programar':'Reprogramar caso';
   $('programMoveModal')._record=p;$('programMoveLabel').textContent=p.paciente+' · '+[p.fecha||p.priorDate,p.hora||p.priorTime].filter(Boolean).join(' · ');
   set('moveDate',p.fecha||$('date').value);set('moveHour',String(p.hora||p.priorTime||'').slice(0,5));
@@ -195,7 +193,7 @@
   print=window.QxProgramPrint.mount({
    getRows:()=>mode==="published"?published?.publication?.rows??null:hooks.loaded()?hooks.rows():null,
    getDate:()=>$('date').value,getRooms:()=>mode==='published'?published?.publication?.rooms??[]:hooks.rooms(),
-   canPrint:()=>mode!=='grid'&&mode!=='pending'&&(mode!=='published'||Boolean(published?.publication))&&(hooks.can('PROGRAMACION_VER')||canEdit()),
+   canPrint:()=>mode!=='grid'&&(mode!=='published'||Boolean(published?.publication))&&(hooks.can('PROGRAMACION_VER')||canEdit()),
    canEdit:()=>mode==='agenda'&&hooks.role()==='SUPERADMIN',
    getFormat:()=>mode==='published'?published?.publication?.format??{}:{...format,issueLabel:'BORRADOR · No vigente'},
    saveFormat:async cfg=>{const r=await post('format',cfg);format=r.format;refresh()},
@@ -203,7 +201,7 @@
   });
   document.querySelectorAll('[data-program-tab]').forEach(b=>b.onclick=()=>switchPanel(b.dataset.programTab));
   $('pendingSearch').onsubmit=e=>{e.preventDefault();loadPending()};
-  $('pendingBody').onclick=e=>{const b=e.target.closest('[data-program-restore]');if(b)openMove(b.dataset.programRestore)};
+  $('pendingBody').onclick=e=>{const b=e.target.closest('[data-program-restore]');if(b)openMove(b.dataset.programRestore,true)};
   document.addEventListener('pointerdown',e=>{const menu=$('programPrintMenu');if(!menu.contains(e.target))menu.open=false});
   $('publishedRevision').onchange=()=>loadPublished($('publishedRevision').value);
   $('programPublish').onclick=confirmWorking('programPublish',async()=>{
@@ -303,7 +301,7 @@
   $('programWithdrawConfirm').onclick=confirmWorking('programWithdrawConfirm',async()=>{
    const p=$('programWithdrawModal')._record;if(!p)return;
    await post('pending',{id:p.id,originalDate:p.fecha,originalTime:p.hora,originalRoom:p.qno,reason:$('withdrawReason').value});
-   hooks.close('programWithdrawModal');await hooks.reload();switchPanel('pending');status('Paciente enviado a la base de pendientes.');
+   hooks.close('programWithdrawModal');await hooks.reload();openRegistry();status('Paciente enviado a Base de pacientes.');
   });
   $('moveSite').onchange=moveRooms;
   $('programMoveSave').onclick=confirmWorking('programMoveSave',async()=>{
@@ -314,9 +312,8 @@
    if(!transfer)set('date',$('moveDate').value);
    switchPanel('agenda');await hooks.reload();status(transfer?'Caso trasladado a '+res.site.name+'.':p.pendingAt?'Pendiente programado.':'Caso reprogramado.');
   });
-  $('programRoomsBtn').onclick=()=>hooks.goRooms();
   refresh();
  }
  let currentSession=null;
- window.QxProgrammingWorkspace={mount,refresh,showPending:()=>switchPanel("pending"),reloadGrid:loadGrid,clear(){clear();currentSession=null},enter(s){refresh();if(currentSession!==s){currentSession=s;readFormat();switchPanel('agenda')}else if(mode==='published'&&published?.publication?.date!==$('date').value){loadPublished()}}};
+ window.QxProgrammingWorkspace={mount,refresh,showPending:openRegistry,reloadGrid:loadGrid,clear(){clear();currentSession=null},enter(s){refresh();if(currentSession!==s){currentSession=s;readFormat();switchPanel('agenda')}else if(mode==='published'&&published?.publication?.date!==$('date').value){loadPublished()}}};
 })();

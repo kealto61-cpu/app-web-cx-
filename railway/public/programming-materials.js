@@ -158,7 +158,6 @@
    $('materialReportState').textContent=caseId?'Reporte del caso '+caseId:'Reporte por fecha';
    open('programMaterialReportModal');
   };
-  $('materialReportBtn').onclick=()=>showReport($('date').value);
   $('materialCaseReport').onclick=()=>{
    if(!record?.date)return alert('Primero programe el caso en la agenda.','error');
    close('programMaterialModal');showReport(record.date,record.id);
