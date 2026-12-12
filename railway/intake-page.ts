@@ -64,6 +64,6 @@ export function programmingIntakePage(source:string){
      return;
     }
 `+redirect);
- const scripts='<script src="/pdf-template-editor.js"></script><script src="/prophylaxis-import.js"></script><script src="/operational-search.js"></script><link rel="stylesheet" href="/cups-catalog.css"><script src="/cups-catalog.js"></script>';
+ const scripts='<script src="/demo-seed.js"></script><script src="/pdf-template-editor.js"></script><script src="/prophylaxis-import.js"></script><script src="/operational-search.js"></script><link rel="stylesheet" href="/cups-catalog.css"><script src="/cups-catalog.js"></script>';
  return page.replace(/<\/body>\s*<\/html>\s*$/i,scripts+'</body></html>');
 }

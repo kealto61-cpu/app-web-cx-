@@ -1,3 +1,4 @@
+import {seedQxDemo} from './demo-seed.ts';
 import {pdfEditorSchema,handlePdfEditor} from './pdf-template-editor.ts';
 import {listTurnChiefs} from './turn-chief.ts';
 import {withDemoIdentity} from './demo-identity.ts';
@@ -741,7 +742,7 @@ async function handleAccountSecurity(req,url,session=null){
 
 Bun.serve({port:PORT,async fetch(req,server){try{
  const url=new URL(req.url);if(url.pathname==='/api/programming/identity-public'&&req.method==='GET')return json({identity:normalizeProgrammingIdentity(await readSystemConfig('IDENTIDAD PROGRAMACION',identityDefaults))||identityDefaults});if(url.pathname==="/health"){await sql.unsafe('select 1');const count=await sql.unsafe('select count(*)::int as n from qx_pasp_care_catalog');return json({ok:true,version:'6.0.0-standalone',dataMode:DATA_MODE,schema:DB_SCHEMA,push:false,educationalCards:count[0].n});}if(url.pathname==="/")return html(PAGE);
- if(['/pdf-template-editor.js','/admin-railway.js','/admin-railway.css','/cancellation-module.js','/analytics-tabs.js','/document-management.js','/prophylaxis-import.js','/cups-catalog.js','/cups-catalog.css','/operational-search.js','/user-profile-fields.js','/first-access.js','/account-security.js','/pdf-identity.js','/pasp-pdf-template.js','/pasp-pdf.js','/approved-formats.js','/approved-formats.css','/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
+ if(['/demo-seed.js','/pdf-template-editor.js','/admin-railway.js','/admin-railway.css','/cancellation-module.js','/analytics-tabs.js','/document-management.js','/prophylaxis-import.js','/cups-catalog.js','/cups-catalog.css','/operational-search.js','/user-profile-fields.js','/first-access.js','/account-security.js','/pdf-identity.js','/pasp-pdf-template.js','/pasp-pdf.js','/approved-formats.js','/approved-formats.css','/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
  if(url.pathname==='/api/care-guides-public'&&req.method==='GET'){const catalog=await sql.unsafe('select payload from qx_pasp_care_catalog'),dictionary=await sql.unsafe('select payload from qx_pasp_dictionary');return json(searchCare(catalog.map(r=>r.payload),dictionary.map(r=>r.payload),Object.fromEntries(url.searchParams),true));}
  if(url.pathname==='/api/application-settings/public'){const response=await handleApplicationSettings(req,url,{sql,session:null,json});if(response)return response;}
  if(url.pathname.startsWith("/vendor/")&&(req.method==="GET"||req.method==="HEAD"))return await serveReaderAsset(url.pathname,withSecurity);
@@ -845,6 +846,14 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   return await handleAccountSecurity(req,url,s);
  }
  if(url.pathname==='/api/programming/cups'){if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);return await handleCups(req,url,{db:institutionDb,s,permissions,hasPermission,json,permissionDenied,audit});}
+ if(url.pathname==='/api/simulation/seed-multi-room'){
+  if(DATA_MODE!=='SIMULATED'||DB_SCHEMA!=='qx_simulation')return json({error:'Ruta no disponible.'},404);
+  if(!sameAuthOrigin(req,url))return json({error:'Origen no autorizado.'},403);
+  if(req.method!=='POST')return json({error:'Método no permitido.'},405);
+  if(req.headers.get('content-length')&&Number(req.headers.get('content-length'))>32)return json({error:'Solicitud no válida.'},413);
+  if(String(Bun.env.QX_RESEND_API_KEY||'').trim()||String(Bun.env.RESEND_API_KEY||'').trim())return json({error:'Deshabilita el envío de correo en el entorno de prueba antes de cargar el simulacro.'},409);
+  return await seedQxDemo(req,{sql:institutionDb,s,json,call:(r:Request)=>server.fetch(r)});
+ }
  if(url.pathname==='/api/sites'||url.pathname==='/api/sites/rooms')return await siteAdmin(req,url,{db:institutionDb,root:DB_SCHEMA,account,s,body,json,audit,initialize:initSiteNamespace,rooms:targetRooms});
  const institutionOnly=/^\/api\/(?:users(?:\/|$)|roles(?:-admin|\/|$)|change-pin$|programming\/identity$|logistics-signature$)/.test(url.pathname);
  if(institutionOnly)return await dispatch();
