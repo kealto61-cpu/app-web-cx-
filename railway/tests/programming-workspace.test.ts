@@ -132,7 +132,7 @@ test('requerimientos filtran por destino, excluyen datos personales y conservan 
  expect(report.items[0]).not.toHaveProperty('paciente');expect(report.items[0]).not.toHaveProperty('documento');expect(report.items[0]).not.toHaveProperty('token');
 });
 test('Identidad de Programación es editable solo por superadmin y exige contraste',async()=>{
- const look={name:'IPS de prueba',background:'#EFF8F7',accent:'#165A57',text:'#203638',font:'arial',bodySize:14,headingSize:18,logoWidth:104,logo:null};
+ const look={name:'IPS de prueba',background:'#EFF8F7',accent:'#165A57',text:'#203638',font:'arial',bodySize:14,headingSize:18,logoWidth:104,logo:null,texture:'none',backdropOpacity:10,backdrop:null};
  expect((await req('identity',look,writer)).status).toBe(403);
  expect((await req('identity',{...look,accent:'#E3FFFF'},admin)).status).toBe(400);
  expect((await req('identity',{...look,background:'#203638'},admin)).status).toBe(400);
