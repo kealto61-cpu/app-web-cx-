@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {isProgramDay,programMinute} from './programming-workspace.ts';
 
-export const specialistRole={'ID ROL':'ESPECIALISTA','NOMBRE':'Especialista','DESCRIPCIÓN':'Consulta franjas y envía sus propias postulaciones. Sin acceso a pacientes.','ESTADO':'ACTIVO','PERMISOS JSON':'[]','SISTEMA':'SI'};
+export const specialistRole={'ID ROL':'ESPECIALISTA','NOMBRE':'Especialista','DESCRIPCIÓN':'Consulta franjas, envía postulaciones y ve solo su programa publicado.','ESTADO':'ACTIVO','PERMISOS JSON':'[]','SISTEMA':'SI'};
 type Range={start:number,end:number};
 const normalize=(s:unknown)=>String(s??'').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const limit=(v:unknown,n:number)=>typeof v==='string'&&v.length<=n?v.trim():'';
@@ -47,6 +47,29 @@ export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
  const [today,local]=nowBog().split(' '),now=local.slice(0,5);
  const cfg=await operationalConfig(),rooms:string[]=cfg.qnos;
  const accountName=String(d.account?.payload?.['NOMBRE']||'').trim(),isAnesthetist=anesthesia(d.account?.payload?.['SERVICIO']);
+ if(req.method==='GET'&&path==='program'){
+  if(!specialist)return json({error:'Esta vista corresponde al especialista.'},403);
+  const month=url.searchParams.get('month')||'';
+  if(!isProgramDay(month+'-01'))return json({error:'Seleccione un mes válido.'},400);
+  const rows=await sql.unsafe(`select p.day,p.revision,p.snapshot from qx_program_publication p
+   join (select day,max(revision) as revision from qx_program_publication where day like $1 group by day) current_revision
+    on current_revision.day=p.day and current_revision.revision=p.revision
+   where exists (select 1 from qx_specialist_bid b join qx_program_slot slot on slot.id=b.slot_id where b.uid=$2 and b.status='APROBADA' and slot.day=p.day)
+   order by p.day`,[month+'-%',s.uid]);
+  const own=await sql.unsafe(`select slot.day,slot.room,slot.specialist,slot.specialty,slot.start_time,slot.end_time
+   from qx_specialist_bid b join qx_program_slot slot on slot.id=b.slot_id
+   where b.uid=$1 and b.status='APROBADA' and slot.day like $2`,[s.uid,month+'-%']);
+  const program=rows.flatMap((p:any)=>(Array.isArray(p.snapshot?.rows)?p.snapshot.rows:[])
+   .filter((c:any)=>{
+     if(c.fecha!==p.day||['CANCELADO','CANCELADA'].includes(normalize(c.estado)))return false;
+     const start=programMinute(c.hora),end=start+Math.max(1,Number(c.tiempoQx)||1);
+     return own.some((slot:any)=>slot.day===p.day&&normalize(slot.room)===normalize(c.qno)&&
+       programMinute(slot.start_time)<=start&&programMinute(slot.end_time)>=end&&
+       normalize(slot.specialist)===normalize(anesthesia(slot.specialty)?c.anestesiologo:c.especialista));
+   })
+   .map((c:any)=>({date:p.day,time:c.hora,room:c.qno,patient:c.paciente,procedure:c.procedimiento,revision:p.revision})));
+  return json({program});
+ }
  if(req.method==='GET'&&path==='availability'){
   const month=url.searchParams.get('month')||'';
   if(!isProgramDay(month+'-01'))return json({error:'Seleccione un mes válido.'},400);

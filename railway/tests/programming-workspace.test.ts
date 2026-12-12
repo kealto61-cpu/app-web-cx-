@@ -140,3 +140,14 @@ test('Identidad de Programación es editable solo por superadmin y exige contras
  expect((await req('identity',look,admin)).value.identity).toEqual(look);
  expect((await req('identity',undefined,reader)).value.identity).toEqual(look);
 });
+test('cirujano programado se toma solo de su quirófano y de una franja que cubra todo el caso',async()=>{
+ const date='2027-04-19',room='QNO 1',data={date,room,start:'07:00',end:'11:00'};
+ expect((await req('grid',{...data,specialist:'Operador Demo',specialty:'Urología'})).status).toBe(200);
+ expect((await req('grid',{...data,specialist:'Anestesióloga Demo',specialty:'Anestesiología'})).status).toBe(200);
+ expect((await req('grid',{...data,room:'QNO 2',specialist:'Anestesióloga Dos',specialty:'Anestesiología'})).status).toBe(200);
+ const get=(qno:string,time:string,duration:number)=>req('surgeon?'+new URLSearchParams({date,room:qno,time,duration:String(duration)}));
+ expect((await get(room,'09:00',120)).value.surgeon).toMatchObject({name:'OPERADOR DEMO',specialty:'UROLOGÍA'});
+ expect((await get(room,'09:00',121)).value.surgeon).toBeNull();
+ expect((await get('QNO 2','09:00',120)).value.surgeon).toBeNull();
+ expect((await get(room,'11:00',15)).value.surgeon).toBeNull();
+});

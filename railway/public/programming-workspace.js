@@ -202,6 +202,19 @@
    hooks.close('programPatientModal');hooks.newPatient();
    for(const [k,v] of Object.entries({fDoc:p.document,fPaciente:p.name,fTel:p.phone,fSexo:p.sex}))set(k,v);
   };
+  const surgeonInput=$('fMed'),surgeonLookup=document.createElement('button'),surgeonStatus=document.createElement('small');
+  const assignmentFields=['fFecha','fHora','fQno','fTiempo'];
+  surgeonLookup.id='programSurgeonLookup';surgeonLookup.type='button';surgeonLookup.className='btn soft sm';surgeonLookup.textContent='Tomar cirujano de la malla';surgeonStatus.setAttribute('role','status');
+  surgeonInput.after(surgeonLookup,surgeonStatus);
+  surgeonLookup.onclick=confirmWorking(surgeonLookup.id,async()=>{
+   const fingerprint=()=>JSON.stringify(assignmentFields.map(id=>$(id).value).concat(surgeonInput.value,$('fDoc').value,$('fPaciente').value,window.QxSites?.siteId()));
+   const current=fingerprint(),[date,time,room,duration]=assignmentFields.map(id=>$(id).value);
+   const r=await hooks.api('/api/programming/surgeon?'+new URLSearchParams({date,time,room,duration}));
+   if(!$('patientModal').classList.contains('show')||current!==fingerprint())return;
+   surgeonStatus.textContent=r.surgeon?'Tomado de la malla.':'No hay un bloque quirúrgico para ese horario.';
+   if(r.surgeon){set('fMed',r.surgeon.name);if(r.surgeon.specialty)set('fEsp',r.surgeon.specialty);}
+  });
+  for(const id of assignmentFields)$(id).addEventListener('input',()=>{surgeonStatus.textContent=''});
   $('programFindPatient').onclick=confirmWorking('programFindPatient',async()=>{
    const doc=$('fDoc').value.trim(),r=await hooks.api('/api/programming/patient?document='+encodeURIComponent(doc));
    if($('fDoc').value.trim()!==doc||!$('patientModal').classList.contains('show'))return;

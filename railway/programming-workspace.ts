@@ -90,6 +90,21 @@ export function normalizeProgramFormat(a: any) {
  return clean;
 }
 const isAnesthesia=(s:unknown)=>['ANESTESIA','ANESTESIOLOGIA'].includes(insensitive(String(s??'').trim()));
+function surgeonFromSlots(rows:any[],item:any){
+ const room=upper(String(item.qno||'').trim()),start=programMinute(String(item.hora||''));
+ const length=Number(item.tiempoQx),end=start+(Number.isFinite(length)&&length>0?length:1);
+ if(!room||!Number.isFinite(start)||end>1440)return {slot:null,error:''};
+ const covering=rows.filter(r=>upper(String(r.room||'').trim())===room&&!isAnesthesia(r.specialty)
+  && String(r.specialist||'').trim()&&programMinute(r.start_time)<=start&&programMinute(r.end_time)>=end);
+ if(covering.length>1)return {slot:null,error:'Hay más de un bloque quirúrgico para ese horario. Verifique la malla.'};
+ return {slot:covering[0]||null,error:''};
+}
+export async function resolveScheduledSurgeon(db:any,item:any){
+ const day=String(item.fecha||''),room=upper(String(item.qno||'').trim());
+ if(!isProgramDay(day)||!room)return {slot:null,error:''};
+ const slots=await db.unsafe('select room,specialist,specialty,start_time,end_time from qx_program_slot where day=$1 and room=$2',[day,room]);
+ return surgeonFromSlots(slots,item);
+}
 export async function enrichProgramPrint(db:any,rows:any[]){
  if(!rows.length)return rows;
  const [day]=rows,rooms=await db.unsafe('select room,specialist,specialty,start_time,end_time from qx_program_slot where day=$1',[day.fecha]);
@@ -98,7 +113,8 @@ export async function enrichProgramPrint(db:any,rows:any[]){
  return rows.map(c=>{
   const start=programMinute(c.hora),end=start+Math.max(1,Number(c.tiempoQx)||1);
   const assigned=rooms.find((r:any)=>r.room===c.qno&&isAnesthesia(r.specialty)&&programMinute(r.start_time)<=start&&programMinute(r.end_time)>=end);
-  return {...c,insumos:c.insumos||tags.get(c.id)||'',anestesiologo:c.anestesiologo||assigned?.specialist||''};
+  const surgeon=!c.especialista&&!c.operado&&c.estado==='PROGRAMADO'?surgeonFromSlots(rooms,c).slot:null;
+  return {...c,especialista:c.especialista||surgeon?.specialist||'',especialidad:c.especialidad||surgeon?.specialty||'',insumos:c.insumos||tags.get(c.id)||'',anestesiologo:c.anestesiologo||assigned?.specialist||''};
  });
 }
 export async function schedulingConflict(db:any,mapCase:any,item:any,except='') {
@@ -154,6 +170,13 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   await sql.unsafe('insert into qx_system_config(param,payload) values($1,$2::jsonb) on conflict(param) do update set payload=excluded.payload,updated_at=now()',[formatKey,JSON.stringify(stored)]);
   await audit(s,'ACTUALIZAR FORMATO','PROGRAMACIÓN','','Identidad y formato de impresión');
   return json({ok:true,format,canConfigure:true});
+ }
+ if(p==='surgeon'&&read){
+  const day=url.searchParams.get('date')||'',qno=upper(bounded(url.searchParams.get('room'),40)),time=url.searchParams.get('time')||'';
+  if(!isProgramDay(day)||!Number.isFinite(programMinute(time))||!(await operationalConfig()).qnos.includes(qno))return json({error:'Seleccione fecha, hora y quirófano habilitado.'},400);
+  const result=await resolveScheduledSurgeon(sql,{fecha:day,qno,hora:time,tiempoQx:url.searchParams.get('duration')||''});
+  if(result.error)return json({error:result.error},409);
+  return json({surgeon:result.slot?{name:result.slot.specialist,specialty:result.slot.specialty}:null});
  }
  if(p==='publication'){
   const b=read?{}:await body(req);

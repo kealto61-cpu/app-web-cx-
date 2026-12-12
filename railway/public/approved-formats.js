@@ -178,7 +178,7 @@
   tbl.append(thead,body);page.append(tbl);
   if(!section.rows.length)page.append(e('p','Sin asignaciones para este mes.'));
  }
- const fields={horaIngreso:'fHoraIngreso',anestesia:'fAnestesia',anestesiologo:'fAnestesiologo',asegurador:'fAsegurador',lateralidad:'fLateralidad',insumos:'fInsumos'};
+ const fields={horaIngreso:'fHoraIngreso',anestesia:'fAnestesia',anestesiologo:'fAnestesiologo',asegurador:'fAsegurador',lateralidad:'fLateralidad',insumos:'fInsumos',ordenante:'fOrdenante'};
  const el=id=>document.getElementById(id);
  function extraField(initial={}){
   const list=el('fProcedimientosAdicionales');if(list.children.length>=15)return;
@@ -198,6 +198,13 @@
   el('fProcedimientosAdicionales').replaceChildren();
   for(const initial of row.procedimientosAdicionales||[])extraField(initial);
  }
- const mountFields=()=>{el('fAddProcedimiento').onclick=()=>extraField()};
+ function mountFields(){
+  el('fAddProcedimiento').onclick=()=>extraField();
+  const operator=el('fMed'),field=operator.closest('.field'),operatorLabel=field.querySelector('label');
+  operatorLabel.textContent='Cirujano programado';operatorLabel.htmlFor=operator.id;
+  const source=e('div','','field'),label=e('label','Médico ordenante'),name=e('input');
+  name.id='fOrdenante';name.maxLength=120;label.htmlFor=name.id;source.append(label,name);field.after(source);
+ }
+
  globalThis.QxApprovedFormats={program,malla,isAnesthesia,programPages,renderProgram,renderRoster,readFields,fillFields,mountFields};
 })();

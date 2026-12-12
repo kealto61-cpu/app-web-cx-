@@ -5,7 +5,7 @@
     paciente: ['fPaciente', 'Paciente'], documento: ['fDoc', 'Documento'],
     telefono: ['fTel', 'Teléfono'], edad: ['fEdad', 'Edad'], sexo: ['fSexo', 'Sexo'],
     procedimiento: ['fProc', 'Procedimiento'], cups: ['fCups', 'CUPS'],
-    especialidad: ['fEsp', 'Especialidad'], especialista: ['fMed', 'Especialista'],
+    especialidad: ['fEsp', 'Especialidad'], ordenante: ['fOrdenante', 'Médico ordenante'],
     tiempoQx: ['fTiempo', 'Duración estimada (min)'], tipoAtencion: ['fTipo', 'Tipo de atención'],
     cama: ['fCama', 'Cama'], fecha: ['fFecha', 'Fecha quirúrgica'], hora: ['fHora', 'Hora quirúrgica'],
     qno: ['fQno', 'Quirófano'], fechaCitaPop: ['fFechaCitaPop', 'Fecha cita POP'],
@@ -19,7 +19,7 @@
     procedimiento: ['procedimientos quirurgicos','procedimiento quirurgico','procedimiento solicitado','cirugia propuesta','procedimientos','procedimiento'],
     cups:['codigo cups','cod cups','cups'],
     especialidad:['especialidad quirurgica','especialidad'],
-    especialista:['medico especialista','cirujano tratante','cirujano','especialista'],
+    ordenante:['medico que ordena','medico ordenante','medico solicitante','profesional solicitante','profesional ordenante','ordenante','prescriptor'],
     tiempoQx:['tiempo quirurgico estimado','tiempo quirurgico','duracion estimada','duracion'],
     tipoAtencion:['tipo de atencion','tipo de cirugia','tipo cirugia','modalidad'],
     cama:['cama'], fecha:['fecha de cirugia','fecha cirugia','fecha quirurgica','fecha asignada','fecha programada','fecha qx'],
@@ -29,7 +29,7 @@
     horaCitaPop:['hora de cita pop','hora cita pop','hora cita postoperatoria'],
     observaciones:['observaciones','observacion']
   };
-  const stop = ['fecha de nacimiento','fecha nacimiento','fecha de solicitud','fecha solicitud','fecha de la orden','fecha de orden','fecha orden','fecha de emision','fecha emision','hora de la orden','hora de orden','hora orden','hora','tipo documento','tipo de documento','nombre','historia clinica','numero de historia clinica','n hc','hc','medico solicitante','profesional solicitante','medico que ordena','anestesiologo','registro medico','diagnostico','dx','direccion','eps','entidad','prioridad','anestesia','hora final','material','equipos','autorizacion','NIT','IPS'];
+  const stop = ['fecha de nacimiento','fecha nacimiento','fecha de solicitud','fecha solicitud','fecha de la orden','fecha de orden','fecha orden','fecha de emision','fecha emision','hora de la orden','hora de orden','hora orden','hora','tipo documento','tipo de documento','nombre','historia clinica','numero de historia clinica','n hc','hc','medico especialista','cirujano tratante','cirujano','especialista','anestesiologo','registro medico','diagnostico','dx','direccion','eps','entidad','prioridad','anestesia','hora final','material','equipos','autorizacion','NIT','IPS'];
   const normalize = x => String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
   const distinct = v => [...new Map(v.filter(Boolean).map(x=>[normalize(x),x])).values()];
   const alternatives = [...Object.values(labels).flat(),...stop].map(x=>x.toLowerCase()).sort((a,b)=>b.length-a.length).join('|');
@@ -68,7 +68,7 @@
     if(key==='documento')return patientDocument(s);
     if(key==='fecha'||key==='fechaCitaPop')return formatDate(s);
     if(key==='hora'||key==='horaCitaPop')return formatTime(s);
-    if(key==='paciente'||key==='especialista')return s.length<=120&&!/\d/.test(s)&&s.split(/\s+/).length>=2?s:'';
+    if(key==='paciente'||key==='ordenante')return s.length<=120&&!/\d/.test(s)&&s.split(/\s+/).length>=2?s:'';
     if(key==='sexo')return /^f(?:emenin[oa])?$/i.test(s)?'F':/^m(?:asculin[oa])?$/i.test(s)?'M':'';
     if(key==='edad'){const m=s.match(/^(\d{1,3})(?:\s*a(?:ñ|n)os?)?$/i);return m&&+m[1]<=125?m[1]:'';}
     if(key==='tiempoQx'){

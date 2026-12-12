@@ -17,7 +17,9 @@
   if(!/^\d{4}-\d{2}$/.test(month)){setText(status,'Selecciona un mes.');return}
   setText(status,'Cargando…');
   try{
-   const result=await h.api(endpoint+'availability?month='+encodeURIComponent(month));
+   const suffix='?month='+encodeURIComponent(month);
+   const [result,program]=await Promise.all([h.api(endpoint+'availability'+suffix),
+    mode==='self'?h.api(endpoint+'program'+suffix).catch(error=>({error:error.message})):null]);
    if(key!==serial||mode!==section)return;
    if(mode==='manage'){
     const select=$('qxSpecOfferRoom'),saved=select.value;
@@ -28,6 +30,7 @@
     $('qxSpecOffers').innerHTML=result.slots.map(r=>'<tr><td>'+h.esc(date(r.date))+'</td><td>'+safe(r,'room')+'</td><td>'+period(r)+'</td><td>'+(r.open?'<button type="button" class="btn soft sm" data-close-offer="'+safe(r,'id')+'">Cerrar franja</button>':'Cerrada')+'</td></tr>').join('')||empty(4,'Sin franjas configuradas.');
     $('qxSpecInbox').innerHTML=result.requests.map(r=>'<tr><td><b>'+safe(r,'specialist')+'</b><small>'+safe(r,'specialty')+'</small></td><td>'+h.esc(date(r.date))+' · '+safe(r,'room')+'<small>'+period(r)+'</small></td><td>'+pill(r.status)+(r.reason?'<small>'+safe(r,'reason')+'</small>':'')+'</td><td>'+(r.status==='PENDIENTE'?'<div class="qx-spec-row-actions"><button type="button" class="btn sm" data-decision="approve" data-id="'+safe(r,'id')+'">Aprobar</button><button type="button" class="btn soft sm" data-decision="reject" data-id="'+safe(r,'id')+'">Rechazar</button></div>':'—')+'</td></tr>').join('')||empty(4,'Sin solicitudes.');
    }else{
+    $('qxSpecProgramRows').innerHTML=program?.program?.map(r=>'<tr><td>'+h.esc(date(r.date))+'</td><td>'+safe(r,'time')+'</td><td>'+safe(r,'room')+'</td><td>'+safe(r,'patient')+'</td><td>'+safe(r,'procedure')+'</td></tr>').join('')||empty(5,program?.error?h.esc(program.error):'No tienes casos en el programa publicado de este mes.');
     slots=result.slots;
     $('qxSpecAvailable').innerHTML=slots.map((r,i)=>'<tr><td>'+h.esc(date(r.date))+'</td><td>'+safe(r,'room')+'</td><td>'+period(r)+'</td><td><button type="button" class="btn sm" data-bid="'+i+'">Postularme</button></td></tr>').join('')||empty(4,'No hay horarios disponibles para este mes.');
     $('qxSpecMine').innerHTML=result.requests.map(r=>'<tr><td>'+h.esc(date(r.date))+'</td><td>'+safe(r,'room')+'</td><td>'+period(r)+'</td><td>'+pill(r.status)+(r.reason?'<small>'+safe(r,'reason')+'</small>':'')+'</td></tr>').join('')||empty(4,'Aún no tienes solicitudes.');
@@ -54,11 +57,31 @@
  }
  function clear(){
   section=null;serial++;sendSerial++;busy=false;slots=[];
-  ['qxSpecAvailable','qxSpecMine','qxSpecOffers','qxSpecInbox'].forEach(id=>{if($(id))$(id).textContent=''});
+  ['qxSpecAvailable','qxSpecMine','qxSpecOffers','qxSpecInbox','qxSpecProgramRows'].forEach(id=>{if($(id))$(id).textContent=''});
   ['qxSpecManage','qxSpecBid'].forEach(id=>{if($(id)?.open)$(id).close()});
  }
  function mount(hooks){
   h=hooks;
+  const section=document.createElement('section');section.className='panel qx-specialist-pane';
+  section.innerHTML='<h3>Mi programa publicado</h3><div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Hora</th><th>Quirófano</th><th>Paciente</th><th>Procedimiento</th></tr></thead><tbody id="qxSpecProgramRows"></tbody></table></div>';
+  $('view-especialistas').append(section);
+  const userModal=$('userModal'),roleField=$('uRole');
+  if(userModal&&roleField){
+   const specialtyField=$('uService'),specialtyLabel=specialtyField.closest('.field').querySelector('label'),originalLabel=specialtyLabel.textContent;
+   const userField=$('uUsername'),pin=$('uPin'),pinLabel=pin.closest('.field').querySelector('label'),originalPin=pinLabel.textContent;
+   const update=()=>{
+    const specialist=roleField.value==='ESPECIALISTA',creating=!$('uId').value;
+    $('uJob').closest('.field').hidden=specialist;
+    $('uForceChange').closest('.field').hidden=specialist;
+    userField.closest('.field').hidden=specialist&&creating;
+    if(specialist&&creating)userField.value='';
+    specialtyLabel.textContent=specialist?'Especialidad *':originalLabel;
+    pinLabel.textContent=specialist?'Clave inicial *':originalPin;
+    specialtyField.required=specialist;
+   };
+   roleField.addEventListener('change',update);
+   new MutationObserver(()=>{if(userModal.classList.contains('show'))update();}).observe(userModal,{attributes:true,attributeFilter:['class']});
+  }
   $('qxSpecMonth').onchange=load;$('qxSpecManageMonth').onchange=load;$('qxSpecManageRefresh').onclick=load;
   $('qxSpecManageOpen').onclick=manage;
   $('qxSpecManage').onclose=()=>{if(section==='manage'){section=null;serial++}};

@@ -22,7 +22,7 @@ export function validateSurgicalSupport(body:any,previous:any={}){
 }
 
 export function validateProgramPrintFields(b:any,previous:any={}){
- const scalar={horaIngreso:'HORA INGRESO PROGRAMADO',anestesia:'TIPO ANESTESIA PROGRAMADA',anestesiologo:'ANESTESIÓLOGO PROGRAMADO',asegurador:'ASEGURADOR PROGRAMADO',lateralidad:'LATERALIDAD PROGRAMADA',insumos:'INSUMOS PROGRAMADOS'};
+ const scalar={horaIngreso:'HORA INGRESO PROGRAMADO',anestesia:'TIPO ANESTESIA PROGRAMADA',anestesiologo:'ANESTESIÓLOGO PROGRAMADO',asegurador:'ASEGURADOR PROGRAMADO',ordenante:'MÉDICO ORDENANTE',lateralidad:'LATERALIDAD PROGRAMADA',insumos:'INSUMOS PROGRAMADOS'};
  const payload:Record<string,any>={};
  for(const [key,field] of Object.entries(scalar)){
   if(!Object.hasOwn(b,key))continue;
