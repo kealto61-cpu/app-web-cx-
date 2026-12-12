@@ -37,13 +37,26 @@ try {
  const oldSalt='synthetic-legacy-salt';
  Object.assign(before,{'HASH PIN':legacyPin('Synthetic61',oldSalt,pepper),'SALT PIN':oldSalt,'ALGORITMO PIN':'RAILWAY_V2'});
  await engine.query("update qx_users set payload=$1::jsonb where username='demo'",[JSON.stringify(before)]);
+ assert.equal((await api('account/profile')).status,401);
  assert.equal((await api('login',{user:'demo',pin:'Synthetic61'})).status,200);
+ assert.equal((await api('account/profile')).body.profile.user,'demo');
+ assert.equal((await api('account/profile',{name:'  ',phone:''})).status,400);
+ assert.equal((await api('account/profile',{name:'Demo de perfil',phone:'inválido'})).status,400);
+ const changed=await api('account/profile',{name:'  Demo de perfil  ',phone:'+57 300 000 0000',id:'otra-cuenta',role:'OPERATIVO',job:'Cargo no autorizado'});
+ assert.equal(changed.status,200);assert.equal(changed.body.profile.role,'SUPERADMIN');assert.equal(changed.body.profile.job,'');
+ assert.equal(changed.body.profile.phone,'+57 300 000 0000');assert.equal((await api('me')).body.name,'Demo de perfil');
+ assert.equal((await api('account/email-draft',{email:'pending@example.invalid',currentPin:'Invalid61'})).status,401);
+ assert.equal((await api('account/email-draft',{email:'pending@example.invalid',currentPin:'Synthetic61'})).status,200);
+ const draft=(await api('account/security')).body;assert.equal(draft.pendingEmail,'pending@example.invalid');assert.equal(draft.recoveryVerified,false);
+ await api('account/recovery-request',{user:'demo'});assert.equal(mail.length,0);
+
  assert.equal((await engine.query<any>("select payload from qx_users where username='demo'")).rows[0].payload['ALGORITMO PIN'],PIN_ALGORITHM);
  assert.equal((await api('account/email-start',{email:'nurse@example.invalid',currentPin:'Synthetic61'})).status,200);
  const verification=getCode();
  assert.equal((await api('account/email-confirm',{code:verification})).body.ok,true);
  assert.equal((await api('account/email-confirm',{code:verification})).status,400);
  assert.equal((await api('account/security')).body.recoveryVerified,true);
+ assert.equal((await api('account/security')).body.pendingEmail,'');
  const setup=await api('account/mfa-start',{currentPin:'Synthetic61'});
  assert.equal(setup.status,200);
  const confirmed=await api('account/mfa-confirm',{currentPin:'Synthetic61',otp:totpAt(setup.body.secret,Math.floor(Date.now()/30000))});

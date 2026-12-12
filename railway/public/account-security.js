@@ -3,7 +3,7 @@
  const q=id=>document.getElementById(id);
  const panel=q('qxAccountDialog');if(!panel)return;
  const form=q('qxAccountForm'),fields=q('qxAccountFields'),status=q('qxAccountStatus'),send=q('qxAccountSend'),choices=q('qxAccountChoices');
- let action=null,signed=false,mustReenter=false,context={},reenter=null;
+ let action=null,signed=false,mustReenter=false,context={},reenter=null,view=0,sessionRevision=0;
  const message=s=>{status.textContent=s||'';};
  const request=async(path,values)=>{
   const res=await fetch('/api/account/'+path,values===undefined?{credentials:'same-origin'}:{
@@ -24,7 +24,7 @@
  const current=()=>field('currentPin','PIN actual','password','current-password');
  const otp=()=>field('otp','Código del autenticador o de respaldo','text','one-time-code');
  function resetView(label){
-  q('qxAccountTitle').textContent=label;action=null;fields.replaceChildren();choices.replaceChildren();message('');send.hidden=true;
+  view++;q('qxAccountTitle').textContent=label;action=null;fields.replaceChildren();choices.replaceChildren();message('');send.hidden=true;
  }
  function next(label,run){send.textContent=label;send.hidden=false;action=run;}
  function choice(label,fn){const button=document.createElement('button');button.type='button';button.className='btn soft';button.textContent=label;button.addEventListener('click',fn);choices.append(button);}
@@ -51,24 +51,62 @@
    resetView('PIN actualizado');message('Inicia sesión con el nuevo PIN. Si tienes autenticador, sigue activo.');
   });
  }
- async function security(){
-  resetView('Seguridad de la cuenta');
+ const labelRole=role=>({SUPERADMIN:'Superadministrador',COORDINADOR:'Coordinador',ESPECIALISTA:'Especialista',OPERATIVO:'Operativo',COMPRAS:'Compras',FARMACIA:'Farmacia'}[role]||String(role||'').replaceAll('_',' ').toLowerCase().replace(/^./,c=>c.toUpperCase()));
+ const professional=p=>[p.job,p.service].filter((x,i,a)=>x&&a.indexOf(x)===i).join(' · ')||labelRole(p.role);
+ function setSummary(p){const name=q('sn'),role=q('sr');if(name&&p.name&&name.textContent!==p.name)name.textContent=p.name;if(role)role.textContent=professional(p);}
+ async function loadSummary(){
+  const stamp=++sessionRevision;
+  if(q('sn')?.textContent==='Sin sesión'||!q('login')?.classList.contains('hidden'))return;
+  try{const r=await request('profile');if(stamp===sessionRevision&&q('login')?.classList.contains('hidden'))setSummary(r.profile);}catch{}
+ }
+ function profileHome(){resetView('Mi perfil');choice('Actualizar mis datos',editProfile);choice('Cambiar PIN',()=>{panel.close();q('changePinBtn').click()});choice('Correo de recuperación',recoveryEmail);choice('Seguridad',security);}
+ function back(){choice('Volver a Mi perfil',profileHome);}
+ async function editProfile(){
+  resetView('Actualizar mis datos');const stamp=view;
   try{
-   context=await request('security');
-   if(!panel.open)return;
-   line(context.recoveryVerified?'Correo de recuperación verificado.':'Correo de recuperación sin verificar.');
-   if(!context.emailReady)line('El envío institucional por correo aún no está configurado.');
+   const {profile:p}=await request('profile');if(!panel.open||stamp!==view)return;
+   const name=field('name','Nombre completo','text','name');name.maxLength=160;name.value=p.name;
+   const phone=field('phone','Teléfono de contacto','tel','tel',true);phone.maxLength=26;phone.value=p.phone;
+   line('Usuario: '+p.user);line('Perfil: '+professional(p));
+   next('Guardar datos',async values=>{const r=await request('profile',values);if(panel.open&&stamp===view){setSummary(r.profile);profileHome();message('Datos actualizados.');}});
+   back();
+  }catch(e){if(stamp===view)message(e.message);}
+ }
+ async function getSecurity(){
+  const stamp=view,r=await request('security');
+  if(!panel.open||stamp!==view)return null;
+  context=r;return r;
+ }
+ async function security(){
+  resetView('Seguridad');const stamp=view;
+  try{
+   if(!await getSecurity())return;
    line(context.mfa?'Autenticador activo. Códigos de respaldo disponibles: '+context.backupCount+'.':'Autenticador desactivado.');
-   if(context.emailReady)choice(context.recoveryVerified?'Cambiar correo':'Verificar correo',emailStart);
    choice(context.mfa?'Desactivar autenticador':'Activar autenticador',context.mfa?disable:startMfa);
-  }catch(e){message(e.message)}
+   back();
+  }catch(e){if(stamp===view)message(e.message);}
+ }
+ async function recoveryEmail(){
+  resetView('Correo de recuperación');const stamp=view;
+  try{
+   if(!await getSecurity())return;
+   line(context.recoveryVerified?'Correo de recuperación verificado.':'No hay un correo verificado.');
+   if(!context.emailReady)line('Por ahora puedes registrarlo. La recuperación solo se activa después de verificarlo por correo.');
+   if(context.pendingEmail)line('Hay un correo pendiente de verificar.');
+   choice(context.recoveryVerified?'Cambiar correo':context.pendingEmail&&context.emailReady?'Verificar correo':'Establecer correo',emailStart);
+   back();
+  }catch(e){if(stamp===view)message(e.message);}
  }
  function emailStart(){
-  resetView('Correo de recuperación');field('email','Correo','email','email');credentials();
-  next('Enviar código',async values=>{
+  resetView('Correo de recuperación');field('email','Correo','email','email').value=context.pendingEmail||'';credentials();
+  const ready=context.emailReady;
+  next(ready?'Enviar código':'Guardar correo pendiente',async values=>{
+   if(!ready){await request('email-draft',values);await recoveryEmail();message('Correo registrado. Todavía no está verificado.');return;}
    await request('email-start',values);resetView('Verificar correo');field('code','Código recibido por correo','text','one-time-code');
-   next('Confirmar correo',async v=>{await request('email-confirm',v);await security();message('Correo verificado.');});
+   next('Confirmar correo',async v=>{await request('email-confirm',v);await recoveryEmail();message('Correo verificado.');});
+   back();
   });
+  back();
  }
  function startMfa(){
   resetView('Activar autenticador');current();
@@ -101,6 +139,18 @@
  }
  q('qxOpenRecovery').addEventListener('click',()=>{signed=false;recovery();panel.showModal();});
  q('qxOpenSecurity').addEventListener('click',()=>{signed=true;panel.showModal();void security();});
+ const oldPin=q('changePinBtn'),oldSecurity=q('qxOpenSecurity');
+ const profileButton=document.createElement('button');profileButton.type='button';profileButton.id='qxOpenProfile';profileButton.className='btn soft sm';profileButton.textContent='Mi perfil';profileButton.setAttribute('aria-haspopup','dialog');
+ oldPin?.before(profileButton);oldPin?.classList.add('qx-replaced-account-control');oldSecurity?.classList.add('qx-replaced-account-control');
+ profileButton.addEventListener('click',()=>{signed=true;profileHome();panel.showModal();});
+ function arrangeHeader(){
+  const head=document.querySelector('header .head'),brand=head?.querySelector('.brand'),nav=q('qxMainNav');
+  if(brand&&nav){brand.classList.add('qx-sidebar-identity');nav.prepend(brand);}
+  const chief=q('turnChief')?.closest('.ops-chief-field'),actions=head?.querySelector('.head-actions');
+  if(chief&&actions){chief.classList.add('qx-chief-header');actions.before(chief);}
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',arrangeHeader,{once:true});else arrangeHeader();
+ if(q('sn')&&typeof MutationObserver!=='undefined')new MutationObserver(()=>{void loadSummary()}).observe(q('sn'),{childList:true,characterData:true,subtree:true});
  q('qxAccountClose').addEventListener('click',()=>panel.close());
  form.addEventListener('submit',async e=>{
   e.preventDefault();if(!action||send.disabled)return;send.disabled=true;message('');
@@ -108,5 +158,5 @@
  });
  panel.addEventListener('cancel',e=>{if(send.disabled)e.preventDefault();});
  panel.addEventListener('close',()=>{resetView('Seguridad');if(mustReenter){mustReenter=false;reenter?.('La seguridad cambió. Ingresa nuevamente.')}signed=false;});
- window.QxAccountSecurity={mount:fn=>{reenter=fn;},clear:()=>{if(signed&&panel.open)panel.close();}};
+ window.QxAccountSecurity={mount:fn=>{reenter=fn;},clear:()=>{sessionRevision++;if(signed&&panel.open)panel.close();}};
 })();

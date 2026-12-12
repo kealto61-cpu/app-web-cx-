@@ -9,3 +9,45 @@
 #qxUserSites label{display:flex;gap:.3rem;align-items:center}
 @media(max-width:650px){.qx-site-selector label{display:none}.qx-site-selector select{max-width:8rem;min-width:5.5rem}.qx-site-selector{grid-area: auto}}
 .qx-site-selector[hidden]{display:none!important}
+
+/* Controls beside the day picker and profile summary. */
+.qx-replaced-account-control{display:none!important}
+.qx-institution-ui .head-actions{align-items:center;flex-wrap:wrap}
+.qx-institution-ui .head-actions :is(.datebox,#qxSiteSelector,#programCalendarButton){box-sizing:border-box;min-height:34px;border:1px solid var(--line);border-radius:7px;background:var(--qx360-white,#fff);color:var(--text);font-weight:750}
+.qx-institution-ui .head-actions #qxSiteSelector{padding:3px 7px;gap:5px;min-width:0}
+.qx-institution-ui .head-actions :is(.datebox small,#qxSiteSelector label){display:inline;font-size:10px;color:var(--muted);font-weight:650;white-space:nowrap}
+.qx-institution-ui .head-actions :is(.datebox input,#qxSiteSelect){min-width:0;min-height:24px;margin:0;background:transparent;color:var(--navy);font-size:13px;border:0;font-weight:750}
+.qx-institution-ui .head-actions #qxSiteSelect{max-width:10rem;width:auto;padding:0 3px}
+.qx-institution-ui .head-actions .session{border:0;background:transparent;padding:3px 6px;min-width:0;max-width:18rem}
+.qx-institution-ui .session #sn{display:block;color:var(--text);font-size:clamp(14px,1.25vw,17px);line-height:1.2;font-weight:850;white-space:normal;overflow-wrap:anywhere}
+.qx-institution-ui .session #sr{display:block;color:var(--navy);font-size:11px;line-height:1.22;font-weight:650;white-space:normal;overflow-wrap:anywhere}
+#qxAccountChoices{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}
+@media(max-width:620px){
+ .qx-institution-ui .head-actions #qxSiteSelect{max-width:7.5rem;font-size:12px}
+ .qx-institution-ui .head-actions .session{flex-basis:100%;max-width:100%;padding-inline:0}
+}
+
+.qx-sidebar-identity,.qx-chief-header{display:none}
+.qx-institution-ui #qxMainNav .qx-sidebar-identity{display:grid;justify-items:start;gap:7px;border-bottom:1px solid var(--line);padding:6px 7px 11px;margin:0 0 6px}
+.qx-institution-ui #qxMainNav .qx-sidebar-identity :is(.logo,.brand-original){display:none}
+.qx-institution-ui #qxMainNav .qx-sidebar-identity #programInstitutionName{font-size:14px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.qx-institution-ui #qxMainNav .qx-sidebar-identity #programBrandLogo:not([hidden]){width:min(var(--qx-ui-logo,108px),100%);height:34px;object-fit:contain;object-position:left center}
+.qx-institution-ui:has(#view-operativo.active) .head .qx-chief-header{display:grid;gap:2px;min-width:0;width:clamp(140px,18vw,245px);max-width:100%;flex-shrink:1}
+.qx-institution-ui .head .qx-chief-header label{margin:0;font-size:10px;line-height:1.15}
+.qx-institution-ui .head #turnChief{min-height:28px;padding:3px 7px;font-size:12px}
+.qx-institution-ui .head .qx-chief-header small{display:none}
+.qx-institution-ui .head-actions{margin-inline-start:auto}
+@media(max-width:620px){
+ .qx-institution-ui:has(#view-operativo.active) .head .qx-chief-header{flex:1 1 auto;max-width:calc(100% - 48px)}
+ .qx-institution-ui .head-actions{margin-inline-start:0}
+}
+
+/* Operative search is local to patients already visible for the selected day and site. */
+.qx-op-search{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:6px 0 9px}
+.qx-op-search label{color:var(--navy);font-size:12px;font-weight:750}
+.qx-op-search input{width:min(100%,22rem);box-sizing:border-box;border:1px solid var(--line);border-radius:7px;background:white;padding:6px 9px;min-height:34px;color:var(--text)}
+.qx-op-search-count{color:var(--muted);font-size:11px}
+.qx-op-search-hidden{display:none!important}
+@media(max-width:620px){.qx-op-search input{order:2;flex:1 1 100%;width:100%}.qx-op-search-count{margin-left:auto}}
+#view-operativo .qx-op-heading-replaced{display:none!important}
+.qx-op-search #refreshOp{margin-inline-start:auto}

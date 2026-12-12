@@ -42,7 +42,7 @@ const AUTH_PEPPER_V2=String(Bun.env.AUTH_PEPPER||Bun.env.RAILWAY_AUTH_PEPPER_V2|
 if(SESSION_SECRET.length<32)throw new Error("SESSION_SECRET missing or too short");
 if(AUTH_PEPPER_V2.length<32)throw new Error("AUTH_PEPPER missing or too short");
 const sessionKey=createHash("sha256").update(SESSION_SECRET).digest();
-const PAGE=await Bun.file("./public/index.html").text();
+const PAGE=(await Bun.file("./public/index.html").text()).replace("</body>",'<script src="/operational-search.js"></script></body>');
 const SW=await Bun.file("./public/sw.js").text();
 const MANIFEST=await Bun.file("./public/manifest.webmanifest").text();
 await sql.unsafe(programmingSchema);
@@ -634,7 +634,19 @@ async function handleAccountSecurity(req,url,session=null){
   const challenge=(value,kind)=>({hash:challengeHash(value,AUTH_PEPPER_V2,uid,kind),exp:Date.now()+15*60000,version:ver});
   const valid=(stored,kind)=>validChallenge(stored,code,AUTH_PEPPER_V2,uid,kind,ver);
   const authorize=async()=>await verifyUserPinPayload(u,String(b.currentPin||''))&&consumeSecond(u,otp,AUTH_PEPPER_V2,uid);
-  if(path==='security'&&session&&req.method==='GET')return {ok:true,mfa:Boolean(u['MFA SECRET']),emailReady,recoveryVerified:Boolean(u['RECOVERY EMAIL']),backupCount:Array.isArray(u['MFA BACKUP'])?u['MFA BACKUP'].length:0};
+  const ownedProfile=()=>({name:String(u['NOMBRE']||u['USUARIO']||''),user:String(u['USUARIO']||''),role:String(u['ROL']||''),job:String(u['CARGO']||''),service:String(u['SERVICIO']||''),phone:String(u['TELÉFONO DE CONTACTO']||'')});
+  if(session&&path==='profile'){
+   if(req.method==='GET')return {ok:true,profile:ownedProfile()};
+   if(req.method!=='POST')return fail('Método no permitido.',405);
+   const name=typeof b.name==='string'?b.name.trim().normalize('NFC'):'';
+   const phone=typeof b.phone==='string'?b.phone.trim():'';
+   if(!name||name.length>160||/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(name))return fail('Digita un nombre válido.');
+   if(b.phone!==undefined&&(typeof b.phone!=='string'||(phone&&!/^\+?[0-9 ()-]{5,26}$/.test(phone))))return fail('Digita un teléfono válido.');
+   u['NOMBRE']=name;if(b.phone!==undefined)u['TELÉFONO DE CONTACTO']=phone;
+   u['ACTUALIZADO EN']=nowBog();await save();
+   return {ok:true,profile:ownedProfile(),auditUid:uid,auditAction:'ACTUALIZAR DATOS PROPIOS'};
+  }
+  if(path==='security'&&session&&req.method==='GET')return {ok:true,mfa:Boolean(u['MFA SECRET']),emailReady,recoveryVerified:Boolean(u['RECOVERY EMAIL']),pendingEmail:String(u['RECOVERY EMAIL DRAFT']||''),backupCount:Array.isArray(u['MFA BACKUP'])?u['MFA BACKUP'].length:0};
   if(req.method!=='POST')return fail('Método no permitido.',405);
   if(!session&&path==='recovery-request'){
    if(!emailReady||!validEmail(String(u['RECOVERY EMAIL']||'')))return tokenMessage;
@@ -652,6 +664,13 @@ async function handleAccountSecurity(req,url,session=null){
    u['VERSIÓN SESIÓN']=String(Number(ver)+1);await save();return {ok:true,auditUid:uid,auditAction:'RECUPERAR PIN'};
   }
   if(!session)return fail('Solicitud no autorizada.',401);
+  if(path==='email-draft'){
+   const email=String(b.email||'').trim().toLowerCase();
+   if(!validEmail(email))return fail('Digita un correo válido.');
+   if(!await authorize())return fail('PIN o segundo factor incorrecto.',401);
+   u['RECOVERY EMAIL DRAFT']=email;await save();
+   return {ok:true,auditUid:uid,auditAction:'REGISTRAR CORREO POR VERIFICAR'};
+  }
   if(path==='email-start'){
    if(!emailReady)return fail('El servicio de correo institucional aún no está configurado.',503);
    const email=String(b.email||'').trim().toLowerCase();
@@ -664,7 +683,7 @@ async function handleAccountSecurity(req,url,session=null){
   if(path==='email-confirm'){
    const c=u['RECOVERY ENROLL'];
    if(!valid(c,'verify'))return fail('Código de verificación inválido o vencido.');
-   u['RECOVERY EMAIL']=c.email;delete u['RECOVERY ENROLL'];delete u['RECOVERY REQUEST'];await save();
+   u['RECOVERY EMAIL']=c.email;delete u['RECOVERY EMAIL DRAFT'];delete u['RECOVERY ENROLL'];delete u['RECOVERY REQUEST'];await save();
    return {ok:true,auditUid:uid,auditAction:'VERIFICAR CORREO DE RECUPERACIÓN'};
   }
   if(path==='mfa-start'){
@@ -703,7 +722,7 @@ async function handleAccountSecurity(req,url,session=null){
 
 Bun.serve({port:PORT,async fetch(req,server){try{
  const url=new URL(req.url);if(url.pathname==='/api/programming/identity-public'&&req.method==='GET')return json({identity:normalizeProgrammingIdentity(await readSystemConfig('IDENTIDAD PROGRAMACION',identityDefaults))||identityDefaults});if(url.pathname==="/health"){await sql.unsafe('select 1');const count=await sql.unsafe('select count(*)::int as n from qx_pasp_care_catalog');return json({ok:true,version:'6.0.0-standalone',dataMode:DATA_MODE,schema:DB_SCHEMA,push:false,educationalCards:count[0].n});}if(url.pathname==="/")return html(PAGE);
- if(['/account-security.js','/pdf-identity.js','/pasp-pdf-template.js','/pasp-pdf.js','/approved-formats.js','/approved-formats.css','/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
+ if(['/operational-search.js','/account-security.js','/pdf-identity.js','/pasp-pdf-template.js','/pasp-pdf.js','/approved-formats.js','/approved-formats.css','/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
  if(url.pathname==='/api/care-guides-public'&&req.method==='GET'){const catalog=await sql.unsafe('select payload from qx_pasp_care_catalog'),dictionary=await sql.unsafe('select payload from qx_pasp_dictionary');return json(searchCare(catalog.map(r=>r.payload),dictionary.map(r=>r.payload),Object.fromEntries(url.searchParams),true));}
  if(url.pathname==='/api/application-settings/public'){const response=await handleApplicationSettings(req,url,{sql,session:null,json});if(response)return response;}
  if(url.pathname.startsWith("/vendor/")&&(req.method==="GET"||req.method==="HEAD"))return await serveReaderAsset(url.pathname,withSecurity);
