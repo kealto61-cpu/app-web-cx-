@@ -29,3 +29,22 @@ test('FR-CE-001 no exporta identificación de pacientes; FR-CE-003 no inventa n�
  const report=globalThis.QxProgrammingIndicators.approvedReport([],month,{site:'Norte'});
  assert.equal(report.sections.length,3);assert.equal(report.sections[0].rows[0][2],'No evaluable');assert.equal(report.sections[2].actionPlan,true);
 });
+test('FR-CE-006 agrupa 12 franjas por quirófano y conserva clínica y anestesia en líneas separadas',()=>{
+ const feb='2027-02',day=feb+'-08',room='QNO 1';
+ const rows=[
+  {date:day,room,specialist:'Cirujano',specialty:'Urología',start:'07:15',end:'08:45'},
+  {date:day,room,specialist:'Anestesista A',specialty:'Anestesiología',start:'07:00',end:'07:45'},
+  {date:day,room,specialist:'Anestesista B',specialty:'Anestesiología',start:'07:45',end:'08:15'}
+ ];
+ const m=malla({rows,month:feb,view:'consolidated',rooms:[room,'QNO 2']});
+ const grid=m.sections[0].rows;
+ assert.deepEqual(grid.flatMap((r,i)=>r.roomStart?[i]:[]),[0,12]);
+ assert.deepEqual(grid[11].labels,[room,'18:00–19:00']);
+ assert.equal(grid[12].cells[30],null);
+ const cover=grid[0].cells[7][0],partial=grid[1].cells[7][0];
+ assert.equal(cover.specialty,'Urología');
+ assert.equal(cover.range,'07:15–08:45');
+ assert.equal(cover.pending,false);
+ assert.equal(partial.pending,true);
+ assert.deepEqual(partial.anesthesia,[{name:'Anestesista B',range:'07:45–08:15'}]);
+});
