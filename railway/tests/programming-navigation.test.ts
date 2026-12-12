@@ -14,4 +14,6 @@ test('Programación conserva la base, insumos, compras e instrumental sin acceso
  expect(registry).toContain('id="programPending"');
  expect(registry).toContain('id="pendingBody"');
  expect(registry).toContain('id="registryDocument"');
+ expect(registry).toContain('id="registryFilterSpecialty"');
+ expect(section).toMatch(/id="programRegistryBtn"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/);
 });

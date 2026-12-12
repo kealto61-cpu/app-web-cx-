@@ -12,6 +12,10 @@ create table if not exists qx_program_patient(
  document text primary key, name text not null, phone text not null default '',
  sex text not null default '', updated_at timestamptz not null default now()
 );
+alter table qx_program_patient add column if not exists document_type text not null default '';
+alter table qx_program_patient add column if not exists age text not null default '';
+alter table qx_program_patient add column if not exists specialty text not null default '';
+
 create table if not exists qx_program_slot(
  id text primary key, day text not null, room text not null, specialist text not null,
  specialty text not null default '', start_time text not null, end_time text not null
@@ -297,18 +301,26 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   const document=bounded(b.document,64);
   if(!/^[\p{L}\p{N}][\p{L}\p{N} .-]{2,31}$/u.test(document))return json({error:'Ingrese el documento completo.'},400);
   if(read){
-   const r=await registry.unsafe('select document,name,phone,sex from '+registryTable+' where document=$1',[document]);
-   if(r.length)return json({patient:r[0]});
-   const archived=await sql.unsafe('select payload from qx_cases where document=$1 order by updated_at desc limit 1',[document]);
+   const saved=await registry.unsafe('select document,name,phone,sex,document_type as "documentType",age,specialty from '+registryTable+' where document=$1',[document]);
+   const archived=await sql.unsafe('select payload from qx_cases where document=$1 order by updated_at desc,case_id limit 1',[document]);
    const x=archived[0]?mapCase(archived[0].payload):null;
-   return json({patient:x?{document:x.documento,name:x.paciente,phone:x.telefono,sex:x.sexo}:null});
+   const record=saved[0]||(x?{document:x.documento,name:x.paciente,phone:x.telefono,sex:x.sexo}:null);
+   return json({patient:record?{...record,age:record.age||String(x?.edad??''),specialty:record.specialty||x?.especialidad||''}:null});
   }
   if(req.method!=='POST')return json({error:'Método no permitido.'},405);
   const name=upper(bounded(b.name,160)),phone=bounded(b.phone,40),sex=bounded(b.sex,24);
   if(!name)return json({error:'Ingrese el nombre completo.'},400);
-  await registry.unsafe('insert into '+registryTable+'(document,name,phone,sex) values($1,$2,$3,$4) on conflict(document) do update set name=excluded.name,phone=excluded.phone,sex=excluded.sex,updated_at=now()',[document,name,phone,sex]);
+  const documentType=b.documentType===undefined?null:upper(bounded(b.documentType,3));
+  const age=b.age===undefined?null:bounded(b.age,8),specialty=b.specialty===undefined?null:upper(bounded(b.specialty,120));
+  if(documentType&&!['CC','CE','TI','RC','PA','PPT','PEP','CN','AS','MS','DE'].includes(documentType))return json({error:'Selecciona un tipo de documento válido.'},400);
+  if(age&&!/^[0-9]{1,3}$/.test(age)||age&&Number(age)>130)return json({error:'La edad debe estar entre 0 y 130 años.'},400);
+  const records=await registry.unsafe(`insert into ${registryTable} as ficha(document,name,phone,sex,document_type,age,specialty)
+   values($1,$2,$3,$4,coalesce($5,''),coalesce($6,''),coalesce($7,'')) on conflict(document) do update
+   set name=excluded.name,phone=excluded.phone,sex=excluded.sex,document_type=coalesce($5,ficha.document_type),
+   age=coalesce($6,ficha.age),specialty=coalesce($7,ficha.specialty),updated_at=now()
+   returning document,name,phone,sex,document_type as "documentType",age,specialty`,[document,name,phone,sex,documentType,age,specialty]);
   await audit(s,'ACTUALIZAR FICHA','PROGRAMACIÓN','','Ficha de paciente');
-  return json({ok:true,patient:{document,name,phone,sex}});
+  return json({ok:true,patient:records[0]});
  }
  if(p==='rooms'&&req.method==='POST'){
   if(s.role!=='SUPERADMIN')return permissionDenied('SUPERADMIN');
@@ -409,6 +421,33 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   if(result.error)return json({error:result.error},result.status);
   await audit(s,'GUARDAR REQUERIMIENTOS','PROGRAMACIÓN',id,items.length+' líneas');
   return json({ok:true,version:result.version,items});
+ }
+ if(p==='registry'&&read){
+  if(!canEdit)return permissionDenied(EDIT_ROLE);
+  const filter=url.searchParams.get('status')||'all';
+  if(!['all','pending','scheduled'].includes(filter))return json({error:'Selecciona un estado válido.'},400);
+  const q=insensitive(bounded(url.searchParams.get('q'),100));
+  const specialty=insensitive(bounded(url.searchParams.get('specialty'),100));
+  const cups=upper(bounded(url.searchParams.get('cups'),50));
+  const page=Math.max(0,Math.min(1000,Number.parseInt(url.searchParams.get('page')||'0',10)||0));
+  // Read only the selected authorized site's cases. The master registry remains an exact-match ficha lookup.
+  const list=await sql.unsafe(`select q.case_id as "id",q.document as "documento",
+    q.payload->>'PACIENTE' as "paciente",q.procedure_name as "procedimiento",q.payload->>'CUPS' as "cups",
+    q.payload->>'ESPECIALIDAD' as "especialidad",q.payload->>'ESPECIALISTA' as "especialista",
+    q.payload->>'TELÉFONO' as "telefono",q.payload->>'EDAD' as "edad",q.payload->>'SEXO' as "sexo",
+    q.payload->>'ESTADO ACTUAL' as "estado",q.payload->>'SALA / QNO' as "qno",
+    q.surgery_date as fecha,q.surgery_time as hora,
+    p.prior_day as "priorDate",p.prior_time as "priorTime",p.prior_room as "priorRoom",p.reason,p.pending_at as "pendingAt"
+    from qx_cases q left join qx_program_pending p on p.case_id=q.case_id
+    where q.document<>'' and coalesce(q.payload->>'PACIENTE','')<>''
+      and ($1='all' or $1='pending' and q.surgery_date='' and q.payload->>'ESTADO ACTUAL'=$2
+                  or $1='scheduled' and q.surgery_date<>'')
+      and position($3 in translate(upper(concat_ws(' ',q.document,q.payload->>'PACIENTE',q.procedure_name)),'ÁÉÍÓÚÜÑ','AEIOUUN'))>0
+      and position($4 in translate(upper(coalesce(q.payload->>'ESPECIALIDAD','')),'ÁÉÍÓÚÜÑ','AEIOUUN'))>0
+      and position($5 in upper(coalesce(q.payload->>'CUPS','')))>0
+    order by (q.surgery_date='') asc,q.surgery_date desc,q.surgery_time asc,q.case_id limit 51 offset $6`,
+   [filter,pendingState,q,specialty,cups,page*50]);
+  return json({rows:list.slice(0,50),hasMore:list.length>50,page});
  }
  if(p==='pending'&&read){
   const procedure=insensitive(bounded(url.searchParams.get('procedure'),100));

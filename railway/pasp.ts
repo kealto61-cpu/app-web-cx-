@@ -360,9 +360,26 @@ export function calculatePaspIndicators(inputEpisodes,inputCalls,inputEscalation
 }
 async function indicators(ctx,url){
   requireAccess(legacyClinicalPermission(ctx)||escalationReadPermission(ctx));
+  const download=url.searchParams.get('download')==='1';
+  if(download)requireAccess(admin(ctx)||permission(ctx,'DESCARGAS'));
   const filters=Object.fromEntries(url.searchParams.entries());
+  if(download){
+    date(filters.from,'Desde',false);date(filters.to,'Hasta',false);
+    if(filters.from>filters.to||Number(filters.from.slice(0,4))<1900||Number(filters.to.slice(0,4))>2200)fail('Seleccione un rango válido para la descarga.');
+  }
   const settings=ctx.readApplicationSettings?await ctx.readApplicationSettings():{config:{}};
-  return ctx.sql.begin(async tx=>{const data=await Promise.all([tx.unsafe(`select payload from ${P}episodes where source_kind='SIMULADO'`),tx.unsafe(`select c.payload from ${P}calls c join ${P}episodes e on e.id=c.episode_id where e.source_kind='SIMULADO'`),tx.unsafe(`select c.payload from ${P}escalations c join ${P}episodes e on e.id=c.episode_id where e.source_kind='SIMULADO'`)]);const result=calculatePaspIndicators(...data.map(rows=>rows.map(r=>object(r.payload))),filters,INDICATOR_DEFINITIONS,settings.config?.criteria);result.metrics=result.metrics.map(m=>({...m,...settings.config?.indicatorMetadata?.["PASP_"+m.id.toUpperCase()],criterionDays:settings.config?.criteria?.appointmentMaxDays||10}));return result;});
+  const report=await ctx.sql.begin(async tx=>{
+    const data=await Promise.all([tx.unsafe(`select payload from ${P}episodes where source_kind='SIMULADO'`),tx.unsafe(`select c.payload from ${P}calls c join ${P}episodes e on e.id=c.episode_id where e.source_kind='SIMULADO'`),tx.unsafe(`select c.payload from ${P}escalations c join ${P}episodes e on e.id=c.episode_id where e.source_kind='SIMULADO'`)]);
+    const datasets=data.map(rows=>rows.map(r=>object(r.payload)));
+    const report=calculatePaspIndicators(...datasets,filters,INDICATOR_DEFINITIONS,settings.config?.criteria);
+    report.metrics=report.metrics.map(m=>({...m,...settings.config?.indicatorMetadata?.["PASP_"+m.id.toUpperCase()],criterionDays:settings.config?.criteria?.appointmentMaxDays||10}));
+    if(!download)return report;
+    const productivity=calculateCallProductivity(datasets[0],datasets[1],filters);
+    // No rows by professional nor per-case observations exported in the consolidation.
+    return {...report,productivity:{dateBasis:productivity.dateBasis,totals:productivity.totals,notes:productivity.notes}};
+  });
+  if(download)await ctx.audit?.(ctx.session,'DESCARGAR CONSOLIDADO PASP','PASP','',`${filters.from} a ${filters.to}`);
+  return report;
 }
 export async function handlePasp(req,url,ctx){
   if(!url.pathname.startsWith('/api/pasp/'))return null;

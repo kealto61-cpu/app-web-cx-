@@ -610,7 +610,7 @@
     if (P.initialized) return; P.initialized = true;
     if (!q('paspStyles')) { const style = document.createElement('link'); style.id = 'paspStyles'; style.rel = 'stylesheet'; style.href = '/postop.css'; document.head.appendChild(style); }
     mount();
-    window.loadPostop = loadPostop; window.loadPaspEscalations = loadPaspEscalations; window.loadPaspConfiguration = loadPaspConfiguration;
+    window.loadPaspEscalations = loadPaspEscalations; window.loadPaspConfiguration = loadPaspConfiguration;
     document.addEventListener('click', async event => {
       if (event.target.closest('[data-view="coordinacion"]') && (canCall() || canReadCoordination())) { try { await loadPaspEscalations(); } catch (error) { message(error.message, true); } }
       const button = event.target.closest('[data-pasp]'); if (!button) return;

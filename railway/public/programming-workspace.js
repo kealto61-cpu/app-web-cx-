@@ -1,7 +1,16 @@
 (() => {
  "use strict";
- let hooks,grid=[],format={},sequence=0,mode="agenda",published=null,revisionSeq=0,pending=[],pendingSeq=0;
+ let hooks,grid=[],format={},sequence=0,mode="agenda",published=null,revisionSeq=0,pending=[],pendingSeq=0,formatSession=0;
  const $=id=>document.getElementById(id);
+ const registryView=()=>new URL(location.href).searchParams.get('registro')==='1';
+ const registryUrl=(open=true)=>{
+  const q=new URLSearchParams({view:'programacion'});
+  if(open)q.set('registro','1');
+  const site=window.QxSites?.siteId();if(site)q.set('site',site);
+  const date=$('date').value;if(date)q.set('day',date);
+  return '/?'+q;
+ };
+ const registryFields=['registryDocument','registryDocumentType','registryName','registryPhone','registryAge','registrySex','registrySpecialty'];
  const select=(label,values,selected="")=>[["",label],...values.map(v=>[v,v])].map(([v,k])=>'<option value="'+hooks.esc(v)+'" '+(v===selected?'selected':'')+'>'+hooks.esc(k)+'</option>').join('');
  const set=(id,v)=>{$(id).value=v??''};
  const post=(action,payload)=>hooks.api('/api/programming/'+action,{method:'POST',body:JSON.stringify(payload)});
@@ -11,7 +20,8 @@
  function permissions(){
   document.querySelectorAll('[data-program-edit]').forEach(x=>x.hidden=!canEdit());
   $('newPatient').hidden=mode==='published';
-  $('programRegistryBtn').hidden=!canEdit()||mode==='published';
+  $('programRegistryBtn').hidden=!canEdit();
+  $('programRegistryBtn').href=registryUrl();
   $('programTemplateGrid').hidden=!format.gridTemplate;
   const day=$('date').value;
   $('programPublish').hidden=!canEdit()||mode!=='agenda';
@@ -88,26 +98,36 @@
   table.hidden=!pub;refresh();
  }
  async function loadPending(page=0){
+  if(mode!=='registry')return;
   const n=++pendingSeq;
-  $('pendingStatus').textContent='Cargando…';
+  $('pendingStatus').textContent='Cargando pacientes…';
   $('pendingPrev').disabled=true;$('pendingNext').disabled=true;
+  $('pendingBody').replaceChildren();
   try{
-   const params=new URLSearchParams({page:String(page),procedure:$('pendingProcedure').value,cups:$('pendingCups').value});
-   const r=await hooks.api('/api/programming/pending?'+params);
-   if(pendingSeq!==n||mode!=='pending')return;
+   const params=new URLSearchParams({page:String(page),q:$('pendingProcedure').value,cups:$('pendingCups').value,
+    specialty:$('registryFilterSpecialty').value,status:$('registryFilterStatus').value});
+   const r=await hooks.api('/api/programming/registry?'+params);
+   if(pendingSeq!==n||mode!=='registry')return;
    pending=r.rows||[];
-   const e=hooks.esc;
-   $('pendingStatus').textContent=pending.length?'Página '+(page+1):'No hay casos pendientes con esos filtros.';
+   $('pendingStatus').textContent=pending.length?'Página '+(page+1):'No hay pacientes con esos filtros.';
    $('pendingPrev').disabled=page<=0;$('pendingNext').disabled=!r.hasMore;
    $('pendingPrev').onclick=()=>loadPending(page-1);$('pendingNext').onclick=()=>loadPending(page+1);
-   $('pendingBody').innerHTML=pending.map(c=>'<tr><td>'+e(c.paciente)+'<br><small>'+e(c.documento)+'</small></td><td>'+e(c.procedimiento)+'</td><td>'+e(c.cups||'—')+'</td><td>'+e([c.priorDate,c.priorTime,c.priorRoom].filter(Boolean).join(' · '))+'</td><td>'+e(c.reason)+'</td><td>'+(canEdit()?'<button class="btn soft sm" data-program-restore="'+e(c.id)+'">Volver a programar</button>':'—')+'</td></tr>').join('');
+   const e=hooks.esc;
+   const pair=(main,secondary)=>e(main||'—')+(secondary?'<br><small>'+e(secondary)+'</small>':'');
+   $('pendingBody').innerHTML=pending.map(c=>'<tr><td>'+pair(c.paciente,c.documento)+'</td><td>'+pair(c.especialidad,c.especialista)+
+    '</td><td>'+pair(c.procedimiento,c.cups)+'</td><td>'+pair(c.telefono,c.edad!==null&&c.edad!==undefined&&c.edad!==''?c.edad+' años':'')+
+    '</td><td>'+pair([c.fecha,c.hora].filter(Boolean).join(' '),c.qno||[c.priorDate,c.priorTime,c.priorRoom].filter(Boolean).join(' · '))+
+    '</td><td>'+pair(c.estado,c.reason)+'</td><td><button type="button" class="btn soft sm" data-registry-record="'+e(c.id)+'">Ver ficha</button>'+
+    (c.pendingAt?'<button type="button" class="btn soft sm" data-program-restore="'+e(c.id)+'">Programar</button>':'')+'</td></tr>').join('');
   }catch(e){if(n===pendingSeq)$('pendingStatus').textContent=e.message}
  }
  function switchPanel(panel){
   mode=panel;
+  $('programRegistryPage').hidden=panel!=='registry';
+  document.body.classList.toggle('qx-registry-view',panel==='registry');
   $('programPrintMenu').open=false;
   $('programAgenda').hidden=panel!=='agenda';$('programGrid').hidden=panel!=='grid';$('programPublished').hidden=panel!=='published';
-  $('programmingPrintControls').hidden=panel==='grid';
+  $('programmingPrintControls').hidden=panel==='grid'||panel==='registry';
   if(panel==='published')loadPublished();else refresh();
   document.querySelectorAll('[data-program-tab]').forEach(x=>{const chosen=x.dataset.programTab===panel;x.classList.toggle('active',chosen);x.setAttribute('aria-pressed',String(chosen))});
   if(panel==='grid'){
@@ -138,14 +158,23 @@
  }
  function openRegistry(){
   if(!canEdit())return;
-  for(const k of ['registryDocument','registryName','registryPhone','registrySex'])set(k,'');
-  $('programPatientStatus').textContent='';set('pendingProcedure','');set('pendingCups','');hooks.open('programPatientModal');$('registryDocument').focus();void loadPending();
+  $('registryBack').href=registryUrl(false);
+  switchPanel('registry');
+  $('pendingProcedure').focus();
+  void loadPending();
  }
  function fillRegistry(p){
-  set('registryName',p?.name);set('registryPhone',p?.phone);set('registrySex',p?.sex);
+  set('registryDocumentType',p?.documentType);set('registryName',p?.name);set('registryPhone',p?.phone);
+  set('registryAge',p?.age);set('registrySex',p?.sex);set('registrySpecialty',p?.specialty);
   $('programPatientStatus').textContent=p?'Ficha encontrada.':'No hay ficha para ese documento.';
  }
- function registryPayload(){return {document:$('registryDocument').value.trim(),name:$('registryName').value.trim(),phone:$('registryPhone').value.trim(),sex:$('registrySex').value}}
+ function registryPayload(){return {document:$('registryDocument').value.trim(),documentType:$('registryDocumentType').value,
+  name:$('registryName').value.trim(),phone:$('registryPhone').value.trim(),age:$('registryAge').value,
+  sex:$('registrySex').value,specialty:$('registrySpecialty').value.trim()}}
+ async function lookupRegistry(document){
+  const r=await hooks.api('/api/programming/patient?document='+encodeURIComponent(document));
+  if(mode==='registry'&&$('registryDocument').value.trim()===document)fillRegistry(r.patient);
+ }
  let moveRead=0;
  async function moveRooms(){
   const dest=$('moveSite').value,cur=window.QxSites?.siteId(),other=dest&&dest!==cur,k=++moveRead;
@@ -163,7 +192,6 @@
  function openMove(id,fromRegistry=false){
   const p=(fromRegistry?pending:hooks.rows()).find(x=>x.id===id);
   if(!p||(!fromRegistry&&p.estado!=='PROGRAMADO'))return;
-  if(fromRegistry)hooks.close('programPatientModal');
   $('programMoveTitle').textContent=p.pendingAt?'Volver a programar':'Reprogramar caso';
   $('programMoveModal')._record=p;$('programMoveLabel').textContent=p.paciente+' · '+[p.fecha||p.priorDate,p.hora||p.priorTime].filter(Boolean).join(' · ');
   set('moveDate',p.fecha||$('date').value);set('moveHour',String(p.hora||p.priorTime||'').slice(0,5));
@@ -174,11 +202,14 @@
   hooks.open('programMoveModal');
  }
  function clear(){
+  formatSession++;
+  const editor=$('qx-print-dialog');if(editor?.open)editor.close();
   sequence++;revisionSeq++;pendingSeq++;pending=[];grid=[];format={};published=null;
   $('pendingBody').innerHTML="";$('pendingStatus').textContent="";set('pendingProcedure','');set('pendingCups','');mode="agenda";
   $('publishedTable').querySelector('thead').innerHTML="";$('publishedTable').querySelector('tbody').innerHTML="";$('publishedMeta').textContent="";$('publishedRevision').replaceChildren();
   for(const id of ['programGridBody','programGridStatus','programMoveLabel','programPatientStatus'])$(id).textContent='';
-  for(const id of ['registryDocument','registryName','registryPhone','registrySex','programGridSpecialist','programMonth'])set(id,'');
+  for(const id of [...registryFields,'registryFilterSpecialty','programGridSpecialist','programMonth'])set(id,'');
+  set('registryFilterStatus','all');$('programRegistryPage').hidden=true;document.body.classList.remove('qx-registry-view');
   $('programMoveModal')._record=null;
   window.QxProgramPrint?.clear();
   window.QxProgramMaterials?.clear();
@@ -187,21 +218,61 @@
  function refresh(){
   permissions();print?.refresh();
  }
+ function mountFormatSettings(){
+  const nav=$('configSubnav');
+  if(!nav||$('config-formatos'))return;
+  const tab=document.createElement('button');tab.type='button';tab.dataset.config='formatos';tab.hidden=true;tab.textContent='Formatos institucionales';
+  nav.append(tab);
+  const panel=document.createElement('div');panel.id='config-formatos';panel.className='config-panel';
+  const card=document.createElement('section');card.className='panel';
+  const title=document.createElement('h3');title.textContent=tab.textContent;
+  const edit=document.createElement('button');edit.type='button';edit.className='btn soft';edit.textContent='Editar formatos';
+  const note=document.createElement('p');note.setAttribute('role','status');
+  card.append(title,edit,note);panel.append(card);nav.after(panel);
+  edit.onclick=async()=>{
+   if(edit.disabled||hooks.role()!=='SUPERADMIN')return;
+   const session=formatSession,valid=()=>session===formatSession&&hooks.role()==='SUPERADMIN';
+   edit.disabled=true;note.textContent='';
+   try{
+    const result=await hooks.api('/api/programming/format');
+    if(!valid()||!panel.classList.contains('active'))return;
+    if(!result.canConfigure)throw Error('No tienes permiso para editar los formatos.');
+    window.QxProgramPrint.editFormat(result.format,async cfg=>{
+     if(!valid())throw Error('Inicia sesión para editar los formatos.');
+     const saved=await post('format',cfg);
+     if(valid()){format=saved.format;refresh();note.textContent='Formatos guardados.';}
+    });
+   }catch(error){if(valid())note.textContent=error.message||'No se pudieron cargar los formatos.';}
+   finally{edit.disabled=false;}
+  };
+ }
  function mount(o){
   hooks=o;
+  mountFormatSettings();
+  const registry=document.createElement('section');registry.id='programRegistryPage';registry.className='panel';registry.hidden=true;
+  registry.append($('programPatientModal').querySelector('.modal-card'));$('view-programacion').append(registry);
+  const registryStyle=document.createElement('style');
+  registryStyle.textContent='.qx-registry-view #view-programacion>.program-heading,.qx-registry-view #view-programacion>.program-tabs{display:none!important}#programRegistryPage>.modal-card{width:100%;max-width:none;border:0;box-shadow:none;padding:0;background:transparent}#programRegistryPage .program-fields{margin:.6rem 0}#programRegistryPage #programPending{margin-bottom:1.5rem}#programRegistryPage .table-wrap{overflow:auto}#programRegistryPage .table-wrap th{white-space:nowrap}#programRegistryPage .table-wrap td:last-child button{margin:.15rem}';
+  document.head.append(registryStyle);
   window.QxProgramMaterials.mount({api:hooks.api,alert:hooks.alert,open:hooks.open,close:hooks.close,format:()=>format,canEdit});
   print=window.QxProgramPrint.mount({
    getRows:()=>mode==="published"?published?.publication?.rows??null:hooks.loaded()?hooks.rows():null,
    getDate:()=>$('date').value,getRooms:()=>mode==='published'?published?.publication?.rooms??[]:hooks.rooms(),
    canPrint:()=>mode!=='grid'&&(mode!=='published'||Boolean(published?.publication))&&(hooks.can('PROGRAMACION_VER')||canEdit()),
-   canEdit:()=>mode==='agenda'&&hooks.role()==='SUPERADMIN',
    getFormat:()=>mode==='published'?published?.publication?.format??{}:{...format,issueLabel:'BORRADOR · No vigente'},
-   saveFormat:async cfg=>{const r=await post('format',cfg);format=r.format;refresh()},
    getSession:()=>mode==='published'?published:currentSession,printTemplate:window.QxProgramPrintTemplate,onPrint:payload=>post('print',payload)
   });
   document.querySelectorAll('[data-program-tab]').forEach(b=>b.onclick=()=>switchPanel(b.dataset.programTab));
   $('pendingSearch').onsubmit=e=>{e.preventDefault();loadPending()};
-  $('pendingBody').onclick=e=>{const b=e.target.closest('[data-program-restore]');if(b)openMove(b.dataset.programRestore,true)};
+  $('registryFilterStatus').onchange=()=>loadPending();
+  $('pendingBody').onclick=e=>{
+   const restore=e.target.closest('[data-program-restore]');if(restore)return openMove(restore.dataset.programRestore,true);
+   const use=e.target.closest('[data-registry-record]');
+   const item=use&&pending.find(x=>x.id===use.dataset.registryRecord);if(!item)return;
+   set('registryDocument',item.documento);fillRegistry({name:item.paciente,phone:item.telefono,sex:item.sexo,age:item.edad,specialty:item.especialidad});
+   $('registryDocument').focus();
+   void lookupRegistry(item.documento).catch(e=>status(e.message,'error'));
+  };
   document.addEventListener('pointerdown',e=>{const menu=$('programPrintMenu');if(!menu.contains(e.target))menu.open=false});
   $('publishedRevision').onchange=()=>loadPublished($('publishedRevision').value);
   $('programPublish').onclick=confirmWorking('programPublish',async()=>{
@@ -220,21 +291,17 @@
    const r=await post('publication',{date:data.date,expectedRevision:data.revision,reason:$('publishReason').value});
    hooks.close('programPublishModal');switchPanel('published');status('Programa publicado. Rev. '+r.revision+'.');
   });
-  $('programRegistryBtn').onclick=openRegistry;
-  $('programRegistryFind').onclick=confirmWorking('programRegistryFind',async()=>{
-   const document=$('registryDocument').value.trim(),r=await hooks.api('/api/programming/patient?document='+encodeURIComponent(document));
-   if($('registryDocument').value.trim()===document&&$('programPatientModal').classList.contains('show'))fillRegistry(r.patient);
-  });
-  $('registryDocument').oninput=()=>fillRegistry(null);
+  $('programRegistryFind').onclick=confirmWorking('programRegistryFind',()=>lookupRegistry($('registryDocument').value.trim()));
+  $('registryDocument').oninput=()=>{fillRegistry(null);$('programPatientStatus').textContent='';};
   $('programRegistrySave').onclick=confirmWorking('programRegistrySave',async()=>{
    const r=await post('patient',registryPayload());
    if($('registryDocument').value.trim()===r.patient.document)fillRegistry(r.patient);status('Ficha guardada.');
   });
   $('programRegistryUse').onclick=()=>{
    const p=registryPayload();
-   if(!p.document||!p.name)return status('Busque o diligencie la ficha.','error');
-   hooks.close('programPatientModal');hooks.newPatient();
-   for(const [k,v] of Object.entries({fDoc:p.document,fPaciente:p.name,fTel:p.phone,fSexo:p.sex}))set(k,v);
+   if(!p.document||!p.name)return status('Busca o diligencia la ficha.','error');
+   hooks.newPatient();
+   for(const [k,v] of Object.entries({fDoc:p.document,fPaciente:p.name,fTel:p.phone,fSexo:p.sex,fEdad:p.age,fEsp:p.specialty}))set(k,v);
   };
   const accountSelect=document.createElement('select');accountSelect.id='blockSpecialistAccount';
   const accountLabel=document.createElement('label');accountLabel.className='field';accountLabel.textContent='Seleccionar especialista';accountLabel.append(accountSelect);
@@ -303,7 +370,7 @@
   $('programWithdrawConfirm').onclick=confirmWorking('programWithdrawConfirm',async()=>{
    const p=$('programWithdrawModal')._record;if(!p)return;
    await post('pending',{id:p.id,originalDate:p.fecha,originalTime:p.hora,originalRoom:p.qno,reason:$('withdrawReason').value});
-   hooks.close('programWithdrawModal');await hooks.reload();openRegistry();status('Paciente enviado a Base de pacientes.');
+   hooks.close('programWithdrawModal');await hooks.reload();status('Paciente enviado a Base de pacientes.');
   });
   $('moveSite').onchange=moveRooms;
   $('programMoveSave').onclick=confirmWorking('programMoveSave',async()=>{
@@ -312,10 +379,10 @@
    const res=await post(transfer?'transfer':p.pendingAt?'restore':'move',{id:p.id,pendingAt:p.pendingAt,originalDate:p.fecha,originalTime:p.hora,originalRoom:p.qno,date:$('moveDate').value,time:$('moveHour').value,room:$('moveRoom').value,target,reason:$('moveSiteReason').value});
    hooks.close('programMoveModal');
    if(!transfer)set('date',$('moveDate').value);
-   switchPanel('agenda');await hooks.reload();status(transfer?'Caso trasladado a '+res.site.name+'.':p.pendingAt?'Pendiente programado.':'Caso reprogramado.');
+   if(mode==='registry')await loadPending();else{switchPanel('agenda');await hooks.reload();}status(transfer?'Caso trasladado a '+res.site.name+'.':p.pendingAt?'Pendiente programado.':'Caso reprogramado.');
   });
   refresh();
  }
  let currentSession=null;
- window.QxProgrammingWorkspace={mount,refresh,showPending:openRegistry,reloadGrid:loadGrid,clear(){clear();currentSession=null},enter(s){refresh();if(currentSession!==s){currentSession=s;readFormat();switchPanel('agenda')}else if(mode==='published'&&published?.publication?.date!==$('date').value){loadPublished()}}};
+ window.QxProgrammingWorkspace={mount,refresh,showPending:()=>window.location.assign(registryUrl()),reloadGrid:loadGrid,clear(){clear();currentSession=null},enter(s){refresh();if(currentSession!==s){currentSession=s;readFormat();if(registryView()&&canEdit())openRegistry();else switchPanel('agenda')}else if(mode==='published'&&published?.publication?.date!==$('date').value){loadPublished()}}};
 })();

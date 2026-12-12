@@ -2,7 +2,7 @@
  'use strict';
  const $=id=>document.getElementById(id);
  const endpoint='/api/specialists/';
- let h,serial=0,sendSerial=0,section=null,slots=[],busy=false,badgeSequence=0;
+ let h,serial=0,sendSerial=0,section=null,slots=[],busy=false,badgeSequence=0,managedResult=null;
  const setText=(id,value)=>{$(id).textContent=value};
  const monthNow=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/Bogota'}).slice(0,7);
  const pill=(v)=>'<span class="qx-specialist-pill" data-approval="'+h.esc(v)+'">'+h.esc(v)+'</span>';
@@ -13,14 +13,19 @@
  const cancellation=r=>r.cancelStatus?'<small>'+h.esc('Cancelación '+r.cancelStatus.toLowerCase())+'</small>':'';
  async function notifications({jump=false}={}){
   const btn=$('qxSpecManageOpen'),id=++badgeSequence;
-  if(!btn||btn.hidden||!btn.getClientRects().length)return;
+  if(!btn||btn.hidden||(!jump&&!btn.getClientRects().length))return;
   try{
    const r=await h.api(endpoint+'notifications');
+   const pending=Array.isArray(r.pending)?r.pending:[];
+   // Opening the inbox may overlap a background badge update. Only the explicit
+   // opening request may choose the initial month, and never after user input.
+   const m=$('qxSpecManageMonth');
+   if(jump&&section==='manage'&&$('qxSpecManage').open&&serial===jump.serial&&m.value===jump.month&&pending.length&&!pending.some(x=>x.month===m.value))m.value=pending[0].month;
    if(id!==badgeSequence)return;
    btn.textContent='Notificaciones de turnos'+(r.total?' · '+r.total:'');
-   const select=$('qxSpecPendingMonths');
-   select.replaceChildren(new Option('Meses con pendientes',''),...(r.pending||[]).map(x=>new Option(x.month+' ('+x.total+')',x.month)));
-   if(jump&&r.pending.length){const m=$('qxSpecManageMonth');if(!r.pending.some(x=>x.month===m.value))m.value=r.pending[0].month;}
+   const select=$('qxSpecPendingMonths'),selected=select.value;
+   select.replaceChildren(new Option('Meses con pendientes',''),...pending.map(x=>new Option(x.month+' ('+x.total+')',x.month)));
+   if(pending.some(x=>x.month===selected))select.value=selected;
   }catch(_){}
  }
  async function load(){
@@ -29,6 +34,7 @@
   const status=mode==='manage'?'qxSpecManageStatus':'qxSpecStatus';
   if(!/^\d{4}-\d{2}$/.test(month)){setText(status,'Selecciona un mes.');return}
   setText(status,'Cargando…');
+  if(mode==='manage'){managedResult=null;renderInbox();$('qxSpecOffers').innerHTML=empty(4,'Cargando…');}
   try{
    const suffix='?month='+encodeURIComponent(month);
    const [result,program,assigned]=await Promise.all([h.api(endpoint+'availability'+suffix),
@@ -43,15 +49,7 @@
     const chosen=$('qxSpecOfferDate');chosen.min=result.today;
     if(!chosen.value||chosen.value.slice(0,7)!==month)chosen.value=month===result.today.slice(0,7)?result.today:month+'-01';
     $('qxSpecOffers').innerHTML=result.slots.map(r=>'<tr><td>'+h.esc(date(r.date))+'</td><td>'+safe(r,'room')+'</td><td>'+period(r)+'</td><td>'+(r.open?'<button type="button" class="btn soft sm" data-close-offer="'+safe(r,'id')+'">Cerrar franja</button>':'Cerrada')+'</td></tr>').join('')||empty(4,'Sin franjas configuradas.');
-    const selectRoom='<select aria-label="Quirófano para aprobar"><option value="">Selecciona quirófano</option>'+(result.rooms||[]).map(v=>'<option value="'+h.esc(v)+'">'+h.esc(v)+'</option>').join('')+'</select>';
-    const btn=(r,action,label,kind='decision')=>'<button type="button" class="btn '+(action==='reject'?'soft ':'')+'sm" data-decision="'+action+'" data-kind="'+kind+'" data-id="'+safe(r,'id')+'">'+label+'</button>';
-    const prioritized=[...result.requests].sort((a,b)=>Number(b.cancelStatus==='PENDIENTE')-Number(a.cancelStatus==='PENDIENTE'));
-    $('qxSpecInbox').innerHTML=prioritized.map(r=>{
-     const actions=r.cancelStatus==='PENDIENTE'?btn(r,'approve','Aprobar cancelación','cancel-decision')+' '+btn(r,'reject','Rechazar cancelación','cancel-decision'):
-      r.status==='PENDIENTE'?selectRoom+btn(r,'approve','Aprobar turno')+' '+btn(r,'reject','Rechazar'):'—';
-     return '<tr><td><b>'+safe(r,'specialist')+'</b><small>'+safe(r,'specialty')+'</small></td><td>'+h.esc(date(r.date))+(r.room?' · '+safe(r,'room'):'')+'<small>'+period(r)+'</small></td><td>'+pill(r.status)+cancellation(r)+
-      [r.reason,r.cancelReason,r.cancelResponse].filter(Boolean).map(x=>'<small>'+h.esc(x)+'</small>').join('')+'</td><td><div class="qx-spec-row-actions">'+actions+'</div></td></tr>';
-    }).join('')||empty(4,'Sin solicitudes.');
+    managedResult=result;renderInbox();
     await notifications();
    }else{
     $('qxSpecProgramRows').innerHTML=program?.program?.map(r=>'<tr><td>'+h.esc(date(r.date))+'</td><td>'+safe(r,'time')+'</td><td>'+safe(r,'room')+'</td><td>'+safe(r,'patient')+'</td><td>'+safe(r,'procedure')+'</td></tr>').join('')||empty(5,program?.error?h.esc(program.error):'No tienes casos en el programa publicado de este mes.');
@@ -61,8 +59,28 @@
     $('qxSpecMine').innerHTML=result.requests.map(r=>'<tr><td>'+h.esc(date(r.date))+'</td><td>'+safe(r,'room')+'</td><td>'+period(r)+'</td><td>'+pill(r.status) +cancellation(r)+(r.reason?'<small>'+safe(r,'reason')+'</small>':'')+(r.cancelResponse?'<small>'+safe(r,'cancelResponse')+'</small>':'')+
       (r.status==='APROBADA'&&r.cancelStatus!=='PENDIENTE'&&r.date>=result.today?'<button type="button" class="btn soft sm" data-cancel-request="'+safe(r,'id')+'">Solicitar cancelación</button>':'')+'</td></tr>').join('')||empty(4,'Aún no tienes solicitudes.');
    }
-   setText(status,'');
-  }catch(error){if(key===serial)setText(status,error.message)}
+   if(key===serial&&mode===section)setText(status,'');
+  }catch(error){if(key===serial&&mode===section){
+   setText(status,error.message);
+   if(mode==='manage'){$('qxSpecInbox').innerHTML=empty(4,'No se pudieron cargar las solicitudes.');$('qxSpecOffers').innerHTML='';}
+  }}
+ }
+ function renderInbox(){
+    const result=managedResult;
+    if(!result){$('qxSpecInbox').innerHTML=empty(4,'Cargando…');return;}
+    const selectRoom='<select aria-label="Quirófano para aprobar"><option value="">Selecciona quirófano</option>'+(result.rooms||[]).map(v=>'<option value="'+h.esc(v)+'">'+h.esc(v)+'</option>').join('')+'</select>';
+    const btn=(r,action,label,kind='decision')=>'<button type="button" class="btn '+(action==='reject'?'soft ':'')+'sm" data-decision="'+action+'" data-kind="'+kind+'" data-id="'+safe(r,'id')+'">'+label+'</button>';
+    const priority=r=>r.cancelStatus==='PENDIENTE'?0:r.status==='PENDIENTE'&&r.date>=result.today?1:2;
+    const filter=$('qxSpecInboxFilter').value;
+    const prioritized=(result.requests||[])
+     .filter(r=>filter==='all'||(filter==='cancellation'?priority(r)===0:filter==='request'?priority(r)===1:priority(r)<2))
+     .sort((a,b)=>priority(a)-priority(b));
+    $('qxSpecInbox').innerHTML=prioritized.map(r=>{
+     const actions=r.cancelStatus==='PENDIENTE'?btn(r,'approve','Aprobar cancelación','cancel-decision')+' '+btn(r,'reject','Rechazar cancelación','cancel-decision'):
+      r.status==='PENDIENTE'&&r.date>=result.today?selectRoom+btn(r,'approve','Aprobar turno')+' '+btn(r,'reject','Rechazar'):'—';
+     return '<tr><td><b>'+safe(r,'specialist')+'</b><small>'+safe(r,'specialty')+'</small></td><td>'+h.esc(date(r.date))+(r.room?' · '+safe(r,'room'):'')+'<small>'+period(r)+'</small></td><td>'+pill(r.status)+cancellation(r)+
+      [r.reason,r.cancelReason,r.cancelResponse].filter(Boolean).map(x=>'<small>'+h.esc(x)+'</small>').join('')+'</td><td><div class="qx-spec-row-actions">'+actions+'</div></td></tr>';
+    }).join('')||empty(4,filter==='all'?'Sin solicitudes.':'No hay solicitudes para este filtro.');
  }
  async function act(button,path,body,after){
   if(busy)return;busy=true;const current=++sendSerial,mode=section;
@@ -114,11 +132,17 @@
  }
  function enter(){if(section!=='self'){$('qxSpecMonth').value=monthNow();section='self'}load()}
  async function manage(){
-  section='manage';$('qxSpecManageMonth').value=$('programMonth').value||$('date').value.slice(0,7)||monthNow();
-  $('qxSpecManage').showModal();await notifications({jump:true});load();
+  const dlg=$('qxSpecManage');if(dlg.open)return;
+  section='manage';managedResult=null;
+  const month=$('programMonth').value||$('date').value.slice(0,7)||monthNow(),opening=++serial;
+  $('qxSpecManageMonth').value=month;$('qxSpecInboxFilter').value='pending';
+  renderInbox();$('qxSpecOffers').innerHTML=empty(4,'Cargando…');setText('qxSpecManageStatus','Cargando…');
+  dlg.showModal();
+  await notifications({jump:{serial:opening,month}});
+  if(dlg.open&&section==='manage'&&serial===opening)load();
  }
  function clear(){
-  section=null;serial++;sendSerial++;badgeSequence++;busy=false;slots=[];
+  section=null;serial++;sendSerial++;badgeSequence++;busy=false;slots=[];managedResult=null;
   ['qxSpecAvailable','qxSpecMine','qxSpecOffers','qxSpecInbox','qxSpecProgramRows','qxSpecAssigned'].forEach(id=>{if($(id))$(id).textContent=''});
   ['qxSpecManage','qxSpecBid'].forEach(id=>{if($(id)?.open)$(id).close()});
  }
@@ -132,7 +156,10 @@
   $('qxSpecAvailable').closest('table').tHead.rows[0].deleteCell(1);
   const months=document.createElement('select');months.id='qxSpecPendingMonths';months.setAttribute('aria-label','Meses con pendientes');
   months.onchange=()=>{if(months.value){$('qxSpecManageMonth').value=months.value;load();}};
-  $('qxSpecManageRefresh').after(months);
+  const filter=document.createElement('select');filter.id='qxSpecInboxFilter';filter.setAttribute('aria-label','Mostrar solicitudes');
+  filter.replaceChildren(new Option('Todos los pendientes','pending'),new Option('Turnos pendientes','request'),new Option('Cancelaciones pendientes','cancellation'),new Option('Ver historial','all'));
+  filter.onchange=()=>{if(managedResult)renderInbox()};
+  $('qxSpecManageRefresh').after(months,filter);
   $('qxSpecManageOpen').textContent='Notificaciones de turnos';
   let timer;const watch=()=>{
    clearTimeout(timer);
@@ -140,29 +167,14 @@
    notifications();
    timer=setTimeout(watch,30000);
   };
-  new MutationObserver(watch).observe($('view-programacion'),{attributes:true,attributeFilter:['class']});
+  const badgeWatch=new MutationObserver(watch);
+  badgeWatch.observe($('view-programacion'),{attributes:true,attributeFilter:['class']});
+  if($('programGrid'))badgeWatch.observe($('programGrid'),{attributes:true,attributeFilter:['hidden']});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('view-programacion').classList.contains('active'))watch();});
 
-  const userModal=$('userModal'),roleField=$('uRole');
-  if(userModal&&roleField){
-   const specialtyField=$('uService'),specialtyLabel=specialtyField.closest('.field').querySelector('label'),originalLabel=specialtyLabel.textContent;
-   const userField=$('uUsername'),pin=$('uPin'),pinLabel=pin.closest('.field').querySelector('label'),originalPin=pinLabel.textContent;
-   const update=()=>{
-    const specialist=roleField.value==='ESPECIALISTA',creating=!$('uId').value;
-    $('uJob').closest('.field').hidden=specialist;
-    $('uForceChange').closest('.field').hidden=specialist;
-    userField.closest('.field').hidden=specialist&&creating;
-    if(specialist&&creating)userField.value='';
-    specialtyLabel.textContent=specialist?'Especialidad *':originalLabel;
-    pinLabel.textContent=specialist?'Clave inicial *':originalPin;
-    specialtyField.required=specialist;
-   };
-   roleField.addEventListener('change',update);
-   new MutationObserver(()=>{if(userModal.classList.contains('show'))update();}).observe(userModal,{attributes:true,attributeFilter:['class']});
-  }
   $('qxSpecMonth').onchange=load;$('qxSpecManageMonth').onchange=load;$('qxSpecManageRefresh').onclick=load;
   $('qxSpecManageOpen').onclick=manage;
-  $('qxSpecManage').onclose=()=>{if(section==='manage'){section=null;serial++}};
+  $('qxSpecManage').onclose=()=>{if(section==='manage'){section=null;serial++;managedResult=null}};
   const panel=document.createElement('fieldset'),selectAll=document.createElement('button'),datesList=document.createElement('div');
   const legend=document.createElement('legend');legend.textContent='Fechas disponibles con ese horario';panel.append(legend);
   panel.style.cssText='grid-column:1/-1;width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;padding:.7rem';
@@ -230,6 +242,29 @@
    act(button,kind,{id,action,room,reason},()=>{h.refreshGrid();});
   };
   document.querySelectorAll('[data-qx-specialist-dismiss]').forEach(b=>b.onclick=()=>$(b.dataset.qxSpecialistDismiss).close());
+  bindUserModal();
+ }
+ function bindUserModal(){
+  const userModal=$('userModal'),roleField=$('uRole');
+  if(userModal&&roleField){
+   const legacySpecialty=$('uService'),jobField=$('uJob'),specialtyField=legacySpecialty||jobField;
+   const specialtyLabel=specialtyField?.closest('.field')?.querySelector('label'),originalLabel=specialtyLabel?.textContent;
+   const userField=$('uUsername'),pin=$('uPin'),force=$('uForceChange');
+   const pinLabel=pin?.closest('.field')?.querySelector('label'),originalPin=pinLabel?.textContent;
+   if(!specialtyLabel||!pinLabel||!userField||!force)return;
+   const update=()=>{
+    const specialist=roleField.value==='ESPECIALISTA',creating=!$('uId').value;
+    if(legacySpecialty&&jobField)jobField.closest('.field').hidden=specialist;
+    force.closest('.field').hidden=specialist;
+    userField.closest('.field').hidden=specialist&&creating;
+    if(specialist&&creating)userField.value='';
+    specialtyLabel.textContent=specialist?'Especialidad *':originalLabel;
+    pinLabel.textContent=specialist?'Clave inicial *':originalPin;
+    specialtyField.required=specialist;
+   };
+   roleField.addEventListener('change',update);
+   new MutationObserver(()=>{if(userModal.classList.contains('show'))update();}).observe(userModal,{attributes:true,attributeFilter:['class']});
+  }
  }
  window.QxSpecialistAvailability={mount,enter,clear};
 })();

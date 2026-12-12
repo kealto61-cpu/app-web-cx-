@@ -21,7 +21,10 @@ export function programmingIntakePage(source:string){
  const extraMenu=/<details class="program-menu" id="programToolsMenu">[\s\S]*?<\/details>/;
  const menu=page.match(extraMenu)?.[0];
  if(!menu)throw new Error('Ancla de herramientas de programación no coincide.');
- const actions=menu.slice(menu.indexOf('<button'),menu.lastIndexOf('</div>')).trim();
+ const box='<div class="program-menu-box">';
+ const start=menu.indexOf(box);
+ if(start<0)throw new Error('Ancla de acciones de programación no coincide.');
+ const actions=menu.slice(start+box.length,menu.lastIndexOf('</div>')).trim();
  unique(menu,'');
  const gridButton='<button type="button" class="btn soft" data-program-tab="grid" aria-pressed="false">Malla</button>';
  const batchActions=actions.match(/<button[^>]*id="qxBatch(?:Purchases|Central)"[^>]*>[^<]*<\/button>/g)||[];

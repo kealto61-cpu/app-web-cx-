@@ -311,7 +311,7 @@
     if(document.getElementById("qx-print-dialog"))return;
     const config=normalizedFormat(initial),dialog=elem("dialog");
     dialog.id="qx-print-dialog";
-    const heading=elem("h3","Identidad y formatos");heading.id="qx-print-dialog-title";
+    const heading=elem("h3","Formatos institucionales");heading.id="qx-print-dialog-title";
     dialog.setAttribute("aria-labelledby",heading.id);dialog.append(heading,elem("p",remote?"Formato institucional del programa.":"Los ajustes se guardan en este navegador."));
     const fields=elem("div",undefined,"qx-print-fields");
     function field(label,control){const wrap=elem("label",label,"qx-print-field");wrap.append(control);fields.append(wrap);return control}
@@ -417,7 +417,7 @@
     dialog.addEventListener("click",event=>{if(event.target===dialog){const b=dialog.getBoundingClientRect();if(event.clientX<b.left||event.clientX>b.right||event.clientY<b.top||event.clientY>b.bottom)close()}});
     document.body.append(dialog);dialog.showModal();
   }
-  function mount({container="programmingPrintControls",getRows=()=>[],getDate=()=>"",getRooms=()=>[],canEdit=()=>true,canPrint=()=>true,getFormat,saveFormat,printTemplate,onPrint,notify,getSession=()=>null}={}){
+  function mount({container="programmingPrintControls",getRows=()=>[],getDate=()=>"",getRooms=()=>[],canPrint=()=>true,getFormat,printTemplate,onPrint,notify,getSession=()=>null}={}){
     const host=typeof container==="string"?document.getElementById(container):container;
     if(!host)return {refresh:()=>{}};
     if(typeof getFormat==="function")currentFormat=getFormat;
@@ -444,7 +444,6 @@
     }
     const all=button("Imprimir todos",null,()=>run(""));
     const one=button("Imprimir quirófano",null,()=>{if(room.value)run(room.value);else info("Selecciona el quirófano.")});
-    const edit=button("Formatos institucionales",null,()=>{if(canEdit())showDialog(getFormat?.()||readFormat(),saveFormat||(cfg=>localStorage.setItem(storageKey,JSON.stringify(cfg))),Boolean(saveFormat))});
     const template=button("PDF sobre plantilla externa",null,()=>run(room.value,true));
     function refresh(){
       const data=getRows();
@@ -453,18 +452,17 @@
       const first=elem("option","Selecciona quirófano");first.value="";room.append(first);
       for(const name of rooms){const option=elem("option",name);option.value=name;room.append(option)}
       room.value=rooms.includes(current)?current:"";
-      edit.hidden=!canEdit();
       host.hidden=!canPrint();
       template.hidden=!printTemplate||!getFormat?.()?.template;
       if(host.hidden)stopPrint();
       one.disabled=!rooms.length;room.disabled=!rooms.length;
     }
-    host.append(all,room,one,template,edit,msg);
+    host.append(all,room,one,template,msg);
     refresh();
     return {refresh,clear:stopPrint};
   }
   if(typeof document!=="undefined")document.head.append(elem("style",css));
-  const exports={mount,buildSchedule,buildGrid,printSchedule,printGrid,printReport:printDoc,clear:stopPrint};
+  const exports={mount,editFormat:(format,save)=>showDialog(format,save,true),buildSchedule,buildGrid,printSchedule,printGrid,printReport:printDoc,clear:stopPrint};
   globalThis.QxProgramPrint=exports;
   if(typeof module!=="undefined")module.exports=exports;
 })();

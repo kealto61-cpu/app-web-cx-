@@ -538,6 +538,8 @@ function indicatorDownloadCatalogApp_() { return [{"group":"KPI · Indicadores i
 
 function downloadIndicatorApp_(token, date, period, type, session) {
   var option = indicatorDownloadCatalogApp_().filter(function(item) { return item.type === type; })[0];
+  if (!option && type === 'KPI_COMPLETO') option = {label:'KPI completo',family:'kpi'};
+  if (!option && type === 'MCI_COMPLETO') option = {label:'MCI completo',family:'mci'};
   if (!option) return null;
   if (!reportRange && option.fixedPeriod) period = option.fixedPeriod;
   if (indicatorMetadata[type]) option = {...option,...indicatorMetadata[type]};
@@ -560,8 +562,38 @@ function downloadIndicatorApp_(token, date, period, type, session) {
     if (option.field) metricSection(kpi.summary);
     else {
       var metrics = indicatorDownloadCatalogApp_().filter(function(item) { return item.family === 'kpi' && item.field; });
-      section('Resumen de indicadores', ['Indicador', 'Valor', 'Unidad'], metrics.map(function(item) { return [item.label, kpi.summary[item.field], item.unit]; }));
-      if (['KPI_PRODUCTIVIDAD', 'KPI_ESPECIALIDADES'].indexOf(type) !== -1) {
+      const complete=type==='KPI_COMPLETO';
+      section('Resumen de indicadores', ['Indicador', 'Valor', 'Unidad'], metrics.map(function(item) {
+        const unavailable=complete&&((item.field==='tasaCancelacion'&&!kpi.summary.programadasBrutas)||(item.field==='tasaRealizacion'&&!kpi.summary.programadasNetas));
+        return [item.label,unavailable?'No evaluable':kpi.summary[item.field],item.unit];
+      }));
+      if(complete){
+        const byDay=new Map();
+        for(const row of (period==='DIA'?readCasesForDate_(date):readCasesForMonth_(date))){
+          if(!byDay.has(row.fecha))byDay.set(row.fecha,{gross:0,net:0,done:0,cancelled:0});
+          const d=byDay.get(row.fecha);d.gross++;
+          if(row.estado==='CANCELADO')d.cancelled++;else d.net++;
+          if(row.operado)d.done++;
+        }
+        section('Resumen diario',['Fecha','Brutas','Canceladas','Netas','Realizadas','Realización (%)','Cancelación (%)'],[...byDay].sort(([a],[b])=>a.localeCompare(b))
+          .map(([day,d])=>[day,d.gross,d.cancelled,d.net,d.done,d.net?pctApp_(d.done,d.net):'No evaluable',d.gross?pctApp_(d.cancelled,d.gross):'No evaluable']));
+        const n=kpi.enfermeria.totals,e=kpi.especialistas.totals;
+        section('Productividad consolidada',['Grupo','Indicador','Valor'],[
+          ['Enfermería','Profesionales con casos atribuidos',n.professionals],
+          ['Enfermería','Cirugías realizadas',n.surgeries],
+          ['Enfermería','Cirugías sin responsable verificable',n.unassignedSurgeries],
+          ['Especialistas','Especialistas con registros',e.specialists],
+          ['Especialistas','Realizadas',e.performed],
+          ['Especialistas','Canceladas',e.cancelled],
+          ['Especialistas','Casos sin especialista',e.unassignedCases],
+          ['Especialistas','Casos con inconsistencias',e.inconsistentCases]
+        ]);
+        section('Criterios de productividad',['Grupo','Criterio'],[
+          ...kpi.enfermeria.notes.map(note=>['Enfermería',note]),
+          ...kpi.especialistas.notes.map(note=>['Especialistas',note])
+        ]);
+      }
+      if (complete || ['KPI_PRODUCTIVIDAD', 'KPI_ESPECIALIDADES'].includes(type)) {
         section('Detalle por especialidad', ['Especialidad', 'Brutas', 'Canceladas', 'Netas', 'Realizadas', 'Realización (%)', 'Cancelación (%)', 'Preparación → QNO (min)', 'QNO → Recuperación (min)', 'Tiempo muerto (min)'], kpi.especialidades.map(function(row) { return [row.especialidad, row.programadasBrutas, row.canceladas, row.programadasNetas, row.ejecutadas, row.tasaRealizacion, row.tasaCancelacion, row.tiempoPrepaQno, row.tiempoQnoRec, row.tiempoMuerto]; }));
       }
       if (['KPI_PRODUCTIVIDAD', 'KPI_ENFERMERIA'].includes(type)) {
@@ -573,16 +605,26 @@ function downloadIndicatorApp_(token, date, period, type, session) {
         section(detail.title,detail.headers,detail.rows);
         section('Definiciones por especialista',['Criterio'],kpi.especialistas.notes.map(note=>[note]));
       }
-      if (['KPI_TIEMPOS','KPI_MUERTOS_QNO'].indexOf(type) !== -1) section('Detalle por QNO', ['QNO', 'QNO → Recuperación promedio (min)', 'Tiempo muerto promedio (min)'], kpi.qnos.map(function(row) { return [row.qno, row.tiempoQnoRec, row.tiempoMuerto]; }));
-      if (type === 'KPI_CANCELACIONES') {
+      if (complete || ['KPI_TIEMPOS','KPI_MUERTOS_QNO'].includes(type)) section('Detalle por QNO', ['QNO', 'QNO → Recuperación promedio (min)', 'Tiempo muerto promedio (min)'], kpi.qnos.map(function(row) { return [row.qno, row.tiempoQnoRec, row.tiempoMuerto]; }));
+      if (complete || type === 'KPI_CANCELACIONES') {
         section('Cancelaciones por motivo seleccionado', ['Motivo seleccionado', 'Casos'], kpi.cancelaciones.causas.map(function(row) { return [row.label, row.value]; }));
-        section('Motivos específicos asociados', ['Motivo seleccionado', 'Motivo específico', 'Casos'], kpi.cancelaciones.motivos.map(function(row) { return [row.motivoSeleccionado, row.motivoEspecifico, row.value]; }));
+        if(!complete)section('Motivos específicos asociados', ['Motivo seleccionado', 'Motivo específico', 'Casos'], kpi.cancelaciones.motivos.map(function(row) { return [row.motivoSeleccionado, row.motivoEspecifico, row.value]; }));
       }
-      if (type === 'KPI_FLUJO') section('Flujo por etapa', ['Etapa', 'Pacientes'], kpi.flujo.map(function(row) { return [row.label, row.value]; }));
+      if (complete || type === 'KPI_FLUJO') section('Flujo por etapa', ['Etapa', 'Pacientes'], kpi.flujo.map(function(row) { return [row.label, row.value]; }));
     }
   } else if (option.family === 'mci') {
     var mci = reportRange?mciRangeApp_(token):mciApp_(token, date);
-    if (option.field) metricSection(mci.metrics);
+    if(type==='MCI_COMPLETO'){
+      const indicators=indicatorDownloadCatalogApp_().filter(item=>item.family==='mci'&&item.field);
+      section('Resumen del periodo',['Indicador','Valor','Unidad'],indicators.map(item=>[item.label,metricValue(mci.metrics[item.field],item.unit),item.unit]));
+      section('MCI diario',['Fecha','Día','QNO disponibles','Meta diaria','Programadas netas','Realizadas','Diferencia vs meta','Cumple meta','Acumulado mensual'],mci.daily.map(r=>[r.fecha,r.dia,r.qxDisponibles,r.metaDiaria,r.programadas,r.ejecutadas,r.diferencia,r.cumple,r.acumulado]));
+      if(reportRange)section('MCI por mes',['Mes','Desde','Hasta','Fechas con registro','Meta','Programadas netas','Realizadas','Cumplimiento (%)','Realización (%)','Brecha','Proyección'],mci.monthly.map(r=>[r.month,r.from,r.to,r.availableDates,...['meta','programadas','ejecutadas','cumplimiento','tasaRealizacion','brecha','proyeccion'].map(k=>r[k]??'No evaluable')]));
+      section('Criterios MCI',['Criterio'],[
+        ['Resumen y desgloses: fechas de registro diario incluidas en el período seleccionado.'],
+        ['Sin base completa o sin denominador, no se informa un cero como resultado.'],
+        ['La proyección solamente se informa cuando consta para un mes completo.']
+      ]);
+    } else if (option.field) metricSection(mci.metrics);
     else if (option.dailyField) {
       section(option.label, ['Fecha', option.label + ' (cirugías)'], mci.daily.filter(function(row) { return !!reportRange || period === 'MES' || row.fecha === date; }).map(function(row) { return [row.fecha, row[option.dailyField]]; }));
     } else if (type === 'MCI_MENSUAL') {
