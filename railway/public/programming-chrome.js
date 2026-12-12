@@ -208,5 +208,5 @@
    finally{btn.disabled=false}
   };
  }
- window.QxProgramChrome={mount,setActive};
+ window.QxProgramChrome={mount,setActive,brand:()=>({...saved})};
 })();

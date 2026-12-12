@@ -31,12 +31,15 @@
   try{
    const d=await hooks.api('/api/programming/grid?month='+encodeURIComponent(month));
    if(current!==sequence||month!==$('programMonth').value)return;
-   grid=d.rows||[];renderGrid();$('programGridStatus').textContent=grid.length+' bloques en el mes';
+   grid=d.rows||[];const s=$('programGridSpecialty'),selected=s.value;
+   s.replaceChildren(new Option('Todas',''),...[...new Set(grid.map(x=>x.specialty||'Sin especialidad'))].sort().map(x=>new Option(x,x)));
+   if([...s.options].some(x=>x.value===selected))s.value=selected;
+   renderGrid();$('programGridStatus').textContent=grid.length+' bloques en el mes';
   }catch(e){if(current===sequence){grid=[];renderGrid();$('programGridStatus').textContent=e.message}}
  }
  function gridVisible(){
-  const room=$('programGridRoom').value,sp=$('programGridSpecialist').value.toLocaleUpperCase('es-CO').trim();
-  return grid.filter(r=>(!room||r.room===room)&&(!sp||r.specialist.toLocaleUpperCase('es-CO').includes(sp)));
+  const specialty=$('programGridSpecialty').value,room=$('programGridRoom').value,sp=$('programGridSpecialist').value.toLocaleUpperCase('es-CO').trim();
+  return grid.filter(r=>(!specialty||(r.specialty||'Sin especialidad')===specialty)&&(!room||r.room===room)&&(!sp||r.specialist.toLocaleUpperCase('es-CO').includes(sp)));
  }
  function renderGrid(){
   const e=hooks.esc;
@@ -46,7 +49,7 @@
   const date=$('date').value,k=++revisionSeq;
   published=null;renderPublished();$('publishedMeta').textContent='Cargando…';
   try{
-   const data=await hooks.api('/api/programming/publication?date='+encodeURIComponent(date)+(revision?'&revision='+encodeURIComponent(revision):''));
+   const data=await hooks.api('/api/programming/publication?format=FR-CE-002&date='+encodeURIComponent(date)+(revision?'&revision='+encodeURIComponent(revision):''));
    if(k!==revisionSeq||date!==$('date').value||mode!=='published')return;
    published=data;renderPublished();
   }catch(e){if(k===revisionSeq)$('publishedMeta').textContent=e.message}
@@ -208,9 +211,18 @@
   });
   $('programMonth').onchange=loadGrid;
   $('programGridRoom').onchange=renderGrid;
+  $('programGridSpecialty').onchange=renderGrid;
   $('programGridSpecialist').oninput=renderGrid;
   $('programAddBlock').onclick=()=>openGrid();
-  $('programPrintGrid').onclick=()=>{const month=$('programMonth').value;if(!month)return;window.QxProgramPrint.printGrid({rows:gridVisible(),month,format});post('print',{mode:'grid',ref:month}).catch(()=>{})};
+  const printRoster=view=>()=>{
+   const month=$('programMonth').value;if(!month)return;
+   const rows=view==='specialty'?gridVisible():grid;
+   window.QxProgramPrint.printReport(window.QxApprovedFormats.malla({rows,month,format,rooms:hooks.rooms(),view:view==='specialty'&&window.QxApprovedFormats.isAnesthesia($('programGridSpecialty').value)?'anesthesia':view,specialty:$('programGridSpecialty').value}));
+   post('print',{mode:'grid',ref:month}).catch(()=>{});
+  };
+  $('programPrintGrid').onclick=printRoster('specialty');
+  $('programPrintAnesthesia').onclick=printRoster('anesthesia');
+  $('programPrintConsolidated').onclick=printRoster('consolidated');
   $('programTemplateGrid').onclick=confirmWorking('programTemplateGrid',async()=>{
    const month=$('programMonth').value,session=currentSession;
    await window.QxProgramPrintTemplate(window.QxProgramPrint.buildGrid({rows:gridVisible(),month,format}),{...format,template:format.gridTemplate},{isCurrent:()=>currentSession===session&&$('programMonth').value===month});
@@ -221,6 +233,7 @@
    if(!target)return;
    const r=grid.find(x=>x.id===(target.dataset.blockEdit||target.dataset.blockUse));if(!r)return;
    if(target.dataset.blockEdit)return openGrid(r);
+   if(window.QxApprovedFormats.isAnesthesia(r.specialty)){status('Este bloque corresponde a anestesia. Se asocia a los casos de ese quirófano.');return}
    hooks.newPatient();
    for(const [k,v] of Object.entries({fFecha:r.date,fHora:r.start,fQno:r.room,fMed:r.specialist,fEsp:r.specialty}))set(k,v);
   });

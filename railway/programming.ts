@@ -20,3 +20,28 @@ export function validateSurgicalSupport(body:any,previous:any={}){
  if(!values.instrumental)values.casaComercial='';
  return {payload:Object.fromEntries(Object.entries(supportColumns).map(([k,key])=>[key,values[k]]))};
 }
+
+export function validateProgramPrintFields(b:any,previous:any={}){
+ const scalar={horaIngreso:'HORA INGRESO PROGRAMADO',anestesia:'TIPO ANESTESIA PROGRAMADA',anestesiologo:'ANESTESIÓLOGO PROGRAMADO',asegurador:'ASEGURADOR PROGRAMADO',lateralidad:'LATERALIDAD PROGRAMADA',insumos:'INSUMOS PROGRAMADOS'};
+ const payload:Record<string,any>={};
+ for(const [key,field] of Object.entries(scalar)){
+  if(!Object.hasOwn(b,key))continue;
+  const v=typeof b[key]==='string'?b[key].trim():'';
+  if(v.length>(key==='insumos'?300:120))return {error:'Revise la longitud de los campos del programa.'};
+  if(key==='anestesia'&&v&&!['G','R','L'].includes(v))return {error:'El tipo de anestesia debe ser G, R o L.'};
+  if(key==='horaIngreso'&&v&&!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v))return {error:'La hora de ingreso no es válida.'};
+  payload[field]=v;
+ }
+ if(Object.hasOwn(b,'procedimientosAdicionales')){
+  if(!Array.isArray(b.procedimientosAdicionales)||b.procedimientosAdicionales.length>15)return {error:'Registre máximo 15 procedimientos adicionales.'};
+  const rows=[];
+  for(const p of b.procedimientosAdicionales){
+   const fields=['cups','procedimiento','lateralidad'],clean=Object.fromEntries(fields.map(k=>[k,typeof p?.[k]==='string'?p[k].trim():'']));
+   if(!Object.values(clean).some(Boolean))continue;
+   if(!clean.cups||!/^[\p{L}\p{N}][\p{L}\p{N} .-]{0,31}$/u.test(clean.cups)||!clean.procedimiento||clean.procedimiento.length>200||clean.lateralidad.length>40)return {error:'Complete CUPS y procedimiento en cada fila adicional.'};
+   rows.push(clean);
+  }
+  payload['PROCEDIMIENTOS ADICIONALES']=rows;
+ }
+ return {payload};
+}

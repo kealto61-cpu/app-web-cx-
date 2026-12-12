@@ -61,7 +61,7 @@ export function normalizeProgrammingIdentity(raw:any){
  return result;
 }
 export const PROGRAM_COLUMNS = ['hora','paciente','documento','procedimiento','cups','especialidad','especialista','qno','tipoAtencion','tiempoQx','estado','recursos','observaciones','cama','instrumental','casaComercial','equipos','ayudante'];
-export const programDefaults = {title:'Programa quirúrgico',institution:'',code:'',version:'',publishedDate:'',gridTitle:'Malla de especialistas',gridCode:'',gridVersion:'',gridPublishedDate:'',materialsCode:'',materialsVersion:'',purchaseCode:'',purchaseVersion:'',indicatorsCode:'',indicatorsVersion:'',indicatorsPublishedDate:'',orientation:'landscape',color:'#293b55',paper:'letter',includeCancelled:false,separateRooms:true,columns:['hora','paciente','procedimiento','especialista','qno'],template:null,gridTemplate:null,purchaseTemplate:null};
+export const programDefaults = {title:'Programa quirúrgico',institution:'',code:'',version:'',publishedDate:'',gridTitle:'Malla de especialistas',gridCode:'',gridVersion:'',gridPublishedDate:'',materialsCode:'',materialsVersion:'',materialsPublishedDate:'',purchaseCode:'',purchaseVersion:'',indicatorsCode:'',indicatorsVersion:'',indicatorsPublishedDate:'',orientation:'landscape',color:'#293b55',paper:'letter',includeCancelled:false,separateRooms:true,columns:['hora','paciente','procedimiento','especialista','qno'],template:null,gridTemplate:null,purchaseTemplate:null};
 function bounded(raw: any, n: number) {return typeof raw === 'string' ? raw.trim().slice(0,n) : '';}
 export function isProgramDay(day: string) {
  if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return false;
@@ -76,7 +76,7 @@ export function normalizeProgramFormat(a: any) {
  if(!a||typeof a!=='object'||Array.isArray(a))return null;
  const col=Array.isArray(a.columns)?[...new Set(a.columns.filter((c:any)=>PROGRAM_COLUMNS.includes(c)))]:null;
  if(!col?.length)return null;
- const fields=['title','institution','code','version','publishedDate','gridTitle','gridCode','gridVersion','gridPublishedDate','materialsCode','materialsVersion','purchaseCode','purchaseVersion','indicatorsCode','indicatorsVersion','indicatorsPublishedDate'];
+ const fields=['title','institution','code','version','publishedDate','gridTitle','gridCode','gridVersion','gridPublishedDate','materialsCode','materialsVersion','materialsPublishedDate','purchaseCode','purchaseVersion','indicatorsCode','indicatorsVersion','indicatorsPublishedDate'];
  const clean={...programDefaults,...Object.fromEntries(fields.map(k=>[k,bounded(a[k],120)])),columns:col,orientation:a.orientation==='portrait'?'portrait':'landscape',color:typeof a.color==='string'&&/^#[0-9a-f]{6}$/i.test(a.color)?a.color:programDefaults.color,paper:a.paper==='a4'?'a4':'letter',includeCancelled:a.includeCancelled===true,separateRooms:a.separateRooms!==false,template:null as any,gridTemplate:null as any,purchaseTemplate:null as any};
  clean.title ||= programDefaults.title; clean.gridTitle ||= programDefaults.gridTitle;
  for(const key of ['template','gridTemplate','purchaseTemplate'] as const){
@@ -88,6 +88,18 @@ export function normalizeProgramFormat(a: any) {
   clean[key]={base64:encoded,name:bounded(t.name,120),top:inset(t.top,38,145),left:inset(t.left,10,45),right:inset(t.right,10,45),bottom:inset(t.bottom,12,65)};
  }
  return clean;
+}
+const isAnesthesia=(s:unknown)=>['ANESTESIA','ANESTESIOLOGIA'].includes(insensitive(String(s??'').trim()));
+export async function enrichProgramPrint(db:any,rows:any[]){
+ if(!rows.length)return rows;
+ const [day]=rows,rooms=await db.unsafe('select room,specialist,specialty,start_time,end_time from qx_program_slot where day=$1',[day.fecha]);
+ const requests=await db.unsafe('select case_id,items from qx_program_material_request where case_id=any($1::text[])',[rows.map(x=>x.id)]);
+ const tags=new Map(requests.map((r:any)=>[r.case_id,(Array.isArray(r.items)?r.items:[]).filter((i:any)=>i.type==='Insumo'||i.type==='Material').map((i:any)=>i.description).filter(Boolean).join(' · ')]));
+ return rows.map(c=>{
+  const start=programMinute(c.hora),end=start+Math.max(1,Number(c.tiempoQx)||1);
+  const assigned=rooms.find((r:any)=>r.room===c.qno&&isAnesthesia(r.specialty)&&programMinute(r.start_time)<=start&&programMinute(r.end_time)>=end);
+  return {...c,insumos:c.insumos||tags.get(c.id)||'',anestesiologo:c.anestesiologo||assigned?.specialist||''};
+ });
 }
 export async function schedulingConflict(db:any,mapCase:any,item:any,except='') {
  const day=item.fecha,time=item.hora,room=upper(item.qno||''),start=programMinute(time);
@@ -101,8 +113,9 @@ export async function schedulingConflict(db:any,mapCase:any,item:any,except='') 
   if(room&&upper(c.qno)===room)return 'El quirófano ya tiene un caso que se cruza con este horario.';
   if(c.especialista&&item.especialista&&insensitive(c.especialista)===insensitive(item.especialista))return 'El especialista ya tiene un caso en ese horario.';
  }
- const reservations=room?await db.unsafe('select specialist,start_time,end_time from qx_program_slot where day=$1 and room=$2',[day,room]):[];
- if(reservations.length&&!reservations.some((r:any)=>insensitive(r.specialist)===insensitive(item.especialista)&&programMinute(r.start_time)<=start&&programMinute(r.end_time)>=end))return 'El caso no cabe en un bloque del especialista para esa sala.';
+ const reservations=room?await db.unsafe('select specialist,specialty,start_time,end_time from qx_program_slot where day=$1 and room=$2',[day,room]):[];
+ const surgical=reservations.filter((r:any)=>!isAnesthesia(r.specialty));
+ if(surgical.length&&!surgical.some((r:any)=>insensitive(r.specialist)===insensitive(item.especialista)&&programMinute(r.start_time)<=start&&programMinute(r.end_time)>=end))return 'El caso no cabe en un bloque del especialista para esa sala.';
  return null;
 }
 export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
@@ -156,7 +169,10 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
    const found=result[0];
    if(!found)return json({error:'No existe esa revisión.'},404);
    const {snapshot,template,...metadata}=found;
-   return json({versions,publication:{...metadata,...snapshot,format:{...snapshot.format,template:template||null}}});
+   const {approvedDocuments,...publicView}=snapshot;
+   const approved=url.searchParams.get('format')==='FR-CE-002';
+   const rows=approved?(publicView.rows||[]).map((r:any)=>({...r,documento:approvedDocuments?.[r.id]??r.documento??''})):publicView.rows;
+   return json({versions,publication:{...metadata,...publicView,rows,format:{...snapshot.format,template:template||null}}});
   }
   if(req.method!=='POST')return json({error:'Método no permitido.'},405);
   const reason=bounded(b?.reason,300),expected=b?.expectedRevision;
@@ -169,13 +185,14 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
    if(Number(previous?.revision||0)!==expected)return {status:409,error:'Ya se publicó otra revisión. Actualice antes de publicar.'};
    if(previous&&!reason)return {status:400,error:'Indique el motivo de la nueva revisión.'};
    const source=await tx.unsafe('select payload from qx_cases where surgery_date=$1 order by surgery_time,case_id',[day]);
-   const cases=source.map((r:any)=>mapCase(r.payload)).filter((c:any)=>format.includeCancelled||c.estado!=='CANCELADO');
+   const cases=await enrichProgramPrint(tx,source.map((r:any)=>mapCase(r.payload)).filter((c:any)=>format.includeCancelled||c.estado!=='CANCELADO'));
    if(!cases.length)return {status:400,error:'No hay casos para publicar en esa fecha.'};
    const revision=expected+1;
    // Keep only the print view and stable routing information; never snapshot tracking tokens or attachments.
-   const keys=[...new Set(['id','fecha','hora','paciente','procedimiento','especialista','qno','estado','equipos','instrumental','casaComercial',...print.columns])];
+   const keys=[...new Set(['id','fecha','hora','paciente','procedimiento','especialista','qno','estado','equipos','instrumental','casaComercial','cups','edad','horaIngreso','anestesia','anestesiologo','asegurador','lateralidad','insumos','procedimientosAdicionales','especialidad','tiempoQx','observaciones',...print.columns])];
    const rows=cases.map((c:any)=>Object.fromEntries(keys.map(k=>[k,c[k]??''])));
-   const snapshot={site:d.site?.name||'',date:day,rooms,format:{...print,site:d.site?.name||'',issueLabel:'Rev. '+revision+' · Emitido '+issuedAt},rows};
+   const approvedDocuments=Object.fromEntries(cases.map(c=>[c.id,c.documento||'']));
+   const snapshot={approvedDocuments,site:d.site?.name||'',date:day,rooms,format:{...print,site:d.site?.name||'',issueLabel:'Rev. '+revision+' · Emitido '+issuedAt},rows};
    const templateJson=template?JSON.stringify(template):null;
    const digest=templateJson?createHash('sha256').update(templateJson).digest('hex'):null;
    if(digest)await tx.unsafe('insert into qx_program_publication_template(digest,data) values($1,$2::jsonb) on conflict do nothing',[digest,templateJson]);
@@ -247,8 +264,8 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
    if(id&&!(await tx.unsafe('select id from qx_program_slot where id=$1',[id])).length)return 'El bloque no existe.';
    if(id&&(await tx.unsafe("select 1 from qx_specialist_bid where slot_id=$1 and status='APROBADA'",[id])).length)return 'Este bloque viene de una postulación aprobada. Retírelo y solicite una nueva postulación para el horario correcto.';
    for(const d of days){
-    const rows=await tx.unsafe('select room,specialist from qx_program_slot where id<>$1 and day=$2 and start_time<$3 and end_time>$4',[key,d,end,start]);
-    if(rows.some((r:any)=>r.room===room))return d+': el quirófano ya tiene un bloque en ese horario.';
+    const rows=await tx.unsafe('select room,specialist,specialty from qx_program_slot where id<>$1 and day=$2 and start_time<$3 and end_time>$4',[key,d,end,start]);
+    if(rows.some((r:any)=>r.room===room&&isAnesthesia(r.specialty)===isAnesthesia(specialty)))return d+': el quirófano ya tiene un bloque en ese horario.';
     if(rows.some((r:any)=>insensitive(r.specialist)===insensitive(specialist)))return d+': el especialista ya tiene un bloque en ese horario.';
     const cross=await checkAcross?.(tx,{fecha:d,hora:start,end,especialista:specialist});if(cross)return d+': '+cross;
    }
@@ -261,7 +278,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   return json({ok:true,id:key,created:days.length});
  }
  if(p==='materials'){
-  const summaries=(item:any,r:any)=>({caseId:r.case_id,date:r.surgery_date,qno:r.qno||'',cups:r.cups||'',...item});
+  const summaries=(item:any,r:any)=>({caseId:r.case_id,date:r.surgery_date,qno:r.qno||'',cups:r.cups||'',hour:r.surgery_time||'',procedure:r.procedure_name||'',specialty:r.specialty||'',specialist:r.specialist||'',...item});
   if(read){
    const id=bounded(url.searchParams.get('id'),128),day=bounded(url.searchParams.get('date'),16),destination=bounded(url.searchParams.get('destination'),40),filterCase=bounded(url.searchParams.get('case'),128);
    if(id){
@@ -269,7 +286,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
     return json({version:rows[0]?.version??0,items:rows[0]?.items??[]});
    }
    if(!isProgramDay(day)||!['','Farmacia','Compras','Central de Esterilización'].includes(destination))return json({error:'Fecha o destino inválido.'},400);
-   const rows=await sql.unsafe(`select q.case_id,q.surgery_date,q.payload->>'SALA / QNO' as qno,q.payload->>'CUPS' as cups,m.items
+   const rows=await sql.unsafe(`select q.case_id,q.surgery_date,q.surgery_time,q.procedure_name,q.payload->>'SALA / QNO' as qno,q.payload->>'CUPS' as cups,q.payload->>'ESPECIALIDAD' as specialty,q.payload->>'ESPECIALISTA' as specialist,m.items
     from qx_cases q join qx_program_material_request m on m.case_id=q.case_id
     where q.surgery_date=$1 and coalesce(q.payload->>'ESTADO ACTUAL','')<>$2 and ($3='' or q.case_id=$3)
     order by q.surgery_time,q.case_id`,[day,'CANCELADO',filterCase]);

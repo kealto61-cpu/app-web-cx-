@@ -75,6 +75,11 @@
    const notes=[];
    if(!row.sentSignature)notes.push(row.requestedBy==='Sistema'?'Aviso automático del sistema.':'El envío no tiene una firma registrada.');
    if(!row.receiptSignature)notes.push('Recibido: sin firma registrada.');
+   if(row.category!=='CENTRAL'&&window.QxProgramMaterials?.approvedSupply){
+    const settings=await request('/api/pharmacy/document-format');if(!guard(token))return;
+    const form=window.QxProgramMaterials.approvedSupply({id:row.caseId,number:row.id,submittedAt:time(row.createdAt),caseRow:{qno:row.room,fecha:row.day,hora:row.hour,procedimiento:row.procedure},destination:names[row.category],author:row.sentSignature?.name||row.requestedBy,gestion:title,items:row.items||[]},settings.format||{});
+    await window.QxProgramPrint.printReport({...form,signatures:confirmations,notes:[...scheduleLines(row),...notes]});return;
+   }
    await window.QxProgramPrint.printReport({title,institution:$('programInstitutionName')?.textContent||'',color:'#293b55',paper:'letter',orientation:'portrait',meta:'Solicitud #'+row.id,date:time(row.createdAt),confidential:true,
     intro:[...(row.batchId?['Lote: '+row.batchId]:[]),'Caso: '+label(row.caseId),'Procedimiento: '+label(row.procedure),'Bandeja: '+label(names[row.category]),...scheduleLines(row)],
     head:['Tipo','Requerimiento','Especificación','Cantidad','Unidad'],sections:[{name:'Requerimientos asociados',rows:(row.items||[]).map(i=>[i.type,i.description,i.specification,i.quantity,i.unit])}],

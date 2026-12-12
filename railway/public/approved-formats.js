@@ -1,0 +1,155 @@
+/* Editable native renderers for the approved institutional designs; no PDF is used as a bitmap. */
+(()=>{
+ 'use strict';
+ const trim=(v,n=220)=>String(v??'').trim().slice(0,n);
+ const canonical=v=>trim(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
+ const when=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')?v.split('-').reverse().join('/'):trim(v);
+ const minutes=v=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v||'')?Number(v.slice(0,2))*60+Number(v.slice(3)):NaN;
+ const isAnesthesia=v=>['ANESTESIA','ANESTESIOLOGIA'].includes(canonical(v));
+ const shortDay=['D','L','M','M','J','V','S'];
+ const label=(v)=>v===''||v==null?'—':String(v);
+ const hours=(v)=>Number(v)>0?(Number(v)/60).toLocaleString('es-CO',{minimumFractionDigits:2,maximumFractionDigits:2}):'';
+ const anesthesia=(v)=>({G:'G',GENERAL:'G',R:'R',REGIONAL:'R',L:'L',LOCAL:'L'})[canonical(v)]||'';
+ const join=(...v)=>v.map(x=>trim(x)).filter(Boolean).join(' / ');
+ function program({rows=[],date,room='',rooms=[],format={}}){
+  const selected=rows.filter(x=>(!date||x.fecha===date)&&(!room||canonical(x.qno)===canonical(room))&&(format.includeCancelled||!['CANCELADO','CANCELADA'].includes(canonical(x.estado))));
+  selected.sort((a,b)=>String(a.hora).localeCompare(String(b.hora))||trim(a.paciente).localeCompare(trim(b.paciente),'es'));
+  const map=new Map();
+  for(const name of room?[room]:rooms)map.set(canonical(name),[]);
+  for(const r of selected){
+   const key=canonical(r.qno)||'Sin quirófano';
+   if(!map.has(key))map.set(key,[]);
+   map.get(key).push(r);
+  }
+  return {layout:'approved-program',title:'Programa quirúrgico del día: '+when(date),code:format.code||'FR-CE-002',version:format.version||'05',publishedDate:when(format.publishedDate),date:when(date),issueLabel:[format.site&&'Sede: '+format.site,format.issueLabel].filter(Boolean).join(' · '),institution:format.institution,orientation:'landscape',paper:'letter',confidential:true,head:['N.º','Ingreso / inicio','Nombre del paciente','CUPS','Procedimiento / lateralidad','Anest.','Horas'],sections:[...map].map(([name,list])=>({name,patients:list.map((r,i)=>({
+   first:[i+1,join(r.horaIngreso,r.hora),r.paciente,r.cups,join(r.procedimiento,r.lateralidad),anesthesia(r.anestesia),hours(r.tiempoQx)],
+   extra:(Array.isArray(r.procedimientosAdicionales)?r.procedimientosAdicionales:[]).map(p=>[p.cups,join(p.procedimiento,p.lateralidad)]),
+   info:[['Edad',r.edad],['Cédula',r.documento],['Especialidad / cirujano',join(r.especialidad,r.especialista)],['Anestesiólogo',r.anestesiologo],['Asegurador',r.asegurador],['Estado',r.estado]],
+   requirements:[['Instrumental',join(r.instrumental,r.casaComercial)],['Insumos',r.insumos],['Equipos',r.equipos]],
+   observations:r.observaciones
+  }))}))};
+ }
+ function malla({rows=[],month,format={},rooms=[],view='specialty',specialty=''}){
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month||''))throw Error('Selecciona el mes de la malla.');
+  const [year,m]=month.split('-').map(Number),last=new Date(Date.UTC(year,m,0)).getUTCDate();
+  const days=Array.from({length:31},(_,i)=>({number:String(i+1).padStart(2,'0'),label:i<last?shortDay[new Date(Date.UTC(year,m-1,i+1)).getUTCDay()]:'',valid:i<last}));
+  const grouped=Array.from({length:last},()=>[]);
+  for(const entry of rows){
+   if(String(entry.date||'').slice(0,7)!==month||!entry.specialist)continue;
+   const i=Number(entry.date.slice(8))-1;
+   if(!grouped[i])continue;
+   grouped[i].push({...entry,from:minutes(entry.start),to:minutes(entry.end),anesthesia:isAnesthesia(entry.specialty)});
+  }
+  const all=grouped.flat(),an=view==='anesthesia',con=view==='consolidated';
+  const model={layout:'approved-roster',title:con?'Consolidado general mensual de asignaciones quirúrgicas':an?'Malla mensual de anestesiología':'Malla mensual de especialistas',
+   code:con?'FR-CE-006':an?'FR-CE-005':(format.gridCode||'FR-CE-004'),version:con?'03':(format.gridVersion||'04'),publishedDate:when(format.gridPublishedDate),
+   date:month,issueLabel:format.site?'Sede: '+format.site:'',institution:format.institution,paper:con?'a1':'a3',orientation:'landscape',days,
+   head:con?['Quirófano','Franja horaria']:['Profesional'],sections:[]};
+  const cells=(f)=>days.map((x,i)=>x.valid?f(grouped[i]):null);
+  if(con){
+   const roomsList=[...new Set([...rooms,...all.map(r=>r.room)].filter(Boolean))];
+   model.sections=[{name:'',rows:roomsList.flatMap(room=>Array.from({length:12},(_,i)=>{
+    const from=420+i*60,to=from+60,pad=n=>String(n).padStart(2,'0');
+    return {labels:[room,pad(i+7)+':00–'+pad(i+8)+':00'],cells:cells(day=>{
+     const assignments=day.filter(r=>r.room===room&&r.from<to&&r.to>from),surgery=assignments.filter(r=>!r.anesthesia),anes=assignments.filter(r=>r.anesthesia);
+     const interval=r=>Math.max(from,r.from)<Math.min(to,r.to);
+     return [...surgery.map(x=>{
+      const lo=Math.max(from,x.from),hi=Math.min(to,x.to),matching=anes.filter(a=>a.from<hi&&a.to>lo).sort((a,b)=>a.from-b.from);
+      let edge=lo;for(const a of matching)if(a.from<=edge)edge=Math.max(edge,a.to);
+      const covered=edge>=hi;
+      const name=trim(x.specialist);
+      return {heading:name,detail:covered?'Anestesia: '+[...new Set(matching.map(a=>a.specialist))].join(' / '):'Pendiente asignar anestesiólogo',pending:!covered};
+     }),...(!surgery.length?anes.filter(interval).map(a=>({heading:a.specialist,detail:'Anestesia'})):[])];
+    })};
+   }))}];
+   return model;
+  }
+  const names=[...new Set(all.filter(r=>an?r.anesthesia:!r.anesthesia).map(r=>trim(r.specialty)||'Sin especialidad'))];
+  const selected=an?['Anestesiología']:specialty?[specialty]:names.length?names:['Sin especialidad'];
+  model.sections=selected.map(group=>{
+   const match=r=>an?r.anesthesia:!r.anesthesia&&canonical(trim(r.specialty)||'Sin especialidad')===canonical(group);
+   const people=[...new Set(all.filter(match).map(x=>x.specialist))].sort((a,b)=>a.localeCompare(b,'es'));
+   return {name:group,rows:people.map(person=>({labels:[person],cells:cells(day=>day.filter(r=>match(r)&&r.specialist===person).map(r=>({heading:r.room,detail:r.start+'–'+r.end})))}))};
+  });
+  return model;
+ }
+ const e=(tag,text='',cls='')=>{const el=document.createElement(tag);el.textContent=text==null?'':text;if(cls)el.className=cls;return el};
+ function labeledRows(items,cls){
+  const el=e('div','',cls);
+  for(const [k,v] of items){const x=e('span');x.append(e('b',k+': '),document.createTextNode(label(v)));el.append(x);}
+  return el;
+ }
+ function programPages(model){
+  const pages=[];let groups=[],cost=0;
+  const flush=()=>{if(groups.length)pages.push({programSections:groups});groups=[];cost=0};
+  for(const group of model.sections)for(const x of group.patients){
+   const estimate=4+x.extra.length+Math.floor(String(x.observations||'').length/130)+Math.floor(Math.max(...x.requirements.map(r=>String(r[1]||'').length))/52);
+   if(cost&&cost+estimate+(groups.at(-1)?.name===group.name?0:2)>24)flush();
+   if(groups.at(-1)?.name!==group.name){groups.push({name:group.name,patients:[]});cost+=2}
+   groups.at(-1).patients.push(x);cost+=estimate;
+  }
+  flush();return pages.length?pages:[{programSections:[]}];
+ }
+ function renderProgram(page,model){
+  for(const group of model.sections){
+   if(!group.patients.length)continue;
+   const title=e('h2',group.name,'qx-approved-room');page.append(title);
+   const labels=e('div','','qx-approved-case-first qx-approved-labels');
+   for(const t of model.head)labels.append(e('b',t));page.append(labels);
+   for(const patient of group.patients){
+    const box=e('article','','qx-approved-case'),first=e('div','','qx-approved-case-first');
+    for(const v of patient.first)first.append(e('span',label(v)));box.append(first);
+    for(const [cups,procedure] of patient.extra){
+     const x=e('div','','qx-approved-case-first qx-approved-extra');
+     x.append(e('span'),e('span'),e('span','CUPS adicional'),e('span',label(cups)),e('span',label(procedure)),e('span'),e('span'));box.append(x);
+    }
+    box.append(labeledRows(patient.info,'qx-approved-case-detail'),labeledRows(patient.requirements,'qx-approved-case-support'),labeledRows([['Observaciones',patient.observations]],'qx-approved-case-notes'));page.append(box);
+   }
+  }
+  if(!model.sections.some(s=>s.patients.length))page.append(e('p','Sin pacientes programados.'));
+
+ }
+ function renderRoster(page,model,section){
+  if(section.name)page.append(e('h2',section.name));
+  const tbl=e('table','','qx-approved-roster'+(model.paper==='a1'?' consolidated':'')),thead=e('thead'),headers=e('tr'),body=e('tbody');
+  for(const k of model.head)headers.append(e('th',k,'qx-roster-label'));
+  for(const day of model.days){
+   const cell=e('th','','qx-roster-day'+(day.valid?'':' void'));
+   cell.append(e('b',day.number),e('small',day.label));headers.append(cell);
+  }
+  thead.append(headers);
+  for(const row of section.rows){
+   const tr=e('tr');for(const v of row.labels)tr.append(e('th',v,'qx-roster-label'));
+   for(const cell of row.cells){
+    const td=e('td','',cell===null?'void':'');
+    for(const event of cell||[]){const item=e('div','','qx-roster-event');item.append(e('b',event.heading),e('small',event.detail,event.pending?'pending':''));td.append(item);}
+    tr.append(td);
+   }
+   body.append(tr);
+  }
+  tbl.append(thead,body);page.append(tbl);
+  if(!section.rows.length)page.append(e('p','Sin asignaciones para este mes.'));
+ }
+ const fields={horaIngreso:'fHoraIngreso',anestesia:'fAnestesia',anestesiologo:'fAnestesiologo',asegurador:'fAsegurador',lateralidad:'fLateralidad',insumos:'fInsumos'};
+ const el=id=>document.getElementById(id);
+ function extraField(initial={}){
+  const list=el('fProcedimientosAdicionales');if(list.children.length>=15)return;
+  const row=e('div','','qx-proc-row');
+  for(const [id,label,max] of [['cups','CUPS',32],['procedimiento','Procedimiento',200],['lateralidad','Lateralidad',40]]){
+   const input=e('input');input.dataset.proc=id;input.setAttribute('aria-label',label);input.placeholder=label;input.maxLength=max;input.value=initial[id]||'';row.append(input);
+  }
+  const remove=e('button','Quitar','btn soft sm');remove.type='button';remove.onclick=()=>row.remove();row.append(remove);list.append(row);
+ }
+ function readFields(){
+  const result=Object.fromEntries(Object.entries(fields).map(([k,id])=>[k,el(id).value]));
+  result.procedimientosAdicionales=[...el('fProcedimientosAdicionales').children].map(row=>Object.fromEntries([...row.querySelectorAll('input')].map(x=>[x.dataset.proc,x.value])));
+  return result;
+ }
+ function fillFields(row){
+  for(const [key,id] of Object.entries(fields))el(id).value=row[key]??'';
+  el('fProcedimientosAdicionales').replaceChildren();
+  for(const initial of row.procedimientosAdicionales||[])extraField(initial);
+ }
+ const mountFields=()=>{el('fAddProcedimiento').onclick=()=>extraField()};
+ globalThis.QxApprovedFormats={program,malla,isAnesthesia,programPages,renderProgram,renderRoster,readFields,fillFields,mountFields};
+})();

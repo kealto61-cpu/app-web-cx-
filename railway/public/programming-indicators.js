@@ -52,7 +52,7 @@
     const s=response.summary;
     const metrics=[count("programadasBrutas","Programadas brutas",s),count("ejecutadas","Realizadas",s),count("canceladas","Canceladas",s),
       count("programadasNetas","Programadas netas",s),pct("tasaRealizacion","Realización",s,"programadasNetas"),pct("tasaCancelacion","Tasa de cancelación",s,"programadasBrutas")];
-    return family("kpi","Indicadores quirúrgicos",n(s.programadasBrutas)===0?"Sin casos registrados en el mes.":"Cohorte por fecha de cirugía.",metrics);
+    return {...family("kpi","Indicadores quirúrgicos",n(s.programadasBrutas)===0?"Sin casos registrados en el mes.":"Cohorte por fecha de cirugía.",metrics),source:s};
   }
   function hasMciValue(v){
     const s=rawText(v,70);
@@ -105,6 +105,32 @@
       color:/^#[0-9a-f]{6}$/i.test(format.color)?format.color:"#293b55",confidential:true
     };
   }
+  function approvedReport(groups,month,format={},actor=''){
+    const original=printModel(groups,month,format),kpi=groups.find(g=>g.key==='kpi'),pasp=groups.find(g=>g.key==='pasp');
+    const measure=(label,denominator,value)=>[label,denominator,value??notEvaluable,'','',''];
+    const s=kpi?.source;
+    const realized=s&&Number(s.programadasBrutas)>0?formatValue(100*Number(s.ejecutadas)/Number(s.programadasBrutas),'%'):notEvaluable;
+    const sections=[
+      {name:'01 · Producción y desempeño quirúrgico',rows:[
+        measure('Cirugías programadas','Total de la cohorte',formatValue(s?.programadasBrutas)),measure('Cirugías realizadas','Casos realizados',formatValue(s?.ejecutadas)),
+        measure('Cumplimiento de agenda','Realizadas / programadas',realized),measure('Suspensiones','Suspendidas / programadas'),
+        measure('Reprogramación quirúrgica','Reprogramadas / programadas'),measure('Ocupación de quirófanos','Minutos utilizados / disponibles'),measure('Inicio oportuno de la primera cirugía','Primeras a tiempo / programadas'),measure('Disponibilidad de insumos','Casos completos / programados')
+      ],notes:['Lectura gerencial / factores operativos y decisiones: __________________________________________________']},
+      {name:'02 · Seguimiento postoperatorio (PASP)',rows:[
+        measure('Captación','Captados / elegibles'),measure('Oportunidad de llamada 1 (24 h)','Intentos a tiempo / plazo cumplido'),measure('Oportunidad de llamada 2 (día 5)','Intentos a tiempo / plazo cumplido'),
+        measure('Contacto efectivo L1','Contactados / plazo cumplido'),measure('Contacto efectivo L2','Contactados / plazo cumplido'),
+        measure('Asistencia a cita POP','Asistencias / citas vencidas aplicables'),measure('Escalamiento prioritario oportuno','Alertas oportunas / prioritarias'),
+        measure('Cierre por seguimiento','Cerrados por seguimiento / elegibles'),measure('Cierre por imposibilidad de contacto','Cerrados por no contacto / elegibles')
+      ],notes:[pasp?.badge==='SIMULADO'?'PASP disponible en modo simulado. No se sustituyen indicadores por métricas de otro denominador.':'Sin fuente PASP validada para estos indicadores.','Hallazgos y acciones prioritarias PASP: ____________________________________________________________']},
+      {name:'03 · Seguridad del paciente y plan de mejora',rows:[
+        measure('Consultas no programadas','Casos de seguimiento'),measure('Reingresos','Casos en la cohorte'),measure('Reportes de seguridad','Con registro en Seguridad del Paciente'),measure('Alertas prioritarias','Total de alertas con clasificación prioritaria')
+      ],actionPlan:true,notes:['Conclusión gerencial / decisión de dirección: ______________________________________________________']}
+    ];
+    const end=monthBounds(month)?.to||'';
+    for(const section of sections){section.intro=['Periodo evaluado: '+original.date+'   |   Sede / servicio: '+(format.site||'—')+' / Cirugía   |   Fecha de corte: '+end];section.notes.push('Usuario que realiza la gestión: '+rawText(actor,100)+'    |    Fecha de emisión: '+new Date().toLocaleString('es-CO',{timeZone:'America/Bogota'}));}
+    return {...original,title:'Informe gerencial de indicadores quirúrgicos',code:format.indicatorsCode||'FR-CE-003',version:format.indicatorsVersion||'01',
+      meta:'',head:['Indicador','Denominador / unidad','Actual','Anterior','Meta','Análisis breve'],sections};
+  }
   function el(tag,txt,cls){
     const node=document.createElement(tag);
     if(txt!==undefined)node.textContent=txt;
@@ -136,7 +162,7 @@
     }
     return card;
   }
-  function mount({container="programmingIndicators",request,getDate=()=>"",getFormat=()=>({}),getSession=()=>true,can=()=>false,onPrint}={}){
+  function mount({container="programmingIndicators",request,getDate=()=>"",getFormat=()=>({}),getSession=()=>true,getActor=()=>"",can=()=>false,onPrint}={}){
     const host=typeof container==="string"?document.getElementById(container):container;
     if(!host||typeof request!=="function")return {refresh:()=>{},clear:()=>{}};
     let seq=0,current=[],currentMonth="",currentUser=null,globalDate="",controller=null;
@@ -152,7 +178,7 @@
       if(currentUser!==getSession()||!current.length||currentMonth!==month.value||!printAllowed())return;
       const report=globalThis.QxProgramPrint;
       if(!report?.printReport){status.textContent="La impresión no está disponible en este navegador.";return}
-      report.printReport(printModel(current,currentMonth,getFormat()||{}));
+      report.printReport(approvedReport(current,currentMonth,getFormat()||{},getActor()));
       Promise.resolve().then(()=>onPrint?.({mode:"indicators",ref:currentMonth})).catch(()=>{});
     });
     async function refresh({keepMonth=false}={}){
@@ -201,5 +227,5 @@
     return {refresh,clear};
   }
   if(typeof document!=="undefined")document.head.append(el("style",css));
-  globalThis.QxProgrammingIndicators={mount,monthBounds,summarizeKpi,summarizeMci,summarizePasp,printModel};
+  globalThis.QxProgrammingIndicators={mount,monthBounds,summarizeKpi,summarizeMci,summarizePasp,printModel,approvedReport};
 })();

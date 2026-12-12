@@ -8,3 +8,4 @@
 #qxUserSites{display:flex;flex-wrap:wrap;gap:.35rem .65rem}
 #qxUserSites label{display:flex;gap:.3rem;align-items:center}
 @media(max-width:650px){.qx-site-selector label{display:none}.qx-site-selector select{max-width:8rem;min-width:5.5rem}.qx-site-selector{grid-area: auto}}
+.qx-site-selector[hidden]{display:none!important}

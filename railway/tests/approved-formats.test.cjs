@@ -1,0 +1,31 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+require('../public/approved-formats.js');
+const {approvedSupply}=require('../public/programming-materials.js');
+require('../public/programming-indicators.js');
+const {program,malla}=globalThis.QxApprovedFormats;
+const date='2026-12-14',month=date.slice(0,7);
+test('FR-CE-002 V05 conserva CUPS, filas adicionales, orden de datos y campos separados',()=>{
+ const model=program({date,rooms:['QNO 1','QNO 2'],format:{site:'Norte'},rows:[{fecha:date,qno:'QNO 1',paciente:'Demo',cups:'123456',procedimiento:'Procedimiento Demo',edad:45,documento:'DEMO-1',hora:'07:00',tiempoQx:90,anestesia:'G',observaciones:'Verificar equipo',instrumental:'Pinza',insumos:'Gasa',equipos:'Torre',procedimientosAdicionales:[{cups:'124000',procedimiento:'Segundo'}]}]});
+ const p=model.sections[0].patients[0];
+ assert.equal(model.code,'FR-CE-002');assert.equal(model.version,'05');assert.equal(model.issueLabel,'Sede: Norte');
+ assert.equal(model.head[3],'CUPS');assert.deepEqual(p.first.slice(2,6),['Demo','123456','Procedimiento Demo','G']);
+ assert.deepEqual(p.extra,[['124000','Segundo']]);
+ assert.deepEqual(p.info.slice(0,2),[['Edad',45],['Cédula','DEMO-1']]);
+ assert.deepEqual(p.requirements,[['Instrumental','Pinza'],['Insumos','Gasa'],['Equipos','Torre']]);assert.equal(p.observations,'Verificar equipo');
+});
+test('mallas por especialidad y anestesia, 31 días, una sola matriz con alertas de cobertura',()=>{
+ const rows=[{date,room:'QNO 1',specialist:'Cirujano',specialty:'Urología',start:'07:00',end:'09:00'},{date,room:'QNO 1',specialist:'Anestesiólogo',specialty:'Anestesiología',start:'07:00',end:'08:00'}];
+ const c=malla({rows,month,view:'consolidated',rooms:['QNO 1']});
+ assert.equal(c.code,'FR-CE-006');assert.equal(c.sections.length,1);assert.equal(c.days.length,31);assert.equal(c.sections[0].rows.length,12);
+ assert.equal(c.sections[0].rows[0].cells[13][0].detail,'Anestesia: Anestesiólogo');
+ assert.equal(c.sections[0].rows[1].cells[13][0].detail,'Pendiente asignar anestesiólogo');
+ assert.equal(malla({rows,month,view:'anesthesia'}).sections[0].rows[0].labels[0],'Anestesiólogo');
+ assert.equal(malla({rows,month,view:'specialty'}).sections[0].rows[0].labels[0],'Cirujano');
+});
+test('FR-CE-001 no exporta identificación de pacientes; FR-CE-003 no inventa números',()=>{
+ const f=approvedSupply({id:'CASO DEMO',caseRow:{paciente:'PACIENTE DEMO',documento:'DOCUMENTO DEMO',cups:'DEMO'},items:[]},{});
+ assert.equal(f.code,'FR-CE-001');assert.equal(f.sections[0].rows.length,7);assert.doesNotMatch(JSON.stringify(f),/PACIENTE DEMO|DOCUMENTO DEMO/);
+ const report=globalThis.QxProgrammingIndicators.approvedReport([],month,{site:'Norte'});
+ assert.equal(report.sections.length,3);assert.equal(report.sections[0].rows[0][2],'No evaluable');assert.equal(report.sections[2].actionPlan,true);
+});
