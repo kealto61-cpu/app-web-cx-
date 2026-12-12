@@ -798,3 +798,32 @@ test('plazos PASP editables por permiso administrativo y congelados en cada epis
   const q=await request('/call-queue',undefined,{listOperatedCases:async()=>[{id:'QA-36H',operado:true,fecha:'2026-10-01',horaInicioCirugia:'13:00',horaFinCirugia:'14:00'}]});
   expect(q.body.rows.find(r=>r.sourceCaseId==='QA-36H').call1).toEqual({scheduledDate:'2026-10-03',scheduledTime:'02:00'});
 });
+
+test('hospitalización no excluye el seguimiento ni sustituye el contacto verificado',async()=>{
+ const first=await episode({patientStatus:'Hospitalizado'});
+ const extra={identityVerified:true,authorizationConfirmed:true,respondent:'Equipo intrainstitucional autorizado',contactMedium:'Llamada telefónica',patientCondition:'Hospitalizado'};
+ const clinical={feelsWell:'No',painControlled:'Sí',painScore:'2',fever:'No',oralTolerance:'Sí',urinaryElimination:'Sí',discharge:'No'};
+ const saved=await call(first,{extra,clinical,classification:'Hallazgo clínico no urgente'});
+ expect(saved.call.contactResult).toBe('Sí');expect(saved.call.extra.patientCondition).toBe('Hospitalizado');
+ expect(saved.call.clinical).toMatchObject(clinical);
+ expect(saved.episode.patientStatus).toBe('Hospitalizado');
+ expect(saved.episode.call2.scheduledDate).toBeTruthy();
+ const second=await call(saved.episode,{number:2,extra,clinical});
+ expect(second.call.extra.patientCondition).toBe('Hospitalizado');expect(second.call.clinical).toMatchObject(clinical);
+});
+test('condición hospitalizada documentada no habilita preguntas si no hubo contacto',async()=>{
+ const e=await episode({patientStatus:'Hospitalizado'});
+ const invalid=await request('/calls',callPayload(e,{contactResult:'No',extra:{patientCondition:'Hospitalizado'}}));
+ expect(invalid.status).toBe(400);
+ const saved=await call(e,{contactResult:'No',classification:'No contesta',clinical:{},extra:{patientCondition:'Hospitalizado'}});
+ expect(saved.call.extra.patientCondition).toBe('Hospitalizado');
+ expect(saved.call.clinical).toEqual({});
+});
+test('cola identifica hospitalización efectiva, sin confundirla con el tipo de cirugía inicial',()=>{
+ const queue=buildCallQueue([],[
+  {id:'A',operado:true,fecha:'2026-10-01',tipoAtencion:'AMBULATORIO',destino:'HOSPITALIZACIÓN',estado:'HOSPITALIZACIÓN'},
+  {id:'B',operado:true,fecha:'2026-10-01',tipoAtencion:'HOSPITALIZADO',estado:'ALTA'}
+ ],'2026-10-02',()=> '2026-10-02');
+ expect(queue.find(e=>e.sourceCaseId==='A')).toMatchObject({patientStatus:'Hospitalizado',followup:{pending:true,nextNumber:1}});
+ expect(queue.find(e=>e.sourceCaseId==='B')).toMatchObject({patientStatus:'Ambulatorio'});
+});

@@ -1,4 +1,12 @@
+
 // Worklist only: never creates a clinical contact or infers recovery.
+export function patientConditionForCase(c: any){
+ const norm=(value:unknown)=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim();
+ const destination=norm(c.estado)==='ALTA'?'ALTA':norm(c.destino||c.estado);
+ if(destination==='HOSPITALIZACION'||destination==='HOSPITALIZADO')return 'Hospitalizado';
+ if(destination==='ALTA'||destination==='AMBULATORIO')return 'Ambulatorio';
+ return ['HOSPITALIZADO','HOSPITALIZACION'].includes(norm(c.tipoAtencion))?'Hospitalizado':'Ambulatorio';
+}
 export function followupState(episode: any, today: string) {
   const count = Number(episode.callCount ?? episode.calls?.length ?? 0);
   const closed = String(episode.caseStatus || '').startsWith('Cerrado') || episode.patientStatus === 'Fallecido';
@@ -21,7 +29,7 @@ export function buildCallQueue(episodes: any[], operatedCases: any[], today: str
     id: '', rowKey: 'case:' + c.id, sourceCaseId: c.id, sourceKind: 'SIMULADO', surgeryConfirmed: true,
     patientName: c.paciente, documentNumber: c.documento, phone: c.telefono,
     specialist: c.especialista, specialty: c.especialidad, procedure: c.procedimiento, surgeryDate: c.fecha,
-    patientStatus: c.tipoAtencion === 'HOSPITALIZADO' ? 'Hospitalizado' : 'Ambulatorio', caseStatus: 'Abierto',
+    patientStatus: patientConditionForCase(c), caseStatus: 'Abierto',
     appointment: { date: c.fechaCitaPop || '', time: c.horaCitaPop || '', status: c.fechaCitaPop ? 'Programada' : 'Pendiente' },
     call1: typeof planned==='string'?{scheduledDate:planned}:planned, callCount: 0
   });});
