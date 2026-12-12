@@ -34,10 +34,20 @@
   }));
  }
  const selectedGrants=()=>[...$('qxUserSites').querySelectorAll('input:checked')].map(x=>x.value);
+ function mountContactFields(){
+  const nameLabel=$('qxSiteName').closest('label');
+  const make=(id,title,type,max,autofill)=>{
+   const label=document.createElement('label'),input=document.createElement('input');
+   label.className='field';input.id=id;input.type=type;input.maxLength=max;input.autocomplete=autofill;
+   label.append(document.createTextNode(title),input);
+   return label;
+  };
+  nameLabel.after(make('qxSitePhone','Teléfono','tel',40,'tel'),make('qxSiteAddress','Dirección','text',200,'street-address'));
+ }
  function form(){
   $('qxSiteManageList').replaceChildren(...sites.map(r=>{
    const b=document.createElement('button');b.type='button';b.className='btn soft sm';b.textContent=r.name;b.onclick=()=>{
-    $('qxSiteEditId').value=r.id;$('qxSiteName').value=r.name;$('qxSiteRoomsLabel').hidden=true;$('qxSiteRooms').required=false;$('qxSiteName').focus();
+    $('qxSiteEditId').value=r.id;$('qxSiteName').value=r.name;$('qxSitePhone').value=r.phone||'';$('qxSiteAddress').value=r.address||'';$('qxSiteRoomsLabel').hidden=true;$('qxSiteRooms').required=false;$('qxSiteName').focus();
    };return b;
   }));
  }
@@ -47,6 +57,7 @@
  }
  function mount(hooks){
   h=hooks;
+  if(!$('qxSitePhone'))mountContactFields();
   $('qxSiteSelect').onchange=e=>go(e.target.value);
   $('qxSiteOpen').onclick=async()=>{
    resetForm();$('qxSiteDialog').showModal();
@@ -59,10 +70,10 @@
    if(button.disabled)return;button.disabled=true;
    try{
     const id=$('qxSiteEditId').value,rooms=$('qxSiteRooms').value.split(/[\n,]/).map(x=>x.trim()).filter(Boolean);
-    const r=await h.api('/api/sites',{method:'POST',body:JSON.stringify({id,name:$('qxSiteName').value,rooms})});
+    const r=await h.api('/api/sites',{method:'POST',body:JSON.stringify({id,name:$('qxSiteName').value,phone:$('qxSitePhone').value,address:$('qxSiteAddress').value,rooms})});
     if(session!==currentSession)return;
     await load(session);form();resetForm();
-    $('qxSiteStatus').textContent=id?'Nombre actualizado.':r.site.name+' creada. Puedes seleccionarla arriba.';
+    $('qxSiteStatus').textContent=id?'Sede actualizada.':r.site.name+' creada. Puedes seleccionarla arriba.';
    }catch(e){if(session===currentSession)$('qxSiteStatus').textContent=e.message}
    finally{button.disabled=false}
   };
