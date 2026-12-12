@@ -10,7 +10,6 @@
   if(!format?.template?.base64)throw Error('No hay una plantilla institucional.');
   if(typeof ensurePdfReader!=='function'||!window.jspdf?.jsPDF)throw Error('El motor PDF no está disponible.');
   const t=format.template,parser=await ensurePdfReader();
-  parser.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   const bytes=Uint8Array.from(atob(t.base64),c=>c.charCodeAt(0));
   const task=parser.getDocument({data:bytes,isEvalSupported:false,disableFontFace:false,stopAtErrors:true,maxImageSize:4000000});
   let canvas;

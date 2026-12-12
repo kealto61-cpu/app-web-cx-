@@ -1,3 +1,4 @@
+import {pdfEditorSchema,handlePdfEditor} from './pdf-template-editor.ts';
 import {listTurnChiefs} from './turn-chief.ts';
 import {withDemoIdentity} from './demo-identity.ts';
 import {clinicalFileReviewSchema,enrichClinicalFileReviews} from "./clinical-file-review.ts";
@@ -152,7 +153,7 @@ const clinicalSchema=`
   create index if not exists companion_push_case_idx on companion_push_subscriptions(case_id) where active=true;
 `;
 await sql.unsafe(clinicalSchema);
-await sql.unsafe(documentManagementSchema);
+await sql.unsafe(documentManagementSchema+pdfEditorSchema);
 await initSites(institutionDb,DB_SCHEMA);
 await initPasp(sql);await initApplicationSettings(sql);
 await repairSimulationJson(sql);
@@ -599,7 +600,7 @@ async function initSiteNamespace(raw:any,site:any,rooms?:string[]){
  const ns=ident(site.namespace);
  await raw.unsafe('create schema if not exists '+ns);
  await raw.unsafe('set local search_path to '+ns);
- for(const statement of [clinicalSchema,programmingSchema,attachmentSchema,clinicalFileReviewSchema,logisticsSignatureSchema,pharmacySchema,documentManagementSchema])await raw.unsafe(statement);
+ for(const statement of [clinicalSchema,programmingSchema,attachmentSchema,clinicalFileReviewSchema,logisticsSignatureSchema,pharmacySchema,documentManagementSchema,pdfEditorSchema])await raw.unsafe(statement);
  const adapted=adaptSiteSql(raw,site,DB_SCHEMA,simulationSchema);
  if(DATA_MODE==='SIMULATED')await initPasp(adapted);
  await initApplicationSettings(adapted);
@@ -740,7 +741,7 @@ async function handleAccountSecurity(req,url,session=null){
 
 Bun.serve({port:PORT,async fetch(req,server){try{
  const url=new URL(req.url);if(url.pathname==='/api/programming/identity-public'&&req.method==='GET')return json({identity:normalizeProgrammingIdentity(await readSystemConfig('IDENTIDAD PROGRAMACION',identityDefaults))||identityDefaults});if(url.pathname==="/health"){await sql.unsafe('select 1');const count=await sql.unsafe('select count(*)::int as n from qx_pasp_care_catalog');return json({ok:true,version:'6.0.0-standalone',dataMode:DATA_MODE,schema:DB_SCHEMA,push:false,educationalCards:count[0].n});}if(url.pathname==="/")return html(PAGE);
- if(['/admin-railway.js','/admin-railway.css','/cancellation-module.js','/analytics-tabs.js','/document-management.js','/prophylaxis-import.js','/cups-catalog.js','/cups-catalog.css','/operational-search.js','/user-profile-fields.js','/first-access.js','/account-security.js','/pdf-identity.js','/pasp-pdf-template.js','/pasp-pdf.js','/approved-formats.js','/approved-formats.css','/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
+ if(['/pdf-template-editor.js','/admin-railway.js','/admin-railway.css','/cancellation-module.js','/analytics-tabs.js','/document-management.js','/prophylaxis-import.js','/cups-catalog.js','/cups-catalog.css','/operational-search.js','/user-profile-fields.js','/first-access.js','/account-security.js','/pdf-identity.js','/pasp-pdf-template.js','/pasp-pdf.js','/approved-formats.js','/approved-formats.css','/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
  if(url.pathname==='/api/care-guides-public'&&req.method==='GET'){const catalog=await sql.unsafe('select payload from qx_pasp_care_catalog'),dictionary=await sql.unsafe('select payload from qx_pasp_dictionary');return json(searchCare(catalog.map(r=>r.payload),dictionary.map(r=>r.payload),Object.fromEntries(url.searchParams),true));}
  if(url.pathname==='/api/application-settings/public'){const response=await handleApplicationSettings(req,url,{sql,session:null,json});if(response)return response;}
  if(url.pathname.startsWith("/vendor/")&&(req.method==="GET"||req.method==="HEAD"))return await serveReaderAsset(url.pathname,withSecurity);
@@ -857,6 +858,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   return localSite.run({db,raw,site,all},dispatch);
  });
  async function dispatch(){
+ if(url.pathname==='/api/pdf-templates'){if(!sameAuthOrigin(req,url))return json({error:'Origen no autorizado.'},403);return handlePdfEditor(req,url,{sql,s,json,audit});}
  async function selectedChief(input:any){
   if(!Object.hasOwn(input,'jefeUsuarioId'))return String(input.jefeTurno||'').trim();
   if(typeof input.jefeUsuarioId!=='string'||!/^USR-[A-Z0-9-]{1,80}$/i.test(input.jefeUsuarioId))return '';

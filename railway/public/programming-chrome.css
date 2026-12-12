@@ -318,3 +318,20 @@
 #programIdentityDialog .qx-backdrop-fields input[type=range]{accent-color:var(--qx-ui-accent)}
 #programIdentityDialog .qx-backdrop-fields output{font-variant-numeric:tabular-nums}
 @media(max-width:540px){#programIdentityDialog .qx-backdrop-fields{grid-template-columns:1fr}}
+
+#qxPdfEditor{width:min(1090px,calc(100% - 26px));max-width:none;max-height:92dvh;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:16px;color:var(--qx-ui-text,#203638);background:#fff}
+#qxPdfEditor::backdrop{background:#16272c88}
+#qxPdfEditor>header,#qxPdfEditor>footer,#qxPdfEditor .qx-pdf-toolbar{display:flex;align-items:end;justify-content:space-between;flex-wrap:wrap;gap:10px;position:static;background:transparent;box-shadow:none}
+#qxPdfEditor>footer{justify-content:flex-end;margin-top:12px}
+.qx-pdf-layout{display:grid;grid-template-columns:minmax(255px,1fr) minmax(0,1.8fr);gap:18px}
+.qx-pdf-controls,.qx-pdf-view{display:grid;gap:9px;align-content:start}
+#qxPdfEditor label{display:grid;gap:4px;font-size:13px;font-weight:650}
+#qxPdfEditor :is(input,select){min-width:0;width:100%;box-sizing:border-box}
+.qx-pdf-numeric{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.qx-pdf-paper{position:relative;min-height:80px;box-shadow:0 0 0 1px var(--line);background:#f1f5f9}
+.qx-pdf-paper canvas{width:100%;height:auto;display:block}
+#qxPdfLayers{position:absolute;inset:0;pointer-events:none}
+.qx-pdf-box{position:absolute;border:1px dashed #037269;border-radius:3px;background:#e2f2efca;color:#164b48;cursor:move;overflow:hidden;font-size:clamp(9px,1.05vw,12px);padding:0 3px;white-space:nowrap;text-overflow:ellipsis;text-align:left;pointer-events:auto;touch-action:none}
+.qx-pdf-box[aria-pressed=true]{outline:2px solid #037269;z-index:1}
+.qx-pdf-box img{width:100%;height:100%;object-fit:contain;object-position:left center}
+@media(max-width:720px){.qx-pdf-layout{grid-template-columns:1fr}}
