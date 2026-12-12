@@ -188,7 +188,8 @@ export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasP
    return json({ok:true,...result});
   }
   if(method!=='POST')return json({error:'Método no permitido.'},405);
-  const b=await body(req),id=labelText(b.id,128),version=b.version;
+  const b=await body(req),id=labelText(b.id,128),version=b.version,category=b.category;
+  if(category!==undefined&&!['COMPRAS','CENTRAL','INSUMOS'].includes(category))return json({error:'Selecciona compra, instrumental o insumos.'},400);
   if(!id||!Number.isSafeInteger(version)||version<1)return json({error:'Guarde los requerimientos antes de enviar.'},400);
   const result=await sql.begin(async(tx:any)=>{
    const cases=await tx.unsafe('select surgery_date,payload from qx_cases where case_id=$1 for update',[id]);
@@ -196,8 +197,13 @@ export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasP
    if(!isProgramDay(cases[0].surgery_date)||cases[0].payload?.['ESTADO ACTUAL']==='CANCELADO')return {error:'El caso debe estar programado y no cancelado.',status:409};
    const [record]=await tx.unsafe('select version,items from qx_program_material_request where case_id=$1',[id]);
    if(record?.version!==version)return {error:'Los requerimientos cambiaron. Vuelva a abrir el caso.',status:409};
-   const groups=splitPharmacyRequest(record.items);
-   if(!groups.size)return {error:'No hay líneas con destino Farmacia o Compras.',status:400};
+   const allGroups=splitPharmacyRequest(record.items);
+   const groups=category===undefined?allGroups:new Map<Category,any[]>();
+   if(category!==undefined){
+    const items=category==='CENTRAL'?logisticsItemsForCentral(cases[0].payload,record.items):allGroups.get(category)||[];
+    if(items.length)groups.set(category,items);
+   }
+   if(!groups.size)return {error:category===undefined?'No hay líneas con destino Farmacia o Compras.':'No hay requerimientos registrados para este destino.',status:400};
    const signature=await signatureRef(tx,s.uid,signatureTable);
    if(!signature)return {error:signatureNeeded,status:409};
    const sent:Category[]=[],batch=freshBatch(),schedule=logisticsSnapshot(cases[0].payload);
@@ -205,7 +211,7 @@ export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasP
    return {sent};
   });
   if(result.error)return json({error:result.error},result.status);
-  if(result.sent.length)await audit(s,'ENVIAR A FARMACIA','FARMACIA',id,result.sent.join(', '));
+  if(result.sent.length)await audit(s,'ENVIAR SOLICITUD FIRMADA','LOGÍSTICA',id,result.sent.join(', '));
   return json({ok:true,sent:result.sent});
  }
  if(path==='document'&&method==='GET'&&(categories.length||sender)){

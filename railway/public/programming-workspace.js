@@ -291,6 +291,8 @@
   });
   $('progBody').addEventListener('click',e=>{
    const move=e.target.closest('[data-program-move]'),withdraw=e.target.closest('[data-program-withdraw]');
+   const send=e.target.closest('[data-program-send]');
+   if(send){const id=send.dataset.programSend;window.QxProgramMaterials.chooseDelivery(id,hooks.rows().find(x=>x.id===id));return;}
    const mat=e.target.closest('[data-program-materials]');if(mat){const id=mat.dataset.programMaterials;window.QxProgramMaterials.edit(id,hooks.rows().find(x=>x.id===id));return}
    if(move){openMove(move.dataset.programMove);return}
    const p=withdraw&&hooks.rows().find(x=>x.id===withdraw.dataset.programWithdraw);

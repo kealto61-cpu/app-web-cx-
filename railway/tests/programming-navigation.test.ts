@@ -5,6 +5,7 @@ test('Programación conserva la base, insumos, compras e instrumental sin acceso
  const section=webpage.split('id="view-programacion"')[1].split('id="view-especialistas"')[0];
  const registry=webpage.split('id="programPatientModal"')[1].split('id="programBlockModal"')[0];
  expect(section).toContain('id="newPatient">Agregar paciente');
+ expect(webpage).toContain('data-program-send=');
  for(const id of ['programRegistryBtn','qxBatchPurchases','qxBatchCentral','qxBatchSupplies'])
   expect(section.split('id="'+id+'"')).toHaveLength(2);
  for(const id of ['programRoomsBtn','materialReportBtn','qxBatchSignature','programPending'])

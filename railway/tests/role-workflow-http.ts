@@ -103,7 +103,14 @@ try{
   {type:'Insumo',description:'Compra ficticia',quantity:1,unit:'unidad',destination:'Compras'},
   {type:'Instrumental',description:'Caja ficticia',quantity:1,unit:'unidad',destination:'Central de Esterilización'}
  ]});
- await request('/api/pharmacy/send',200,{id:c.id,version:requirements.version});
+ await request('/api/pharmacy/send',400,{id:c.id,version:requirements.version,category:'DESCONOCIDA'});
+ for(const category of ['COMPRAS','CENTRAL','INSUMOS']){
+  const result=await request('/api/pharmacy/send',200,{id:c.id,version:requirements.version,category});
+  assert.deepEqual(result.sent,[category]);
+ }
+ const rest=await request('/api/pharmacy/send',200,{id:c.id,version:requirements.version});
+ assert.deepEqual(rest.sent.sort(),['MATERIALES','MEDICAMENTOS']);
+
  const preview=await request('/api/pharmacy/batch?category=CENTRAL&day='+day);
  assert.equal(preview.cases.length,1);
  await request('/api/pharmacy/batch',200,{category:'CENTRAL',day,token:preview.token});
