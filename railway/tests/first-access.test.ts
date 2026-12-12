@@ -21,7 +21,8 @@ test('activation requires both factors, exact account/version, and expires',()=>
  expect(verifyFirstAccess(record,{...values,now:expiresAt})).toBe(false);
  expect(verifyFirstAccess(undefined,values)).toBe(false);
 });
-test('staff allowlist excludes every management and specialist role',()=>{
+test('clinical allowlist includes specialists but excludes administrative roles',()=>{
  expect(supportsFirstAccess('AUXILIAR_ENFERMERIA')).toBe(true);
- for(const role of ['SUPERADMIN','ADMIN','COORDINADOR','PROGRAMACION','ESPECIALISTA','AUDITOR','COMPRAS','DESCONOCIDO'])expect(supportsFirstAccess(role)).toBe(false);
+ expect(supportsFirstAccess('ESPECIALISTA')).toBe(true);
+ for(const role of ['SUPERADMIN','ADMIN','COORDINADOR','PROGRAMACION','AUDITOR','COMPRAS','DESCONOCIDO'])expect(supportsFirstAccess(role)).toBe(false);
 });

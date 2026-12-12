@@ -6,7 +6,6 @@ export function analyticsPage(source:string) {
   if(at<0||page.indexOf(anchor,at+anchor.length)>=0)throw Error('No coincide el ancla del tablero de indicadores.');
   page=page.slice(0,at)+replacement+page.slice(at+anchor.length);
  }
- only('<div class="metrics" id="opMetrics"></div>', '<div class="metrics" id="opMetrics"></div><section id="qxOpsAnalytics" class="panel qx-ops-analytics" hidden aria-label="Resumen mensual de indicadores"></section>');
  const span='<section class="view" id="view-indicadores"><div id="programmingIndicators"></div>';
  only(span,`<section class="view" id="view-indicadores">
  <div class="hero qx-analytics-heading"><div><h2 id="qxAnalyticsTitle" tabindex="-1">Indicadores</h2></div>
@@ -37,8 +36,6 @@ export function analyticsPage(source:string) {
  for(const item of ['<option value="especialidades">Especialidades</option>','<option value="cancelaciones">Cancelaciones</option>'])
   only(item,'');
  only('["INDICADORES_VER","CUIDADOS_POSTOP","COORDINACION_VER"].some(hasUiPermission)','["INDICADORES_VER","CUIDADOS_POSTOP","COORDINACION_VER","PASP_COORDINACION_GESTIONAR","PASP_SEGURIDAD_GESTIONAR"].some(hasUiPermission)');
- only('    state.boardDate=date;renderOp(data);renderProgram();refreshPendingPatientControls();',
-  '    state.boardDate=date;renderOp(data);renderProgram();refreshPendingPatientControls();if(state.view==="operativo")window.QxAnalyticsTabs?.refreshOperational();');
  only('await Promise.all([indicatorsUi.refresh(),api("/api/indicator-print")','await Promise.all([window.QxAnalyticsTabs?.enter(),api("/api/indicator-print")');
  only('$("indicatorKpiDetails").addEventListener("toggle",refreshIndicatorDetails);','');
  only('$("indicatorMciDetails").addEventListener("toggle",refreshIndicatorDetails);','');

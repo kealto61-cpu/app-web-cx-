@@ -74,6 +74,7 @@ export async function transferCase(req:Request,url:URL,d:any){
  await raw.unsafe('insert into '+to+'.qx_program_material_request select * from '+source+'.qx_program_material_request where case_id=$1',[id]);
  await raw.unsafe('delete from '+source+'.qx_program_material_request where case_id=$1',[id]);
  await raw.unsafe('insert into '+to+'.case_attachments select * from '+source+'.case_attachments where case_id=$1',[id]);
+ await raw.unsafe('insert into '+to+'.qx_clinical_file_review(attachment_id,case_id,reviewer_uid,reviewer_name,accessed_at,confirmed_at) select attachment_id,case_id,reviewer_uid,reviewer_name,accessed_at,confirmed_at from '+source+'.qx_clinical_file_review where case_id=$1',[id]);
  await raw.unsafe('delete from '+source+'.case_attachments where case_id=$1',[id]);
  await raw.unsafe('delete from '+source+'.qx_program_pending where case_id=$1',[id]);
  await d.notifyLogisticsChange(db,id,p,{...next,'FECHA CIRUGÍA':'','HORA PROGRAMADA':'','SALA / QNO':''},'SIN_FECHA');

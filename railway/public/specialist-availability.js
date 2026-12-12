@@ -89,9 +89,25 @@
     for(const f of c.attachments){
      const li=el('li'),a=el('a',f.name);
      a.href=window.QxSites.requestUrl(endpoint+'case-attachment?id='+encodeURIComponent(f.id));a.download='';
-     li.append(a);files.append(li);
+     const status=el('small');status.setAttribute('role','status');
+     const reviewTime=raw=>{const timestamp=new Date(raw);return Number.isNaN(timestamp.valueOf())?'':timestamp.toLocaleString('es-CO',{timeZone:'America/Bogota',dateStyle:'short',timeStyle:'short'});};
+     const describe=review=>review?.confirmedAt?'Revisión confirmada por '+review.name+' · '+reviewTime(review.confirmedAt):review?.accessedAt?'Descarga registrada por '+review.name+' · '+reviewTime(review.accessedAt):'';
+     status.textContent=describe(f.review);
+     li.append(a);
+     if(!f.review?.confirmedAt){
+      const confirm=el('button','Confirmar revisión');confirm.type='button';confirm.className='btn soft sm';
+      confirm.addEventListener('click',async()=>{
+       if(confirm.disabled)return;confirm.disabled=true;status.textContent='Registrando revisión…';
+       try{
+        const result=await h.api(endpoint+'case-review',{method:'POST',body:JSON.stringify({id:f.id})});
+        status.textContent=describe(result.review);confirm.remove();
+       }catch(error){status.textContent=error.message;confirm.disabled=false;}
+      });
+      li.append(document.createTextNode(' '),confirm);
+     }
+     li.append(document.createTextNode(' '),status);files.append(li);
     }
-    detail.append(el('strong','Archivos del caso'),files);
+    detail.append(el('strong','Evoluciones y documentos'),files);
    }
    container.append(detail);
   }

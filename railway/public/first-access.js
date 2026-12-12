@@ -17,7 +17,8 @@
   }catch(error){status.textContent=error.message;}finally{submit.disabled=false;}
  });
  const explicit=new Set(['AUXILIAR','AUXILIAR_ENFERMERIA','AUXILIAR_DE_ENFERMERIA','ENFERMERIA','ENFERMERO','ENFERMERA','OPERADOR','OPERATIVO','ASISTENCIAL']);
- const pin=q('uPin'),role=q('uRole');
+ const medical=new Set(['ESPECIALISTA','MEDICO','MEDICO_GENERAL','MEDICO_ESPECIALISTA','ANESTESIOLOGO','CIRUJANO']);
+ const pin=q('uPin'),role=q('uRole'),roleId=()=>role.value.normalize('NFD').replace(/[\u0300-\u036f]/g,'');
  const box=document.createElement('section');box.hidden=true;box.style.gridColumn='1 / -1';
  const option=document.createElement('label');option.style.display='block';
  const check=document.createElement('input');check.type='checkbox';check.style.width='auto';option.append(check,' Habilitar primer ingreso con clave institucional');box.append(option);
@@ -26,11 +27,11 @@
  pin.closest('.field').after(box);
  let creating=false;
  function update(){
-  const permitted=creating&&explicit.has(role.value);
+  const permitted=creating&&(explicit.has(roleId())||medical.has(roleId()));
   box.hidden=!permitted;
-  if(!permitted){check.checked=false;digits.value='';}
+  if(!permitted){digits.value='';}
   const use=permitted&&check.checked;
-  digitsBox.hidden=!use;pin.disabled=use;
+  digitsBox.hidden=!use||medical.has(roleId());pin.disabled=use;
   if(creating)pin.closest('.field').classList.toggle('hidden',use);
  }
  check.addEventListener('change',update);role.addEventListener('change',update);
@@ -38,9 +39,13 @@
  q('qxCloseFirstAccessReceipt').onclick=()=>receipt.close();
  receipt.addEventListener('close',()=>receiptData.replaceChildren());
  window.QxFirstAccess={
-  configureAdmin(value){creating=value;check.checked=false;digits.value='';queueMicrotask(update);},
+  configureAdmin(value){creating=value;check.checked=Boolean(value);digits.value='';queueMicrotask(update);},
   adminFields(){
    if(box.hidden||!check.checked)return {};
+   if(medical.has(roleId())){
+    if(!/\d{4}$/.test(q('uDocument').value.trim()))throw Error('El documento debe terminar en cuatro dígitos para usar la clave institucional.');
+    return {firstAccess:true};
+   }
    if(!/^\d{4}$/.test(digits.value))throw new Error('Escribe exactamente los últimos cuatro dígitos.');
    return {firstAccess:true,lastFour:digits.value};
   },

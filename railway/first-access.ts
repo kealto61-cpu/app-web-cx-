@@ -1,9 +1,12 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const STAFF_ROLES = new Set(['AUXILIAR','AUXILIAR_ENFERMERIA','AUXILIAR_DE_ENFERMERIA','ENFERMERIA','ENFERMERO','ENFERMERA','OPERADOR','OPERATIVO','ASISTENCIAL']);
+const MEDICAL_ROLES = new Set(['ESPECIALISTA','MEDICO','MEDICO_GENERAL','MEDICO_ESPECIALISTA','ANESTESIOLOGO','CIRUJANO']);
+const firstRole = (role:unknown) => String(role||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
+export const isMedicalFirstAccess = (role:unknown) => MEDICAL_ROLES.has(firstRole(role));
 const MAX_AGE = 24 * 60 * 60 * 1000;
 export const FIRST_ACCESS_FIELD = 'PRIMER INGRESO PENDIENTE';
-export const supportsFirstAccess = (role:unknown) => STAFF_ROLES.has(String(role||'').toUpperCase());
+export const supportsFirstAccess = (role:unknown) => STAFF_ROLES.has(firstRole(role)) || isMedicalFirstAccess(role);
 
 function verifier(secret:string,uid:string,version:string,expiresAt:number,temporary:string,activation:string){
  return createHmac('sha256',secret).update(JSON.stringify(['qx-staff-activate-v1',uid,version,expiresAt,temporary,activation])).digest('hex');

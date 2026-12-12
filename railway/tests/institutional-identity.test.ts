@@ -1,3 +1,4 @@
+import {withDemoIdentity} from '../demo-identity';
 import {test,expect} from 'bun:test';
 import {readFileSync} from 'fs';
 import {programmingIntakePage} from '../intake-page';
@@ -17,4 +18,15 @@ test('el encabezado usa el nombre de la institución sin texto genérico de Ciru
  expect(brand).toContain('title.textContent=clinic');
  expect(brand).toContain('title.hidden=!clinic');
  expect(brand).not.toContain("f.name||'Cirugía'");
+});
+
+test('solo simulación muestra la identidad ficticia cuando está en blanco',()=>{
+ expect(withDemoIdentity(identityDefaults,'PRODUCTION')).toEqual(identityDefaults);
+ const demo=normalizeProgrammingIdentity(withDemoIdentity(identityDefaults,'SIMULATED'));
+ expect(demo?.name).toBe('Clínica Demo QX360');
+ expect(demo?.logo?.base64).toMatch(/^iVBORw0KGgo/);
+ expect(demo?.headingSize).toBe(24);
+ const configured={...identityDefaults,name:'Nombre personalizado',headingSize:30};
+ expect(withDemoIdentity(configured,'SIMULATED')).toBe(configured);
+ expect(readFileSync('public/sites.css','utf8')).toContain('order:1;width:min(var(--qx-ui-logo,204px),100%);height:auto;max-height:116px');
 });

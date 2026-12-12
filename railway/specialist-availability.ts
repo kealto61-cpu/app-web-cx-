@@ -45,10 +45,10 @@ export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
  const specialist=s.role==='ESPECIALISTA',admin=!specialist&&hasPermission(permissions,'PROGRAMACION_EDITAR');
  const path=url.pathname.split('/').at(-1);
  if(!(specialist||admin))return json({error:'No tiene permiso para esta acción.'},403);
- if(path==='assigned-cases'||path==='case-attachment'){
+ if(path==='assigned-cases'||path==='case-attachment'||path==='case-review'){
   if(!specialist)return json({error:'Esta vista corresponde al especialista.'},403);
-  if(req.method!=='GET')return json({error:'Método no permitido.'},405);
-  return await handleSpecialistCases(url,d);
+  if(req.method!==(path==='case-review'?'POST':'GET'))return json({error:'Método no permitido.'},405);
+  return await handleSpecialistCases(url,d,req);
  }
  const [today,local]=nowBog().split(' '),now=local.slice(0,5);
  const cfg=await operationalConfig(),rooms:string[]=cfg.qnos;

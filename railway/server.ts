@@ -1,3 +1,6 @@
+import {withDemoIdentity} from './demo-identity.ts';
+import {clinicalFileReviewSchema,enrichClinicalFileReviews} from "./clinical-file-review.ts";
+import {requiresProfessionalDocument,supportsProfileSignature,normalizeProfessionalDocument,validProfileSignature,specialistProfileSpecialty} from './user-profile-fields.ts';
 import {adminRailwayPage} from './admin-railway-page.ts';
 import {handleRailwayAdminAccess} from './admin-railway-access.ts';
 import {cancellationModulePage} from './cancellation-module-page.ts';
@@ -9,7 +12,7 @@ import {documentManagementPage} from './document-management-page.ts';
 import {documentManagementSchema,handleDocumentManagement} from './document-management.ts';
 import {serveReaderAsset} from "./reader-assets.ts";
 import {PIN_ALGORITHM,hashPin,verifyPin,challengeHash,validChallenge,newCode,validEmail,sendSecurityCode,newTotpSecret,sealSecret,openSecret,totpStep,consumeSecond,generateRecoveryCodes} from './auth-security.ts';
-import {FIRST_ACCESS_FIELD,makeFirstAccess,supportsFirstAccess,verifyFirstAccess} from './first-access.ts';
+import {FIRST_ACCESS_FIELD,makeFirstAccess,isMedicalFirstAccess,supportsFirstAccess,verifyFirstAccess} from './first-access.ts';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {simulationSchema} from './simulation-schema.ts';
 import {PRIMARY_SITE,ident,siteRows,initSites,siteAdmin,chooseSite,siteGrants,inSite,adaptSiteSql} from './sites.ts';
@@ -333,10 +336,11 @@ const DEFAULT_COMPANION_MESSAGES=[
 async function readSystemConfig(param,fallback){
   const key=String(param||"").toUpperCase();
   const r=await sql.unsafe("select payload from qx_system_config where param=$1 limit 1",[key]);
-  if(!r.length)return fallback;
+  const fill=(value:any)=>key==='IDENTIDAD PROGRAMACION'?withDemoIdentity(value,DATA_MODE):value;
+  if(!r.length)return fill(fallback);
   const raw=r[0].payload["VALOR"];
   if(typeof fallback==="string")return String(raw??fallback);
-  try{return JSON.parse(String(raw||""))}catch{return fallback}
+  try{return fill(JSON.parse(String(raw||"")))}catch{return fill(fallback)}
 }
 async function writeSystemConfig(session,param,value){
   const p=String(param||"").toUpperCase(),serialized=typeof value==="string"?value:JSON.stringify(value),now=nowBog();
@@ -503,6 +507,7 @@ const attachmentSchema=`create table if not exists case_attachments(
   )`;
 async function bootstrapStandalone(){
   await sql.unsafe(attachmentSchema);
+  await sql.unsafe(clinicalFileReviewSchema);
   const superRole={'ID ROL':'SUPERADMIN','NOMBRE':'Superadministrador','ESTADO':'ACTIVO','PERMISOS JSON':'["*"]','SISTEMA':'SI'};
   await sql.unsafe("insert into qx_roles(role_id,payload) values('SUPERADMIN',$1::jsonb) on conflict(role_id) do update set payload=excluded.payload,updated_at=now()",[JSON.stringify(superRole)]);
 
@@ -593,7 +598,7 @@ async function initSiteNamespace(raw:any,site:any,rooms?:string[]){
  const ns=ident(site.namespace);
  await raw.unsafe('create schema if not exists '+ns);
  await raw.unsafe('set local search_path to '+ns);
- for(const statement of [clinicalSchema,programmingSchema,attachmentSchema,logisticsSignatureSchema,pharmacySchema,documentManagementSchema])await raw.unsafe(statement);
+ for(const statement of [clinicalSchema,programmingSchema,attachmentSchema,clinicalFileReviewSchema,logisticsSignatureSchema,pharmacySchema,documentManagementSchema])await raw.unsafe(statement);
  const adapted=adaptSiteSql(raw,site,DB_SCHEMA,simulationSchema);
  if(DATA_MODE==='SIMULATED')await initPasp(adapted);
  await initApplicationSettings(adapted);
@@ -646,7 +651,7 @@ async function handleAccountSecurity(req,url,session=null){
   const challenge=(value,kind)=>({hash:challengeHash(value,AUTH_PEPPER_V2,uid,kind),exp:Date.now()+15*60000,version:ver});
   const valid=(stored,kind)=>validChallenge(stored,code,AUTH_PEPPER_V2,uid,kind,ver);
   const authorize=async()=>await verifyUserPinPayload(u,String(b.currentPin||''))&&consumeSecond(u,otp,AUTH_PEPPER_V2,uid);
-  const ownedProfile=()=>({name:String(u['NOMBRE']||u['USUARIO']||''),user:String(u['USUARIO']||''),role:String(u['ROL']||''),job:String(u['CARGO']||''),service:String(u['SERVICIO']||''),phone:String(u['TELÉFONO DE CONTACTO']||'')});
+  const ownedProfile=()=>({name:String(u['NOMBRE']||u['USUARIO']||''),user:String(u['USUARIO']||''),role:String(u['ROL']||''),job:u['ROL']==='ESPECIALISTA'?specialistProfileSpecialty(u):String(u['CARGO']||''),service:'Cirugía',phone:String(u['TELÉFONO DE CONTACTO']||'')});
   if(session&&path==='profile'){
    if(req.method==='GET')return {ok:true,profile:ownedProfile()};
    if(req.method!=='POST')return fail('Método no permitido.',405);
@@ -734,7 +739,7 @@ async function handleAccountSecurity(req,url,session=null){
 
 Bun.serve({port:PORT,async fetch(req,server){try{
  const url=new URL(req.url);if(url.pathname==='/api/programming/identity-public'&&req.method==='GET')return json({identity:normalizeProgrammingIdentity(await readSystemConfig('IDENTIDAD PROGRAMACION',identityDefaults))||identityDefaults});if(url.pathname==="/health"){await sql.unsafe('select 1');const count=await sql.unsafe('select count(*)::int as n from qx_pasp_care_catalog');return json({ok:true,version:'6.0.0-standalone',dataMode:DATA_MODE,schema:DB_SCHEMA,push:false,educationalCards:count[0].n});}if(url.pathname==="/")return html(PAGE);
- if(['/admin-railway.js','/admin-railway.css','/cancellation-module.js','/analytics-tabs.js','/document-management.js','/prophylaxis-import.js','/cups-catalog.js','/cups-catalog.css','/operational-search.js','/first-access.js','/account-security.js','/pdf-identity.js','/pasp-pdf-template.js','/pasp-pdf.js','/approved-formats.js','/approved-formats.css','/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
+ if(['/admin-railway.js','/admin-railway.css','/cancellation-module.js','/analytics-tabs.js','/document-management.js','/prophylaxis-import.js','/cups-catalog.js','/cups-catalog.css','/operational-search.js','/user-profile-fields.js','/first-access.js','/account-security.js','/pdf-identity.js','/pasp-pdf-template.js','/pasp-pdf.js','/approved-formats.js','/approved-formats.css','/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
  if(url.pathname==='/api/care-guides-public'&&req.method==='GET'){const catalog=await sql.unsafe('select payload from qx_pasp_care_catalog'),dictionary=await sql.unsafe('select payload from qx_pasp_dictionary');return json(searchCare(catalog.map(r=>r.payload),dictionary.map(r=>r.payload),Object.fromEntries(url.searchParams),true));}
  if(url.pathname==='/api/application-settings/public'){const response=await handleApplicationSettings(req,url,{sql,session:null,json});if(response)return response;}
  if(url.pathname.startsWith("/vendor/")&&(req.method==="GET"||req.method==="HEAD"))return await serveReaderAsset(url.pathname,withSecurity);
@@ -844,9 +849,10 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  const {site,all}=await siteSelection(account,url);
  if(!site)return json({error:'No tiene acceso a la sede solicitada.'},403);
  const write=req.method==='POST'&&(/^\/api\/(?:patient(?:\/|$)|case\/|programming\/|specialists\/|pharmacy\/|prophylaxis-rules$|documents$|attachment$)/.test(url.pathname));
- if(site.id===PRIMARY_SITE&&!write)return await localSite.run({db:institutionDb,site,all},dispatch);
+ const traceDownload=req.method==='GET'&&s.role==='ESPECIALISTA'&&url.pathname==='/api/specialists/case-attachment';
+ if(site.id===PRIMARY_SITE&&!write&&!traceDownload)return await localSite.run({db:institutionDb,site,all},dispatch);
  return await inSite(institutionDb,site,DB_SCHEMA,simulationSchema,async(db,raw)=>{
-  if(write)await raw.unsafe('lock table '+ident(DB_SCHEMA)+'.qx_sites in share row exclusive mode');
+  if(write||traceDownload)await raw.unsafe('lock table '+ident(DB_SCHEMA)+'.qx_sites in share row exclusive mode');
   return localSite.run({db,raw,site,all},dispatch);
  });
  async function dispatch(){
@@ -886,10 +892,11 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   const ctx=localSite.getStore();return await transferCase(req,url,{...ctx,root:DB_SCHEMA,account,s,json,body,mapCase,nowBog,notifyLogisticsChange});
  }
  if(url.pathname.startsWith('/api/specialists/')){
+  if(url.pathname==='/api/specialists/case-review'&&req.method==='POST'&&!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
   if(s.role==='ESPECIALISTA'&&!permissions.includes('ESPECIALISTA_POSTULAR'))return permissionDenied('ESPECIALISTA_POSTULAR');
   return await handleSpecialistAvailability(req,url,{sql,s,account,permissions,hasPermission,json,body,audit,operationalConfig,mapCase,nowBog,withSecurity,userTable:ident(DB_SCHEMA)+'.qx_users',across:crossConflict,otherBusy:(prefix,name)=>{const ctx=localSite.getStore();return crossSiteSpecialistBusy(ctx.raw||institutionDb,ctx.all,ctx.site,prefix,name,mapCase)}});
  }
- if(s.role==='ESPECIALISTA'&&url.pathname!=='/api/change-pin')return permissionDenied('ESPECIALISTA_POSTULAR');
+ if(s.role==='ESPECIALISTA'&&url.pathname!=='/api/change-pin'&&!(req.method==='GET'&&url.pathname==='/api/programming/identity'))return permissionDenied('ESPECIALISTA_POSTULAR');
  if(url.pathname==='/api/indicator-print'){
   const canRead=["INDICADORES_VER","CUIDADOS_POSTOP","COORDINACION_VER"].some(p=>hasPermission(permissions,p));
   if(!canRead)return permissionDenied("INDICADORES_VER");
@@ -996,7 +1003,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  }
  if(url.pathname==="/api/users"&&req.method==="GET"){if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede administrar la configuración y los accesos."},403);
    const r=await sql.unsafe("select user_id,payload from qx_users order by lower(coalesce(payload->>'NOMBRE',payload->>'USUARIO',''))");
-   return json({rows:r.map(x=>({id:x.payload["ID USUARIO"]||"",usuario:x.payload["USUARIO"]||"",nombre:x.payload["NOMBRE"]||"",cargo:x.payload["CARGO"]||"",servicio:x.payload["SERVICIO"]||"",rol:x.payload["ROL"]||"",sites:siteGrants(x.payload),estado:x.payload["ESTADO"]||"",ultimoIngreso:x.payload["ÚLTIMO INGRESO"]||"",cambioPin:String(x.payload["CAMBIO PIN REQUERIDO"]||"").toUpperCase()==="SI"||String(x.payload["CAMBIO PIN REQUERIDO"]||"").toUpperCase()==="SÍ"}))});
+   return json({rows:r.map(x=>({id:x.payload["ID USUARIO"]||"",usuario:x.payload["USUARIO"]||"",nombre:x.payload["NOMBRE"]||"",cargo:x.payload["ROL"]==="ESPECIALISTA"?specialistProfileSpecialty(x.payload):x.payload["CARGO"]||"",servicio:"Cirugía",hasDocument:Boolean(x.payload["DOCUMENTO PERFIL CIFRADO"]),hasProfileSignature:supportsProfileSignature(x.payload["ROL"])&&Boolean(x.payload["FIRMA PERFIL CIFRADA"]),rol:x.payload["ROL"]||"",sites:siteGrants(x.payload),estado:x.payload["ESTADO"]||"",ultimoIngreso:x.payload["ÚLTIMO INGRESO"]||"",cambioPin:String(x.payload["CAMBIO PIN REQUERIDO"]||"").toUpperCase()==="SI"||String(x.payload["CAMBIO PIN REQUERIDO"]||"").toUpperCase()==="SÍ"}))});
  }
  if(url.pathname==="/api/roles"&&req.method==="GET"){if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede administrar la configuración y los accesos."},403);
    const r=await sql.unsafe("select payload from qx_roles order by role_id");
@@ -1039,8 +1046,10 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    return json({ok:true});
  }
  if(url.pathname==="/api/users"&&req.method==="POST"){if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede administrar la configuración y los accesos."},403);
-   const b=await body(req),nombre=String(b.nombre||"").trim(),rol=String(b.rol||"").trim().toUpperCase(),pin=String(b.pin||""),firstAccess=b.firstAccess===true;
-   const explicit=String(b.usuario||"").trim().toLowerCase(),specialty=String(b.servicio||"").trim();
+   if(!sameAuthOrigin(req,url))return json({error:'Origen no autorizado.'},403);
+   if(Number(req.headers.get('content-length'))>380000)return json({error:'La firma excede el límite permitido.'},413);
+   const b=(await body(req))||{},nombre=String(b.nombre||"").trim(),rol=String(b.rol||"").trim().toUpperCase(),pin=String(b.pin||""),firstAccess=b.firstAccess===true;
+   const explicit=String(b.usuario||"").trim().toLowerCase(),specialty=String(b.cargo||b.servicio||"").trim();
    const usuario=explicit||(rol==="ESPECIALISTA"?"esp."+randomBytes(8).toString("hex"):"");
    if(rol==="ESPECIALISTA"&&(!specialty||specialty.length>120))return json({error:"Ingrese la especialidad del profesional."},400);
    if(!/^[a-z0-9._-]{3,40}$/.test(usuario))return json({error:"Usuario inválido. Use 3–40 caracteres: letras, números, punto, guion o guion bajo."},400);
@@ -1048,20 +1057,27 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    if(!grants)return json({error:"Seleccione al menos una sede autorizada."},400);
    if(!nombre||nombre.length>160)return json({error:"Ingrese un nombre válido."},400);
    if(!firstAccess&&!validPin(pin))return json({error:"El PIN debe tener de 6 a 16 letras y números."},400);
+   const document=normalizeProfessionalDocument(b.document);
+   if(requiresProfessionalDocument(rol)&&!document)return json({error:'Digite un documento válido para este perfil.'},400);
+   if(b.profileSignature!==undefined&&(!supportsProfileSignature(rol)||!validProfileSignature(b.profileSignature)))return json({error:'Firma de perfil no válida o no permitida.'},400);
    const dup=await sql.unsafe("select 1 from qx_users where username=$1 limit 1",[usuario]);if(dup.length)return json({error:"Ese usuario ya existe."},409);
    const validRoles=await sql.unsafe("select payload from qx_roles");if(!validRoles.some(x=>{const p=objectPayload(x.payload);return String(p["ID ROL"]||"").toUpperCase()===rol&&String(p["ESTADO"]||"ACTIVO").toUpperCase()==="ACTIVO"}))return json({error:"Rol no válido."},400);
    const id="USR-"+randomUUID().slice(0,8).toUpperCase(),created=nowBog();
    const issued=firstAccess&&supportsFirstAccess(rol)?makeFirstAccess({
-    institution:(await readSystemConfig('IDENTIDAD PROGRAMACION',identityDefaults))?.name,lastFour:b.lastFour,uid:id,version:'1',pepper:AUTH_PEPPER_V2
+    institution:(await readSystemConfig('IDENTIDAD PROGRAMACION',identityDefaults))?.name,lastFour:isMedicalFirstAccess(rol)?document.match(/(\d{4})$/)?.[1]:b.lastFour,uid:id,version:'1',pepper:AUTH_PEPPER_V2
    }):null;
-   if(firstAccess&&!issued)return json({error:'Primer ingreso: seleccione un perfil asistencial permitido, la identidad institucional y exactamente cuatro dígitos.'},400);
-   const u={"ID USUARIO":id,"USUARIO":usuario,"NOMBRE":nombre,"SEDES AUTORIZADAS":grants,"CARGO":String(b.cargo??"").trim().slice(0,120),"SERVICIO":String(b.servicio??"").trim().slice(0,120),"ROL":rol,"HASH PIN":issued?"":await hashRailwayPin(pin),"ESTADO":"ACTIVO","CREADO EN":created,"CREADO POR":s.user,"ÚLTIMO INGRESO":"","ACTUALIZADO EN":created,"CAMBIO PIN REQUERIDO":issued||b.forceChange||rol==="ESPECIALISTA"?"SI":"NO","SALT PIN":"","PIN ACTUALIZADO EN":created,"INTENTOS FALLIDOS":"0","BLOQUEADO HASTA":"","VERSIÓN SESIÓN":"1","ALGORITMO PIN":PIN_ALGORITHM};
+   if(firstAccess&&!issued)return json({error:'Primer ingreso: configura el nombre institucional y verifica los últimos cuatro dígitos del documento.'},400);
+   const u={"ID USUARIO":id,"USUARIO":usuario,"NOMBRE":nombre,"SEDES AUTORIZADAS":grants,"CARGO":String(b.cargo??(rol==="ESPECIALISTA"?specialty:"")).trim().slice(0,120),"SERVICIO":rol==="ESPECIALISTA"?specialty:"Cirugía","ROL":rol,"HASH PIN":issued?"":await hashRailwayPin(pin),"ESTADO":"ACTIVO","CREADO EN":created,"CREADO POR":s.user,"ÚLTIMO INGRESO":"","ACTUALIZADO EN":created,"CAMBIO PIN REQUERIDO":issued||b.forceChange||rol==="ESPECIALISTA"?"SI":"NO","SALT PIN":"","PIN ACTUALIZADO EN":created,"INTENTOS FALLIDOS":"0","BLOQUEADO HASTA":"","VERSIÓN SESIÓN":"1","ALGORITMO PIN":PIN_ALGORITHM};
    if(issued)u[FIRST_ACCESS_FIELD]=issued.record;
-   await sql.unsafe("insert into qx_users(user_id,username,payload,updated_at) values($1,$2,$3::jsonb,now())",[id,usuario,JSON.stringify(u)]);await outbox("USUARIO",id,"CREAR",{"ID USUARIO":id,"USUARIO":usuario,"NOMBRE":nombre,"ROL":rol,"ESTADO":"ACTIVO"});await audit(s,"CREAR USUARIO","USUARIOS",id,usuario+" · "+rol);
+   if(document&&requiresProfessionalDocument(rol))u["DOCUMENTO PERFIL CIFRADO"]=sealSecret(document,AUTH_PEPPER_V2,id+'|PROFILE_DOCUMENT');
+   if(b.profileSignature)u["FIRMA PERFIL CIFRADA"]=sealSecret(b.profileSignature,AUTH_PEPPER_V2,id+'|PROFILE_SIGNATURE');
+   await sql.unsafe("insert into qx_users(user_id,username,payload,updated_at) values($1,$2,$3::jsonb,now())",[id,usuario,JSON.stringify(u)]);await outbox("USUARIO",id,"CREAR",{"ID USUARIO":id,"USUARIO":usuario,"NOMBRE":nombre,"ROL":rol,"ESTADO":"ACTIVO"});await audit(s,"CREAR USUARIO","USUARIOS",id,usuario+" · "+rol);if(b.profileSignature)await audit(s,"REGISTRAR FIRMA DE PERFIL","USUARIOS",id,"Firma opcional registrada por el administrador");
    return json({ok:true,id,usuario,...(issued?{firstAccess:{temporary:issued.temporary,activation:issued.activation,expiresAt:issued.expiresAt}}:{})});
  }
  if(url.pathname==="/api/users/update"&&req.method==="POST"){if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede administrar la configuración y los accesos."},403);
-   const b=await body(req);
+   if(!sameAuthOrigin(req,url))return json({error:'Origen no autorizado.'},403);
+   if(Number(req.headers.get('content-length'))>380000)return json({error:'La firma excede el límite permitido.'},413);
+   const b=(await body(req))||{};
    const grants=b.sites===undefined?undefined:await validSiteInput(b.sites);
    if(grants===null)return json({error:"Seleccione al menos una sede autorizada."},400);
    const result:any=await sql.begin(async tx=>{
@@ -1071,26 +1087,35 @@ Bun.serve({port:PORT,async fetch(req,server){try{
     const hit=rows[0];if(!hit)return {error:"Usuario no encontrado.",status:404};
     const u={...hit.payload},nombre=String(b.nombre??u["NOMBRE"]??"").trim(),rol=String(b.rol??u["ROL"]??"").trim().toUpperCase(),estado=String(b.estado??u["ESTADO"]??"ACTIVO").trim().toUpperCase();
     if(!nombre||nombre.length>160)return {error:"Ingrese un nombre válido.",status:400};
-    if(rol==="ESPECIALISTA"&&!String(b.servicio??u["SERVICIO"]??"").trim())return {error:"Ingrese la especialidad del profesional.",status:400};
+    const specialty=String(b.cargo??b.servicio??specialistProfileSpecialty(u)).trim();
+    if(rol==="ESPECIALISTA"&&(!specialty||specialty.length>120))return {error:"Ingrese la especialidad del profesional.",status:400};
     if(!["ACTIVO","INACTIVO"].includes(estado))return {error:"Estado inválido.",status:400};
     const roleList=await db.unsafe("select payload from qx_roles where role_id=$1",[rol]);
     if(!roleList.some(x=>String(objectPayload(x.payload)["ESTADO"]||"ACTIVO").toUpperCase()==="ACTIVO"))return {error:"Perfil no válido o inactivo.",status:400};
     const oldRole=String(u["ROL"]||"").toUpperCase(),oldState=String(u["ESTADO"]||"").toUpperCase();
+    const document=normalizeProfessionalDocument(b.document);
+    if(b.document!==undefined&&(!requiresProfessionalDocument(rol)||!document))return {error:'Documento de perfil no válido.',status:400};
+    if(oldRole!==rol&&requiresProfessionalDocument(rol)&&!document&&!u["DOCUMENTO PERFIL CIFRADO"])return {error:'Digite un documento válido para este perfil.',status:400};
+    if(b.profileSignature!==undefined&&b.profileSignature!==null&&(!supportsProfileSignature(rol)||!validProfileSignature(b.profileSignature)))return {error:'Firma de perfil no válida o no permitida.',status:400};
+    if(document)u["DOCUMENTO PERFIL CIFRADO"]=sealSecret(document,AUTH_PEPPER_V2,hit.user_id+'|PROFILE_DOCUMENT');
+    if(b.profileSignature===null||!supportsProfileSignature(rol))delete u["FIRMA PERFIL CIFRADA"];
+    else if(b.profileSignature)u["FIRMA PERFIL CIFRADA"]=sealSecret(b.profileSignature,AUTH_PEPPER_V2,hit.user_id+'|PROFILE_SIGNATURE');
     if(oldRole==="SUPERADMIN"&&oldState==="ACTIVO"&&(rol!=="SUPERADMIN"||estado!=="ACTIVO")){
      const all=await db.unsafe("select payload from qx_users where payload->>'ROL'='SUPERADMIN'");
      if(activeSuperadmins(all).length<=1)return {error:"No se puede retirar el último Superadmin activo.",status:409};
     }
     if(oldRole!==rol||oldState!==estado||(grants&&JSON.stringify(grants)!==JSON.stringify(siteGrants(u))))u["VERSIÓN SESIÓN"]=String(Number(u["VERSIÓN SESIÓN"]||1)+1);
     u["NOMBRE"]=nombre;u["CARGO"]=String(b.cargo??u["CARGO"]??"").trim().slice(0,120);
-    u["SERVICIO"]=String(b.servicio??u["SERVICIO"]??"").trim().slice(0,120);
+    u["SERVICIO"]=rol==="ESPECIALISTA"?specialty:"Cirugía";
+    if(u["ESPECIALIDAD"]!==undefined){if(rol==="ESPECIALISTA")u["ESPECIALIDAD"]=specialty;else delete u["ESPECIALIDAD"];}
     if(grants)u["SEDES AUTORIZADAS"]=grants;
     u["ROL"]=rol;u["ESTADO"]=estado;u["ACTUALIZADO EN"]=nowBog();
     await patchUserRow(hit.user_id,u,db);
-    return {u,nombre,rol,estado};
+    return {u,nombre,rol,estado,signatureUpdated:b.profileSignature!==undefined||(!supportsProfileSignature(rol)&&Boolean(hit.payload["FIRMA PERFIL CIFRADA"]))};
    });
    if(result.error)return json({error:result.error},result.status);
-   const {u,nombre,rol,estado}=result;
-   await outbox("USUARIO",String(u["ID USUARIO"]||""),"EDITAR",{"ID USUARIO":u["ID USUARIO"],"NOMBRE":nombre,"ROL":rol,"ESTADO":estado});await audit(s,"EDITAR USUARIO","USUARIOS",String(u["ID USUARIO"]||""),nombre+" · "+rol+" · "+estado);
+   const {u,nombre,rol,estado,signatureUpdated}=result;
+   await outbox("USUARIO",String(u["ID USUARIO"]||""),"EDITAR",{"ID USUARIO":u["ID USUARIO"],"NOMBRE":nombre,"ROL":rol,"ESTADO":estado});await audit(s,"EDITAR USUARIO","USUARIOS",String(u["ID USUARIO"]||""),nombre+" · "+rol+" · "+estado);if(signatureUpdated)await audit(s,u["FIRMA PERFIL CIFRADA"]?"REGISTRAR FIRMA DE PERFIL":"RETIRAR FIRMA DE PERFIL","USUARIOS",String(u["ID USUARIO"]||""),"Actualización por el administrador");
    return json({ok:true});
  }
  if(url.pathname==="/api/users/reset-pin"&&req.method==="POST"){if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede administrar la configuración y los accesos."},403);
@@ -1110,7 +1135,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  }
 
  if(url.pathname==="/api/tracking-admin"){if(!(hasPermission(permissions,"OPERACION_VER")||hasPermission(permissions,"PROGRAMACION_VER")))return permissionDenied("OPERACION_VER");const rows=await ensureTrackingForDate(s,url.searchParams.get("date")||"");return json({rows:rows.map(x=>({id:x.id,hora:x.hora,paciente:x.paciente,documento:x.documento,edad:x.edad,codigo:x.codigo,token:x.token,estado:x.estado,aviso:x.aviso||"",avisoFecha:x.avisoFecha||""}))})}
- if(url.pathname==="/api/board"){if(!(hasPermission(permissions,"OPERACION_VER")||hasPermission(permissions,"PROGRAMACION_VER")||hasPermission(permissions,"OPERACION_FLUJO")))return permissionDenied("OPERACION_VER");const rows=await casesFor(url.searchParams.get("date")||""),config=await operationalConfig();return json({rows:await enrichProgramPrint(sql,rows),metrics:metrics(rows),config})}
+ if(url.pathname==="/api/board"){if(!(hasPermission(permissions,"OPERACION_VER")||hasPermission(permissions,"PROGRAMACION_VER")||hasPermission(permissions,"OPERACION_FLUJO")))return permissionDenied("OPERACION_VER");const rows=await casesFor(url.searchParams.get("date")||""),config=await operationalConfig();return json({rows:await enrichClinicalFileReviews(sql,await enrichProgramPrint(sql,rows)),metrics:metrics(rows),config})}
  if(url.pathname==="/api/case/move"&&req.method==="POST"){if(!canMoveCases(permissions))return permissionDenied("OPERACION_FLUJO");
   const b=await body(req),hit=await findCase(b.id);if(!hit)return json({error:"Paciente no encontrado."},404);
   const jefe=String(b.jefeTurno||"").trim();if(!jefe)return json({error:"Debe registrar el Jefe de turno antes de mover al paciente."},400);
