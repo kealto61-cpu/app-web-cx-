@@ -1,4 +1,4 @@
-# Simulacro de Control de Pacientes Quirúrgicos
+# Simulacro de Sistema Integral de Gestión Quirúrgica
 
 Ejecutar desde `railway/`, con Bun 1.3.6. Usar exclusivamente la base desechable de pruebas. No enlazar Railway ni introducir datos, PIN o correos reales.
 

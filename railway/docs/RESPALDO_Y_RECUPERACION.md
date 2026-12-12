@@ -1,4 +1,4 @@
-# Respaldo y recuperación · Control de Pacientes Quirúrgicos
+# Respaldo y recuperación · Sistema Integral de Gestión Quirúrgica
 
 ## Política propuesta para el piloto
 

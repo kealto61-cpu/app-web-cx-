@@ -38,3 +38,11 @@ test('Excel importa reglas inactivas, conserva existentes y no escribe lotes inv
  expect((await call(path)).body.rows[0].PROCEDIMIENTO).toBe('Cirugía de prueba');
  expect((await sql.unsafe('select payload from qx_simulation.qx_application_settings_history')).length).toBe(1);
 });
+test('el nombre anterior se actualiza sin reemplazar nombres personalizados',async()=>{
+ const config=structuredClone(APPLICATION_DEFAULTS);
+ for(const [title,expected] of [['Control de Pacientes Quirúrgicos','Sistema Integral de Gestión Quirúrgica'],['Nombre institucional personalizado','Nombre institucional personalizado']]){
+  config.branding.title=title;
+  await sql.unsafe("update qx_simulation.qx_application_settings set payload=$1::jsonb where id='PAGE'",[JSON.stringify(config)]);
+  expect((await call('/api/application-settings/public',undefined,'')).body.branding.title).toBe(expected);
+ }
+});

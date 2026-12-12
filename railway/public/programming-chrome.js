@@ -10,21 +10,20 @@
  const platformTitle='Sistema Integral de Gestión Quirúrgica';
  const modules=Object.freeze({operativo:'Access',programacion:'Planning',especialistas:'Staff',farmacia:'Resources',profilaxis:'Safety',postop:'PASP',indicadores:'Analytics',configuracion:'Admin'});
  function mountBrand(){
-  document.title=platformName+' · '+platformTitle;
+  document.title=platformTitle;
   document.querySelectorAll('[data-qx-platform-brand]').forEach(node=>node.remove());
   const make=(text,cls)=>{
    const node=document.createElement('span');
    node.textContent=text;node.className=cls;node.dataset.qxPlatformBrand='';
    return node;
   };
-  const pane=$('login')?.querySelector('.auth-brand-pane'),form=$('login')?.querySelector('.auth-form-pane'),brand=document.querySelector('header .head .brand');
+  const pane=$('login')?.querySelector('.auth-brand-pane'),form=$('login')?.querySelector('.auth-form-pane');
   const kicker=pane?.querySelector('.auth-kicker');
   if(kicker){kicker.textContent=platformTitle;pane.prepend(make(platformName,'qx360-wordmark'))}
   const slogan=pane?.querySelector('p');
   if(slogan)slogan.textContent='Conectamos cada etapa de la cirugía.';
   pane?.querySelector('.auth-brand-badges')?.remove();
   form?.prepend(make(platformName,'qx360-mobile-mark'));
-  brand?.prepend(make(platformName,'qx360-app-mark'));
   for(const [view,label] of Object.entries(modules)){
    const button=$('qxMainNav')?.querySelector('button[data-view="'+view+'"]');
    if(!button)continue;
@@ -52,7 +51,7 @@
   title.textContent=clinic;
   title.hidden=!clinic;
   if(clinic)title.setAttribute('aria-label',clinic);else title.removeAttribute('aria-label');
-  document.title=clinic?clinic+' · '+platformName:platformName+' · '+platformTitle;
+  document.title=clinic?clinic+' · '+platformTitle:platformTitle;
   previewIdentity(f);
   const login=$('login');
   login?.classList.add('qx-public-identity');

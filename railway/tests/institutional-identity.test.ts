@@ -23,7 +23,7 @@ test('el encabezado usa el nombre de la institución sin texto genérico de Ciru
 test('solo simulación muestra la identidad ficticia cuando está en blanco',()=>{
  expect(withDemoIdentity(identityDefaults,'PRODUCTION')).toEqual(identityDefaults);
  const demo=normalizeProgrammingIdentity(withDemoIdentity(identityDefaults,'SIMULATED'));
- expect(demo?.name).toBe('Clínica Demo QX360');
+ expect(demo?.name).toBe('Clínica Demo');
  expect(demo?.logo?.base64).toMatch(/^iVBORw0KGgo/);
  expect(demo?.headingSize).toBe(24);
  const configured={...identityDefaults,name:'Nombre personalizado',headingSize:30};
