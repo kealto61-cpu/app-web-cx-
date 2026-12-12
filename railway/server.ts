@@ -42,7 +42,7 @@ const AUTH_PEPPER_V2=String(Bun.env.AUTH_PEPPER||Bun.env.RAILWAY_AUTH_PEPPER_V2|
 if(SESSION_SECRET.length<32)throw new Error("SESSION_SECRET missing or too short");
 if(AUTH_PEPPER_V2.length<32)throw new Error("AUTH_PEPPER missing or too short");
 const sessionKey=createHash("sha256").update(SESSION_SECRET).digest();
-const PAGE=(await Bun.file("./public/index.html").text()).replace("</body>",'<script src="/operational-search.js"></script></body>');
+const PAGE=(await Bun.file("./public/index.html").text()).replace(/<\/body>\s*<\/html>\s*$/i,'<script src="/operational-search.js"></script></body></html>');
 const SW=await Bun.file("./public/sw.js").text();
 const MANIFEST=await Bun.file("./public/manifest.webmanifest").text();
 await sql.unsafe(programmingSchema);
