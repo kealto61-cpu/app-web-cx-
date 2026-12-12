@@ -14,8 +14,8 @@ import {analyticsPage} from './analytics-page.ts';
 import {documentManagementPage} from './document-management-page.ts';
 import {documentManagementSchema,handleDocumentManagement} from './document-management.ts';
 import {serveReaderAsset} from "./reader-assets.ts";
-import {PIN_ALGORITHM,hashPin,verifyPin,challengeHash,validChallenge,newCode,validEmail,sendSecurityCode,newTotpSecret,sealSecret,openSecret,totpStep,consumeSecond,generateRecoveryCodes} from './auth-security.ts';
-import {FIRST_ACCESS_FIELD,makeFirstAccess,isMedicalFirstAccess,supportsFirstAccess,verifyFirstAccess} from './first-access.ts';
+import {PIN_ALGORITHM,hashPin,verifyPin,validPinShape,challengeHash,validChallenge,newCode,validEmail,sendSecurityCode,newTotpSecret,sealSecret,openSecret,totpStep,consumeSecond,generateRecoveryCodes} from './auth-security.ts';
+import {FIRST_ACCESS_FIELD,makeFirstAccess,supportsFirstAccess,verifyFirstAccess} from './first-access.ts';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {simulationSchema} from './simulation-schema.ts';
 import {PRIMARY_SITE,ident,siteRows,initSites,siteAdmin,chooseSite,siteGrants,inSite,adaptSiteSql} from './sites.ts';
@@ -259,8 +259,8 @@ function publicState(s,d){s=norm(s);d=norm(d);if(s==="PREPARACION")return"En pre
 function maskName(n){const p=String(n||"").trim().split(/\s+/).filter(Boolean);return p.length?p[0]+" "+p.slice(1).map(x=>x[0]+".").join(" "):"Paciente"}
 function validPin(pin){
   const p=String(pin||"");
-  if(!/^[A-Za-z0-9]{6,16}$/.test(p))return false;
-  if(/^([A-Za-z0-9])\1+$/i.test(p))return false;
+  if(!validPinShape(p))return false;
+  if(/^([!-~])\1+$/i.test(p))return false;
   if(/^\d+$/.test(p)&&("0123456789012345".includes(p)||"9876543210987654".includes(p)))return false;
   return true;
 }
@@ -675,7 +675,7 @@ async function handleAccountSecurity(req,url,session=null){
    return {...tokenMessage,delivery:{email:u['RECOVERY EMAIL'],purpose:'reset' as const,code:next}};
   }
   if(!session&&path==='recovery-reset'){
-   if(!validPin(b.newPin))return fail('El nuevo PIN debe tener de 6 a 16 letras y números.');
+   if(!validPin(b.newPin))return fail('El nuevo PIN debe tener de 6 a 64 caracteres: letras, números o símbolos, sin espacios.');
    if(!u['RECOVERY EMAIL']||!valid(u['RECOVERY REQUEST'],'reset'))return fail('Código de recuperación inválido o vencido.');
    if(u['MFA SECRET']&&!otp)return {requiresOtp:true};
    if(!consumeSecond(u,otp,AUTH_PEPPER_V2,uid))return fail('Código de autenticación incorrecto.');
@@ -778,7 +778,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
   if(!accountRateAllowed(req,server))return json({error:'Espera antes de volver a intentar.'},429);
   const b=(await body(req))||{},user=String(b.user||'').trim().toLowerCase().slice(0,40);
-  if(!validPin(b.newPin)||b.temporary===b.newPin)return json({error:'Elige un PIN distinto de 6 a 16 letras y números.'},400);
+  if(!validPin(b.newPin)||b.temporary===b.newPin)return json({error:'Elige un PIN distinto de 6 a 64 caracteres: letras, números o símbolos, sin espacios.'},400);
   const activated=await institutionDb.begin(async db=>{
    const hit=(await db.unsafe("select user_id,payload from qx_users where username=$1 for update",[user]))[0];
    if(!hit)return false;
@@ -1007,7 +1007,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  }
  if(url.pathname==="/api/change-pin"&&req.method==="POST"){
    const b=await body(req),current=String(b.currentPin||""),next=String(b.newPin||"");
-   if(!validPin(next))return json({error:"El nuevo PIN debe tener de 6 a 16 letras y números."},400);
+   if(!validPin(next))return json({error:"El nuevo PIN debe tener de 6 a 64 caracteres: letras, números o símbolos, sin espacios."},400);
    const changed=await institutionDb.begin(async db=>{
     const hits=await db.unsafe("select user_id,payload from qx_users where user_id=$1 for update",[s.uid]);
     const hit=hits[0];if(!hit||norm(hit.payload['ESTADO'])!=='ACTIVO'||String(hit.payload['VERSIÓN SESIÓN']||'1')!==String(s.ver||'1'))return null;
@@ -1077,7 +1077,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    const grants=b.sites===undefined?[PRIMARY_SITE]:await validSiteInput(b.sites);
    if(!grants)return json({error:"Seleccione al menos una sede autorizada."},400);
    if(!nombre||nombre.length>160)return json({error:"Ingrese un nombre válido."},400);
-   if(!firstAccess&&!validPin(pin))return json({error:"El PIN debe tener de 6 a 16 letras y números."},400);
+   if(!firstAccess&&!validPin(pin))return json({error:"El PIN debe tener de 6 a 64 caracteres: letras, números o símbolos, sin espacios."},400);
    const document=normalizeProfessionalDocument(b.document);
    const documentType=normalizeDocumentType(b.documentType);
    if(b.documentType!==undefined&&(!requiresProfessionalDocument(rol)||!documentType||!document))return json({error:'Selecciona un tipo de documento válido.'},400);
@@ -1087,7 +1087,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    const validRoles=await sql.unsafe("select payload from qx_roles");if(!validRoles.some(x=>{const p=objectPayload(x.payload);return String(p["ID ROL"]||"").toUpperCase()===rol&&String(p["ESTADO"]||"ACTIVO").toUpperCase()==="ACTIVO"}))return json({error:"Rol no válido."},400);
    const id="USR-"+randomUUID().slice(0,8).toUpperCase(),created=nowBog();
    const issued=firstAccess&&supportsFirstAccess(rol)?makeFirstAccess({
-    institution:(await readSystemConfig('IDENTIDAD PROGRAMACION',identityDefaults))?.name,lastFour:isMedicalFirstAccess(rol)?document.match(/(\d{4})$/)?.[1]:b.lastFour,uid:id,version:'1',pepper:AUTH_PEPPER_V2
+    institution:(await readSystemConfig('IDENTIDAD PROGRAMACION',identityDefaults))?.name,lastFour:document&&requiresProfessionalDocument(rol)?document.match(/(\d{4})$/)?.[1]:b.lastFour,uid:id,version:'1',pepper:AUTH_PEPPER_V2
    }):null;
    if(firstAccess&&!issued)return json({error:'Primer ingreso: configura el nombre institucional y verifica los últimos cuatro dígitos del documento.'},400);
    const u={"ID USUARIO":id,"USUARIO":usuario,"NOMBRE":nombre,"SEDES AUTORIZADAS":grants,"CARGO":String(b.cargo??(rol==="ESPECIALISTA"?specialty:"")).trim().slice(0,120),"SERVICIO":rol==="ESPECIALISTA"?specialty:"Cirugía","ROL":rol,"HASH PIN":issued?"":await hashRailwayPin(pin),"ESTADO":"ACTIVO","CREADO EN":created,"CREADO POR":s.user,"ÚLTIMO INGRESO":"","ACTUALIZADO EN":created,"CAMBIO PIN REQUERIDO":issued||b.forceChange||rol==="ESPECIALISTA"?"SI":"NO","SALT PIN":"","PIN ACTUALIZADO EN":created,"INTENTOS FALLIDOS":"0","BLOQUEADO HASTA":"","VERSIÓN SESIÓN":"1","ALGORITMO PIN":PIN_ALGORITHM};
@@ -1147,19 +1147,36 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    return json({ok:true});
  }
  if(url.pathname==="/api/users/reset-pin"&&req.method==="POST"){if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede administrar la configuración y los accesos."},403);
-   const b=await body(req),pin=String(b.pin||"");if(!validPin(pin))return json({error:"El PIN debe tener de 6 a 16 letras y números."},400);
+   if(!sameAuthOrigin(req,url))return json({error:'Origen no autorizado.'},403);
+   const b=await body(req),pin=String(b.pin||""),firstAccess=b.firstAccess===true;
+   if(!firstAccess&&!validPin(pin))return json({error:"El PIN debe tener de 6 a 64 caracteres: letras, números o símbolos, sin espacios."},400);
+   const identity=firstAccess?await readSystemConfig('IDENTIDAD PROGRAMACION',identityDefaults):null;
    const changed=await institutionDb.begin(async db=>{
     const hits=await db.unsafe("select user_id,payload from qx_users where user_id=$1 for update",[String(b.id||"")]);
-    const hit=hits[0];if(!hit)return null;
-    const u={...hit.payload},version=Number(u["VERSIÓN SESIÓN"]||1)+1;
-    await rehashPin(u,pin);delete u[FIRST_ACCESS_FIELD];
+    const hit=hits[0];if(!hit)return {error:'Usuario no encontrado.',status:404};
+    const u={...hit.payload},version=String(Number(u["VERSIÓN SESIÓN"]||1)+1);
+    let issued=null;
+    if(firstAccess){
+      if(norm(u['ESTADO'])!=='ACTIVO'||!supportsFirstAccess(u['ROL']))return {error:'Este perfil requiere un PIN manual.',status:400};
+      if(u['MFA SECRET'])return {error:'Esta cuenta tiene autenticador. Usa un PIN manual; el autenticador no se cambia.',status:409};
+      let lastFour=b.lastFour;
+      if(u['DOCUMENTO PERFIL CIFRADO']){
+        try{lastFour=openSecret(u['DOCUMENTO PERFIL CIFRADO'],AUTH_PEPPER_V2,hit.user_id+'|PROFILE_DOCUMENT').match(/(\d{4})$/)?.[1];}
+        catch{return {error:'No se pudo verificar el documento del perfil.',status:409};}
+      }
+      issued=makeFirstAccess({institution:identity?.name,lastFour,uid:hit.user_id,version,pepper:AUTH_PEPPER_V2});
+      if(!issued)return {error:'Configura la identidad institucional y confirma los últimos cuatro dígitos del documento.',status:400};
+      u[FIRST_ACCESS_FIELD]=issued.record;
+      u['HASH PIN']='';u['SALT PIN']='';
+    }else{await rehashPin(u,pin);delete u[FIRST_ACCESS_FIELD];}
     delete u['RECOVERY REQUEST'];delete u['RECOVERY ENROLL'];delete u['MFA ENROLL'];
-    u["PIN ACTUALIZADO EN"]=nowBog();u["CAMBIO PIN REQUERIDO"]=b.forceChange?"SI":"NO";u["VERSIÓN SESIÓN"]=String(version);u["ACTUALIZADO EN"]=nowBog();u["INTENTOS FALLIDOS"]="0";u["BLOQUEADO HASTA"]="";
-    await patchUserRow(hit.user_id,u,db);return u;
+    u["PIN ACTUALIZADO EN"]=nowBog();u["CAMBIO PIN REQUERIDO"]=issued||b.forceChange?"SI":"NO";u["VERSIÓN SESIÓN"]=version;u["ACTUALIZADO EN"]=nowBog();u["INTENTOS FALLIDOS"]="0";u["BLOQUEADO HASTA"]="";
+    await patchUserRow(hit.user_id,u,db);return {u,issued};
    });
-   if(!changed)return json({error:"Usuario no encontrado."},404);
-   await outbox("USUARIO",String(changed["ID USUARIO"]||""),"REINICIAR_PIN",{"ID USUARIO":changed["ID USUARIO"],"USUARIO":changed["USUARIO"]});await audit(s,"REINICIAR PIN","USUARIOS",String(changed["ID USUARIO"]||""),String(changed["USUARIO"]||""));
-   return json({ok:true});
+   if(changed.error)return json({error:changed.error},changed.status);
+   const {u,issued}=changed;
+   await outbox("USUARIO",String(u["ID USUARIO"]||""),"REINICIAR_PIN",{"ID USUARIO":u["ID USUARIO"],"USUARIO":u["USUARIO"]});await audit(s,"REINICIAR PIN","USUARIOS",String(u["ID USUARIO"]||""),String(u["USUARIO"]||""));
+   return json({ok:true,...(issued?{usuario:u['USUARIO'],firstAccess:{temporary:issued.temporary,activation:issued.activation,expiresAt:issued.expiresAt}}:{})});
  }
 
  if(url.pathname==="/api/tracking-admin"){if(!(hasPermission(permissions,"OPERACION_VER")||hasPermission(permissions,"PROGRAMACION_VER")))return permissionDenied("OPERACION_VER");const rows=await ensureTrackingForDate(s,url.searchParams.get("date")||"");return json({rows:rows.map(x=>({id:x.id,hora:x.hora,paciente:x.paciente,documento:x.documento,edad:x.edad,codigo:x.codigo,token:x.token,estado:x.estado,aviso:x.aviso||"",avisoFecha:x.avisoFecha||""}))})}

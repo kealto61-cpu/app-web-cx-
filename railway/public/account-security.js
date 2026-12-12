@@ -40,7 +40,7 @@
   resetView('Recuperar PIN');
   field('user','Usuario','text','username').value=user;
   field('code','Código recibido por correo','text','one-time-code');
-  field('newPin','Nuevo PIN (6–16 letras y números)','password','new-password');
+  field('newPin','Nuevo PIN (6–64 caracteres; admite símbolos)','password','new-password');
   field('confirmPin','Confirmar PIN','password','new-password');
   if(hasMfa)otp();
   next('Actualizar PIN',async values=>{

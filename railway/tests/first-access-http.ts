@@ -34,7 +34,7 @@ try{
  const serialized=JSON.stringify(row);assert.ok(!serialized.includes(issued.temporary)&&!serialized.includes(issued.activation));
  const list=JSON.stringify((await api('users',undefined,true)).body);assert.ok(!list.includes(issued.temporary)&&!list.includes(issued.activation));
  assert.equal((await api('login',{user:base.usuario,pin:issued.temporary})).status,401);
- const activation={user:base.usuario,temporary:issued.temporary,activation:issued.activation,newPin:'StrongSim72'};
+ const activation={user:base.usuario,temporary:issued.temporary,activation:issued.activation,newPin:'Ab3!z#'};
  assert.equal((await api('account/first-access',{...activation,activation:''})).status,400);
  const requests=await Promise.all([api('account/first-access',activation),api('account/first-access',activation)]);
  assert.deepEqual(requests.map(x=>x.status).sort(),[200,400]);
@@ -46,6 +46,25 @@ try{
  assert.equal(staff.status,200);
  assert.equal(staff.body.mustChangePin,false);
  assert.equal((await api('login',{user:'demo',pin:'Synthetic61'})).status,200);
- console.log('OK: privileged roles excluded, pattern alone denied, one-time activation atomic, old account intact.');
+ const buyer=await api('users',{...base,usuario:'sample.buyer',rol:'COMPRAS',document:'DEMO0123',documentType:'OT',lastFour:'0000'},true);
+ assert.equal(buyer.status,200,JSON.stringify(buyer.body));
+ assert.equal(buyer.body.firstAccess.temporary,'clinicaaurora0123');
+ const buyerReset=await api('users/reset-pin',{id:buyer.body.id,firstAccess:true,lastFour:'0000'},true);
+ assert.equal(buyerReset.status,200,JSON.stringify(buyerReset.body));
+ assert.equal(buyerReset.body.firstAccess.temporary,'clinicaaurora0123');
+ const person=result.body.id;
+ assert.ok(person);
+ const reset=await api('users/reset-pin',{id:person,firstAccess:true,lastFour:'1234'},true);
+ assert.equal(reset.status,200,JSON.stringify(reset.body));
+ assert.equal(reset.body.firstAccess.temporary,'clinicaaurora1234');
+ assert.notEqual(reset.body.firstAccess.activation,issued.activation);
+ assert.equal((await api('login',{user:base.usuario,pin:activation.newPin})).status,401);
+ assert.equal((await api('login',{user:base.usuario,pin:reset.body.firstAccess.temporary})).status,401);
+ assert.equal((await api('account/first-access',{user:base.usuario,...reset.body.firstAccess,newPin:'Bc4@z%'})).status,200);
+ assert.equal((await api('login',{user:base.usuario,pin:'Bc4@z%'})).status,200);
+ assert.equal((await api('users/reset-pin',{id:person,pin:'short'},true)).status,400);
+ assert.equal((await api('users/reset-pin',{id:person,pin:'Cd5@x!',forceChange:false},true)).status,200);
+ assert.equal((await api('login',{user:base.usuario,pin:'Cd5@x!'})).status,200);
+ console.log('OK: symbols, automatic reissue, 6-character minimum, no direct login with institutional pattern, and single-use activation.');
  process.exit(0);
 }catch(e){console.error(e);process.exit(1)}

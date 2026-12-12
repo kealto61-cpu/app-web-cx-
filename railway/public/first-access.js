@@ -16,9 +16,10 @@
    dialog.close();q('lu').value=values.user;q('le').textContent='Cuenta activada. Ingresa con tu nuevo PIN.';q('lp').focus();
   }catch(error){status.textContent=error.message;}finally{submit.disabled=false;}
  });
- const explicit=new Set(['AUXILIAR','AUXILIAR_ENFERMERIA','AUXILIAR_DE_ENFERMERIA','ENFERMERIA','ENFERMERO','ENFERMERA','OPERADOR','OPERATIVO','ASISTENCIAL']);
+ const explicit=new Set(['AUXILIAR','AUXILIAR_ENFERMERIA','AUXILIAR_DE_ENFERMERIA','ENFERMERIA','ENFERMERO','ENFERMERA','OPERADOR','OPERATIVO','ASISTENCIAL','PROGRAMACION','FARMACIA','COMPRAS','CENTRAL_ESTERILIZACION','CENTRAL']);
  const medical=new Set(['ESPECIALISTA','MEDICO','MEDICO_GENERAL','MEDICO_ESPECIALISTA','ANESTESIOLOGO','CIRUJANO']);
- const pin=q('uPin'),role=q('uRole'),roleId=()=>role.value.normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+ const documentRoles=new Set([...medical,'PROGRAMACION','FARMACIA','COMPRAS','CENTRAL_ESTERILIZACION']);
+ const pin=q('uPin'),role=q('uRole'),roleKey=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase(),roleId=()=>roleKey(role.value);
  const box=document.createElement('section');box.hidden=true;box.style.gridColumn='1 / -1';
  const option=document.createElement('label');option.style.display='block';
  const check=document.createElement('input');check.type='checkbox';check.style.width='auto';option.append(check,' Habilitar primer ingreso con clave institucional');box.append(option);
@@ -31,18 +32,39 @@
   box.hidden=!permitted;
   if(!permitted){digits.value='';}
   const use=permitted&&check.checked;
-  digitsBox.hidden=!use||medical.has(roleId());pin.disabled=use;
+  digitsBox.hidden=!use||documentRoles.has(roleId());pin.disabled=use;
   if(creating)pin.closest('.field').classList.toggle('hidden',use);
  }
  check.addEventListener('change',update);role.addEventListener('change',update);
+ const resetAutoBox=q('rpAutoField'),resetAuto=q('rpAuto'),resetLastFour=q('rpLastFour'),resetPin=q('rpPin');
+ let resetUser=null;
+ const canResetAuto=()=>Boolean(resetUser&&resetUser.estado!=='INACTIVO'&&(explicit.has(roleKey(resetUser.rol))||medical.has(roleKey(resetUser.rol))));
+ function updateReset(){
+  const allowed=canResetAuto(), automatic=allowed&&resetAuto.checked;
+  resetAutoBox.hidden=!allowed;resetAutoBox.classList.toggle('hidden',!allowed);
+  q('rpForce').closest('.field').classList.toggle('hidden',automatic);
+  resetPin.disabled=automatic;resetPin.closest('.field').classList.toggle('hidden',automatic);
+  const needsDigits=automatic&&!resetUser?.hasDocument;
+  resetLastFour.disabled=!needsDigits;resetLastFour.closest('.field').classList.toggle('hidden',!needsDigits);
+ }
+ resetAuto.addEventListener('change',updateReset);
  const receiptData=q('qxFirstAccessReceiptData');
  q('qxCloseFirstAccessReceipt').onclick=()=>receipt.close();
  receipt.addEventListener('close',()=>receiptData.replaceChildren());
  window.QxFirstAccess={
+  configureReset(user){
+   resetUser=user;resetAuto.checked=canResetAuto();resetLastFour.value='';updateReset();
+  },
+  resetFields(){
+   if(!canResetAuto()||!resetAuto.checked)return {};
+   if(resetUser.hasDocument)return {firstAccess:true};
+   if(!/^\d{4}$/.test(resetLastFour.value))throw Error('Escribe exactamente los últimos cuatro dígitos.');
+   return {firstAccess:true,lastFour:resetLastFour.value};
+  },
   configureAdmin(value){creating=value;check.checked=Boolean(value);digits.value='';queueMicrotask(update);},
   adminFields(){
    if(box.hidden||!check.checked)return {};
-   if(medical.has(roleId())){
+   if(documentRoles.has(roleId())){
     if(!/\d{4}$/.test(q('uDocument').value.trim()))throw Error('El documento debe terminar en cuatro dígitos para usar la clave institucional.');
     return {firstAccess:true};
    }

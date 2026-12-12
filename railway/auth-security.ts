@@ -11,8 +11,9 @@ export function legacyPin(pin:string,salt:string,pepper:string){
 const digest=(value:string,key:string,scope:string)=>createHmac('sha256',key).update(scope+'\0'+value).digest();
 const keyPin=(pin:string,pepper:string)=>digest(pin,pepper,'QX pin v3').toString('base64');
 export const hashPin=(pin:string,pepper:string)=>Bun.password.hash(keyPin(pin,pepper),opts);
+export const validPinShape=(pin:unknown):pin is string=>typeof pin==='string'&&/^[!-~]{6,64}$/.test(pin);
 export async function verifyPin(user:any,pin:string,pepper:string){
- if(!/^[A-Za-z0-9]{6,16}$/.test(pin))return false;
+ if(!validPinShape(pin))return false;
  const hash=String(user['HASH PIN']||'');
  if(user['ALGORITMO PIN']===PIN_ALGORITHM&&hash.startsWith('$argon2id$'))return await Bun.password.verify(keyPin(pin,pepper),hash).catch(()=>false);
  if(user['ALGORITMO PIN']!=='RAILWAY_V2'||!user['SALT PIN']||!/^[a-f0-9]{64}$/i.test(hash))return false;
