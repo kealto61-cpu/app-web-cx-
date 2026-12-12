@@ -22,24 +22,24 @@ const availability=(s:any,month='2026-12')=>call(s,'availability?month='+month);
 async function open(date:string,room='QNO 1',start='07:00',end='13:00'){
  return call(admin,'offers',{date,room,start,end});
 }
-const post=(s:any,offerId:string,start:string,end:string)=>call(s,'requests',{offerId,start,end});
+const post=(s:any,date:string,start:string,end:string)=>call(s,'requests',{date,start,end});
 test('combina intervalos superpuestos y conserva los tramos restantes',()=>{
  expect(freeFragments({start:420,end:780},[{start:480,end:540},{start:500,end:630},{start:660,end:690}])).toEqual([{start:420,end:480},{start:630,end:660},{start:690,end:780}]);
 });
 test('un especialista postula una parte; una aprobación actualiza la malla sin dobles reservas',async()=>{
  expect((await open('2026-12-14')).status).toBe(201);
  const first=(await availability(a)).data.slots[0];
- expect(first).toMatchObject({date:'2026-12-14',room:'QNO 1',start:'07:00',end:'13:00'});
+ expect(first).toMatchObject({date:'2026-12-14',start:'07:00',end:'13:00'});
  expect((await call(a,'offers',{date:'2026-12-15'})).status).toBe(403);
  expect((await open('2026-12-14','QNO 1','08:00','12:00')).status).toBe(409);
- expect((await post(a,first.id,'06:30','10:00')).status).toBe(409);
- const x=await post(a,first.id,'08:00','10:00'),y=await post(b,first.id,'09:00','11:00');
+ expect((await post(a,first.date,'06:30','10:00')).status).toBe(409);
+ const x=await post(a,first.date,'08:00','10:00'),y=await post(b,first.date,'09:00','11:00');
  expect(x.status).toBe(201);expect(y.status).toBe(201);
- expect((await post(a,first.id,'08:00','10:00')).data.id).toBe(x.data.id);
+ expect((await post(a,first.date,'08:00','10:00')).data.id).toBe(x.data.id);
  expect(await sql.unsafe('select id from qx_program_slot')).toHaveLength(0);
  expect((await availability(a)).data.requests).toHaveLength(1);
- expect((await call(a,'decision',{id:x.data.id,action:'approve'})).status).toBe(403);
- const [one,two]=await Promise.all([call(admin,'decision',{id:x.data.id,action:'approve'}),call(admin,'decision',{id:y.data.id,action:'approve'})]);
+ expect((await call(a,'decision',{id:x.data.id,action:'approve',room:'QNO 1'})).status).toBe(403);
+ const [one,two]=await Promise.all([call(admin,'decision',{id:x.data.id,action:'approve',room:'QNO 1'}),call(admin,'decision',{id:y.data.id,action:'approve',room:'QNO 1'})]);
  expect([one.status,two.status].sort()).toEqual([200,409]);
  const winner=one.status===200?a:b;const winnerId=one.status===200?x.data.id:y.data.id;
  const loser=winner===a?b:a,slotId=one.data.slotId||two.data.slotId;
@@ -47,9 +47,9 @@ test('un especialista postula una parte; una aprobación actualiza la malla sin 
  const grid=await handleProgrammingWorkspace(new Request(url),url,{...common,s:admin,permissions:['PROGRAMACION_EDITAR']});
  expect((await grid.json()).rows).toEqual([expect.objectContaining({id:slotId,room:'QNO 1',specialist:profiles[winner.uid].NOMBRE.toUpperCase()})]);
  expect((await availability(winner)).data.requests[0].status).toBe('APROBADA');
- expect((await availability(loser)).data.requests[0].status).toBe('NO DISPONIBLE');
+ expect((await availability(loser)).data.requests[0].status).toBe('PENDIENTE');
  expect((await availability(loser)).data.slots).toHaveLength(2);
- expect((await call(admin,'decision',{id:winnerId,action:'approve'})).data.repeated).toBe(true);
+ expect((await call(admin,'decision',{id:winnerId,action:'approve',room:'QNO 1'})).data.repeated).toBe(true);
  expect(await sql.unsafe('select id from qx_program_slot')).toHaveLength(1);
 });
 test('rechazos, cierres y cruces con la agenda respetan alcance y no exponen datos clínicos',async()=>{
@@ -58,10 +58,39 @@ test('rechazos, cierres y cruces con la agenda respetan alcance y no exponen dat
  const av=await availability(a),rows=av.data.slots.filter((x:any)=>x.date==='2026-12-17');
  expect(JSON.stringify(av)).not.toContain('Nombre jamás visible');
  expect(rows.map((x:any)=>[x.start,x.end])).toEqual([['07:00','08:00'],['09:00','13:00']]);
- const first=await post(a,rows[0].id,'07:00','08:00'),second=await post(b,rows[0].id,'09:00','13:00');
+ const first=await post(a,rows[0].date,'07:00','08:00'),second=await post(b,rows[0].date,'09:00','13:00');
  expect((await call(admin,'decision',{id:first.data.id,action:'reject',reason:'Requiere otro horario'})).status).toBe(200);
- expect((await call(admin,'offers',{id:rows[0].id,action:'close'})).status).toBe(200);
+ expect((await call(admin,'offers',{id:(await availability(admin)).data.slots.find((r:any)=>r.date==='2026-12-17').id,action:'close'})).status).toBe(200);
  expect((await availability(a)).data.requests.find((r:any)=>r.id===first.data.id).reason).toBe('Requiere otro horario');
- expect((await availability(b)).data.requests.find((r:any)=>r.id===second.data.id).status).toBe('NO DISPONIBLE');
+ expect((await availability(b)).data.requests.find((r:any)=>r.id===second.data.id).status).toBe('PENDIENTE');
  expect((await availability(a)).data.slots.some((r:any)=>r.date==='2026-12-17')).toBe(false);
+});
+test('Programación asigna sala y decide cancelación, con notificación y protección de los casos',async()=>{
+ const date='2026-12-23',start='08:00',end='10:00';
+ await open(date);await open(date,'QNO 2');
+ const base=(await availability(a)).data.slots.filter((r:any)=>r.date===date);
+ expect(base).toHaveLength(1);expect(base[0].room).toBeUndefined();expect(base[0].id).toBeUndefined();
+ expect((await call(a,'requests',{date,start,end,room:'QNO 1'})).status).toBe(400);
+ const created=await post(a,date,start,end);expect(created.status).toBe(201);
+ const id=created.data.id,notify=(s:any=admin)=>call(s,'notifications');
+ expect((await notify(a)).status).toBe(403);
+ expect((await notify()).data.total).toBeGreaterThan(0);
+ expect((await call(admin,'decision',{id,action:'approve'})).status).toBe(400);
+ expect((await call(admin,'decision',{id,action:'approve',room:'QNO 2'})).status).toBe(200);
+ const my=async()=> (await availability(a)).data.requests.find((r:any)=>r.id===id);
+ expect(await my()).toMatchObject({room:'QNO 2',status:'APROBADA'});
+ expect((await call(b,'cancel-request',{id,reason:'Ajeno'})).status).toBe(409);
+ expect((await call(a,'cancel-request',{id,reason:'Imprevisto'})).status).toBe(201);
+ expect((await call(a,'cancel-request',{id,reason:'Duplicado'})).status).toBe(409);
+ expect(await my()).toMatchObject({room:'QNO 2',status:'APROBADA',cancelStatus:'PENDIENTE'});
+ expect((await availability(admin)).data.requests.find((r:any)=>r.id===id)).toMatchObject({cancelReason:'Imprevisto',cancelStatus:'PENDIENTE'});
+ await sql.unsafe('insert into qx_cases values ($1,$2::jsonb)',[date,JSON.stringify({fecha:date,hora:start,tiempoQx:60,estado:'PROGRAMADO',qno:'QNO 2'})]);
+ expect((await call(admin,'cancel-decision',{id,action:'approve'})).status).toBe(409);
+ expect((await call(admin,'cancel-decision',{id,action:'reject',reason:'Hay pacientes'})).status).toBe(200);
+ expect(await my()).toMatchObject({status:'APROBADA',cancelStatus:'RECHAZADA',cancelResponse:'Hay pacientes'});
+ await sql.unsafe('delete from qx_cases where surgery_date=$1',[date]);
+ expect((await call(a,'cancel-request',{id,reason:'Solicitud actualizada'})).status).toBe(201);
+ expect((await call(admin,'cancel-decision',{id,action:'approve'})).status).toBe(200);
+ expect(await my()).toMatchObject({room:'QNO 2',status:'CANCELADA',cancelStatus:'APROBADA'});
+ expect(await sql.unsafe('select * from qx_program_slot where day=$1',[date])).toHaveLength(0);
 });

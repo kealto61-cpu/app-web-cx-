@@ -265,10 +265,13 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   if(b.action==='delete'&&id){
    const deleted=await sql.begin(async(tx:any)=>{
     await tx.unsafe('lock table qx_program_slot in share row exclusive mode');
+    const pending=await tx.unsafe("select 1 from qx_specialist_bid where slot_id=$1 and cancel_status='PENDIENTE'",[id]);
+    if(pending.length)return {cancelPending:true};
     const removed=await tx.unsafe('delete from qx_program_slot where id=$1 returning id',[id]);
     if(removed.length)await tx.unsafe("update qx_specialist_bid set status='RETIRADA',decided_at=now(),decided_by=$2,reason='Programación retiró este bloque de la malla.' where slot_id=$1 and status='APROBADA'",[id,s.user]);
     return removed;
    });
+   if(deleted?.cancelPending)return json({error:'Resuelva la solicitud de cancelación desde Notificaciones.'},409);
    if(!deleted.length)return json({error:'El bloque no existe.'},404);
    await audit(s,'ELIMINAR BLOQUE','PROGRAMACIÓN',id,'Malla de especialistas');return json({ok:true});
   }
