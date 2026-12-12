@@ -22,12 +22,12 @@
    if(name==='quantity'){el.type='number';el.min='0.01';el.max='100000';el.step='any'}
    el.value=item[name]??values?.[0]??'';wrap.append(el);row.append(wrap);
   }
-  input('type','Tipo',['Instrumental','Material','Insumo']);
+  input('type','Tipo',['Instrumental','Material','Insumo','Soporte']);
   input('description','Descripción',null,180);
   input('specification','Especificación o referencia',null,220);
   input('quantity','Cantidad');
   input('unit','Unidad',null,30);
-  input('destination','Destino',['Farmacia','Compras']);
+  input('destination','Destino',['Farmacia','Compras','Central de Esterilización']);
   const remove=node('button','Quitar línea');remove.type='button';remove.className='btn soft sm';remove.onclick=()=>row.remove();row.append(remove);
   if(!canEdit())row.disabled=true;
   rows.append(row);
@@ -41,7 +41,7 @@
   try{
    const r=await api('/api/programming/materials?id='+encodeURIComponent(id));
    if(n!==epoch||!$('programMaterialModal').classList.contains('show'))return;
-   record={id,version:r.version,date:caseRow?.fecha};$('materialState').textContent=r.items.length?'':'No hay requerimientos registrados.';
+   record={id,version:r.version,date:caseRow?.fecha,caseRow,items:r.items};$('materialState').textContent=r.items.length?'':'No hay requerimientos registrados.';
    r.items.forEach(addItem);
   }catch(e){if(n===epoch)$('materialState').textContent=e.message}
   finally{if(n===epoch){$('materialSave').disabled=!record;$('materialAdd').disabled=!record}}
@@ -50,7 +50,7 @@
   if(!record||!canEdit())return;
   const source=record,items=[...$('materialItems').children].map(row=>Object.fromEntries([...row.querySelectorAll('[data-material]')].map(el=>[el.dataset.material,el.value])));
   const r=await post('materials',{id:source.id,expectedVersion:source.version,items});
-  if(record===source){record.version=r.version;close('programMaterialModal');alert('Requerimientos guardados.','success')}
+  if(record===source){record.version=r.version;record.items=r.items;close('programMaterialModal');alert('Requerimientos guardados.','success')}
  }
  function clear(){epoch++;record=null;$('materialItems').replaceChildren();$('materialCase').textContent='';$('materialState').textContent='';$('materialReportPreview').replaceChildren();$('materialReportState').textContent=''}
  function reportModel(data,kind,destination,f){
@@ -69,10 +69,39 @@
      ['Recibe: ______________________________      Fecha y hora: ______________________________','Disponibilidad / observaciones: _________________________________________________________']
   };
  }
+ function internalForm(kind){
+  if(!record?.caseRow)return alert('Abra de nuevo el caso.','error');
+  if(!window.confirm('El formato contiene datos del paciente. Úselo solo dentro de la institución. ¿Continuar?'))return;
+  const c=record.caseRow,f=format(),support=kind==='instrumental';
+  const items=(record.items||[]).filter(x=>support?['Instrumental','Soporte'].includes(x.type):['Material','Insumo'].includes(x.type));
+  const blank='________________',line=(v)=>String(v??'').trim()||blank,qty=x=>x.quantity+' '+x.unit;
+  const model={title:support?'Solicitud de instrumental y soportes especiales':'Solicitud de insumos quirúrgicos',institution:f.institution||'',
+   code:support?'FR-CE-002':'FR-CE-001',version:'',date:c.fecha,meta:'Caso interno: '+record.id,issueLabel:'Uso interno · No enviar a proveedores',paper:'letter',orientation:'portrait',color:f.color,confidential:true,
+   intro:['Paciente: '+line(c.paciente)+' · Documento: '+line(c.documento)+(support?'':' · Edad: '+line(c.edad)),
+    'Historia clínica: '+blank,'Fecha y hora de cirugía: '+line(c.fecha)+' · '+line(c.hora),
+    'Especialidad: '+line(c.especialidad)+' · Cirujano: '+line(c.especialista)+' · Sala: '+line(c.qno),
+    ...(support?[]:['Instrumentador: '+blank]),
+    'Procedimiento: '+line(c.procedimiento)],
+   head:support?['Cantidad','Instrumental o soporte','Caja / referencia','Observaciones']:['Cantidad','Insumo','Referencia','Observaciones'],
+   sections:[{name:support?'Instrumental y soportes solicitados':'Material solicitado',rows:items.length?items.map(x=>[qty(x),x.description,x.specification,'']):[['','','',''],['','','',''],['','','','']]}],
+   notes:support?['Soportes: □ VAC  □ Torre especial  □ Microscopio  □ Motor  □ Arco en C  □ Navegación  □ Otro',
+      'Justificación del soporte: __________________________________________________________',
+      'Central de Esterilización: □ Disponible  □ Solicitud enviada a Compras     Fecha y firma: ____________________',
+      'Compras: Proveedor: _____________________  Fecha de entrega: _____________________',
+      'Observaciones: __________________________________________________________________']:
+     ['Solicitado por: __________________________  Fecha: ______________  Firma: __________________',
+      'Revisado por Farmacia: □ Disponible  □ Solicitar compra     Fecha y firma: ____________________',
+      'Compras: Proveedor: _____________________  Fecha de entrega: _____________________',
+      'Observaciones: __________________________________________________________________']
+  };
+  close('programMaterialModal');window.QxProgramPrint.printReport(model);
+  post('print',{mode:'materials',ref:c.fecha}).catch(()=>{});
+ }
  function mount(o){
   ({api,alert,open,close,format,canEdit}=o);
   $('materialAdd').onclick=()=>addItem();
   $('materialSave').onclick=e=>on(e.currentTarget,save);
+  $('materialFormA').onclick=()=>internalForm('insumos');$('materialFormB').onclick=()=>internalForm('instrumental');
   const showReport=(day,caseId='')=>{
    selectedCase=caseId;
    $('materialReportDate').value=day;$('materialReportDate').disabled=Boolean(caseId);
@@ -91,7 +120,9 @@
    if(!r.items.length)throw Error('No hay requerimientos registrados para esa fecha y destinatario.');
    if(!$('programMaterialReportModal').classList.contains('show'))return;
    close('programMaterialReportModal');
-   window.QxProgramPrint.printReport(reportModel(r,kind,destination,format()));
+   const f=format(),model=reportModel(r,kind,destination,f);
+   if(kind==='purchase'&&f.purchaseTemplate)await window.QxProgramPrintTemplate(model,{...f,template:f.purchaseTemplate});
+   else window.QxProgramPrint.printReport(model);
    post('print',{mode:kind,ref:date}).catch(()=>{});
   });
   $('materialReportPrint').onclick=e=>request(e.currentTarget,'materials');

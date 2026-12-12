@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 const SESSION_ROLE = 'PROGRAMACION_VER';
 const EDIT_ROLE = 'PROGRAMACION_EDITAR';
 const formatKey = 'FORMATO PROGRAMA QUIRURGICO';
+const identityKey = 'IDENTIDAD PROGRAMACION';
 const gridState = 'PROGRAMADO';
 const pendingState = 'PENDIENTE PROGRAMACIÓN';
 export const programmingSchema = `
@@ -33,8 +34,32 @@ create table if not exists qx_program_publication(
  primary key(day,revision)
 );
 `;
+export const identityDefaults={name:'',background:'#F2F7F7',accent:'#17615E',text:'#203638',font:'system',bodySize:13,headingSize:19,logoWidth:108,logo:null as null|{base64:string}};
+const colorHex=(value:unknown)=>typeof value==='string'&&/^#[a-f0-9]{6}$/i.test(value);
+function luminance(value:string){
+ const c=[1,3,5].map(i=>parseInt(value.slice(i,i+2),16)/255).map(x=>x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4));
+ return c[0]*.2126+c[1]*.7152+c[2]*.0722;
+}
+function contrast(a:string,b:string){const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
+export function normalizeProgrammingIdentity(raw:any){
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
+ const {background,accent,text}=raw;
+ if(![background,accent,text].every(colorHex)||contrast(text,background)<4.5||contrast(text,'#FFFFFF')<4.5||contrast(accent,'#FFFFFF')<4.5||contrast(accent,background)<4.5||luminance(background)<.76)return null;
+ const limited=(value:any,def:number,min:number,max:number)=>Number.isFinite(value)?Math.min(max,Math.max(min,Math.round(value))):def;
+ const result={name:bounded(raw.name,100),background,accent,text,
+   font:['system','arial','georgia'].includes(raw.font)?raw.font:'system',
+   bodySize:limited(raw.bodySize,13,12,16),headingSize:limited(raw.headingSize,19,16,25),logoWidth:limited(raw.logoWidth,108,68,170),logo:null as null|{base64:string}};
+ if(raw.logo!==undefined&&raw.logo!==null){
+   const b64=bounded(raw.logo?.base64,350001);
+   if(!/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(b64)||b64.length%4||b64.length>350000)return null;
+   const bytes=Buffer.from(b64,'base64'),width=bytes.length>=24?bytes.readUInt32BE(16):0,height=bytes.length>=24?bytes.readUInt32BE(20):0;
+   if(bytes.length<33||bytes.toString('ascii',12,16)!=='IHDR'||width<1||height<1||width>600||height>300)return null;
+   result.logo={base64:b64};
+ }
+ return result;
+}
 export const PROGRAM_COLUMNS = ['hora','paciente','documento','procedimiento','cups','especialidad','especialista','qno','tipoAtencion','tiempoQx','estado','recursos','observaciones','cama'];
-export const programDefaults = {title:'Programa quirúrgico',institution:'',code:'',version:'',publishedDate:'',gridTitle:'Malla de especialistas',gridCode:'',gridVersion:'',gridPublishedDate:'',materialsCode:'',materialsVersion:'',purchaseCode:'',purchaseVersion:'',orientation:'landscape',color:'#293b55',paper:'letter',includeCancelled:false,separateRooms:true,columns:['hora','paciente','procedimiento','especialista','qno'],template:null,gridTemplate:null};
+export const programDefaults = {title:'Programa quirúrgico',institution:'',code:'',version:'',publishedDate:'',gridTitle:'Malla de especialistas',gridCode:'',gridVersion:'',gridPublishedDate:'',materialsCode:'',materialsVersion:'',purchaseCode:'',purchaseVersion:'',indicatorsCode:'',indicatorsVersion:'',indicatorsPublishedDate:'',orientation:'landscape',color:'#293b55',paper:'letter',includeCancelled:false,separateRooms:true,columns:['hora','paciente','procedimiento','especialista','qno'],template:null,gridTemplate:null,purchaseTemplate:null};
 function bounded(raw: any, n: number) {return typeof raw === 'string' ? raw.trim().slice(0,n) : '';}
 export function isProgramDay(day: string) {
  if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return false;
@@ -49,10 +74,10 @@ export function normalizeProgramFormat(a: any) {
  if(!a||typeof a!=='object'||Array.isArray(a))return null;
  const col=Array.isArray(a.columns)?[...new Set(a.columns.filter((c:any)=>PROGRAM_COLUMNS.includes(c)))]:null;
  if(!col?.length)return null;
- const fields=['title','institution','code','version','publishedDate','gridTitle','gridCode','gridVersion','gridPublishedDate','materialsCode','materialsVersion','purchaseCode','purchaseVersion'];
- const clean={...programDefaults,...Object.fromEntries(fields.map(k=>[k,bounded(a[k],120)])),columns:col,orientation:a.orientation==='portrait'?'portrait':'landscape',color:typeof a.color==='string'&&/^#[0-9a-f]{6}$/i.test(a.color)?a.color:programDefaults.color,paper:a.paper==='a4'?'a4':'letter',includeCancelled:a.includeCancelled===true,separateRooms:a.separateRooms!==false,template:null as any,gridTemplate:null as any};
+ const fields=['title','institution','code','version','publishedDate','gridTitle','gridCode','gridVersion','gridPublishedDate','materialsCode','materialsVersion','purchaseCode','purchaseVersion','indicatorsCode','indicatorsVersion','indicatorsPublishedDate'];
+ const clean={...programDefaults,...Object.fromEntries(fields.map(k=>[k,bounded(a[k],120)])),columns:col,orientation:a.orientation==='portrait'?'portrait':'landscape',color:typeof a.color==='string'&&/^#[0-9a-f]{6}$/i.test(a.color)?a.color:programDefaults.color,paper:a.paper==='a4'?'a4':'letter',includeCancelled:a.includeCancelled===true,separateRooms:a.separateRooms!==false,template:null as any,gridTemplate:null as any,purchaseTemplate:null as any};
  clean.title ||= programDefaults.title; clean.gridTitle ||= programDefaults.gridTitle;
- for(const key of ['template','gridTemplate'] as const){
+ for(const key of ['template','gridTemplate','purchaseTemplate'] as const){
   if(a[key]===undefined||a[key]===null)continue;
   const t=a[key];
   const encoded=bounded(t.base64,2800001);
@@ -87,14 +112,27 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   try {const actual=new URL(origin);matches=(actual.protocol==='https:'||actual.protocol==='http:')&&actual.host===url.host;} catch {}
   if(!matches)return json({error:'Origen de solicitud no autorizado.'},403);
  }
+ if(p==='identity'&&read)return json({identity:normalizeProgrammingIdentity(await readSystemConfig(identityKey,identityDefaults))||identityDefaults,canConfigure:s.role==='SUPERADMIN'});
  const canEdit=hasPermission(permissions,EDIT_ROLE);
  if(!(canEdit||hasPermission(permissions,SESSION_ROLE)))return permissionDenied(SESSION_ROLE);
  if(!read&&!canEdit&&p!=='print')return permissionDenied(EDIT_ROLE);
+ if(p==='identity'){
+
+  if(req.method!=='POST')return json({error:'Método no permitido.'},405);
+  if(s.role!=='SUPERADMIN')return permissionDenied('SUPERADMIN');
+  if(Number(req.headers.get('content-length'))>375000)return json({error:'El logo excede el tamaño permitido.'},413);
+  const identity=normalizeProgrammingIdentity(await body(req));
+  if(!identity)return json({error:'Use un fondo claro y tonos oscuros para botones y textos. Revise también el tamaño del logo.'},400);
+  const stored={'PARÁMETRO':identityKey,'VALOR':JSON.stringify(identity),'ACTUALIZADO EN':nowBog(),'ACTUALIZADO POR':s.user||''};
+  await sql.unsafe('insert into qx_system_config(param,payload) values($1,$2::jsonb) on conflict(param) do update set payload=excluded.payload,updated_at=now()',[identityKey,JSON.stringify(stored)]);
+  await audit(s,'ACTUALIZAR IDENTIDAD','PROGRAMACIÓN','','Apariencia del espacio de trabajo');
+  return json({ok:true,identity,canConfigure:true});
+ }
  if(p==='format'){
   if(read)return json({format:await readSystemConfig(formatKey,programDefaults),canConfigure:s.role==='SUPERADMIN'});
   if(req.method!=='POST')return json({error:'Método no permitido.'},405);
   if(s.role!=='SUPERADMIN')return permissionDenied('SUPERADMIN');
-  if(Number(req.headers.get('content-length'))>5800000)return json({error:'Cada PDF debe pesar menos de 2 MB.'},413);
+  if(Number(req.headers.get('content-length'))>8550000)return json({error:'Cada PDF debe pesar menos de 2 MB.'},413);
   const format=normalizeProgramFormat(await body(req));
   if(!format)return json({error:'Seleccione columnas o compruebe que la plantilla sea PDF y no supere 2 MB.'},400);
   const stored={'PARÁMETRO':formatKey,'VALOR':JSON.stringify(format),'ACTUALIZADO EN':nowBog(),'ACTUALIZADO POR':s.user||''};
@@ -122,7 +160,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   const reason=bounded(b?.reason,300),expected=b?.expectedRevision;
   if(!Number.isSafeInteger(expected)||expected<0)return json({error:'Actualice el programa publicado antes de continuar.'},400);
   const current=await readSystemConfig(formatKey,programDefaults),format=normalizeProgramFormat(current)||programDefaults;
-  const {template,gridTemplate,...print}=format,rooms=(await operationalConfig()).qnos,issuedAt=nowBog(),issuedBy=bounded(s.name||s.user,120);
+  const {template,gridTemplate,purchaseTemplate,...print}=format,rooms=(await operationalConfig()).qnos,issuedAt=nowBog(),issuedBy=bounded(s.name||s.user,120);
   const result:any=await sql.begin(async(tx:any)=>{
    await tx.unsafe('lock table qx_program_publication in share row exclusive mode');
    const previous=(await history(tx))[0];
@@ -214,12 +252,12 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
  if(p==='materials'){
   const summaries=(item:any,r:any)=>({caseId:r.case_id,date:r.surgery_date,qno:r.qno||'',cups:r.cups||'',...item});
   if(read){
-   const id=bounded(url.searchParams.get('id'),128),day=bounded(url.searchParams.get('date'),16),destination=bounded(url.searchParams.get('destination'),20),filterCase=bounded(url.searchParams.get('case'),128);
+   const id=bounded(url.searchParams.get('id'),128),day=bounded(url.searchParams.get('date'),16),destination=bounded(url.searchParams.get('destination'),40),filterCase=bounded(url.searchParams.get('case'),128);
    if(id){
     const rows=await sql.unsafe('select version,items from qx_program_material_request where case_id=$1',[id]);
     return json({version:rows[0]?.version??0,items:rows[0]?.items??[]});
    }
-   if(!isProgramDay(day)||!['','Farmacia','Compras'].includes(destination))return json({error:'Fecha o destino inválido.'},400);
+   if(!isProgramDay(day)||!['','Farmacia','Compras','Central de Esterilización'].includes(destination))return json({error:'Fecha o destino inválido.'},400);
    const rows=await sql.unsafe(`select q.case_id,q.surgery_date,q.payload->>'SALA / QNO' as qno,q.payload->>'CUPS' as cups,m.items
     from qx_cases q join qx_program_material_request m on m.case_id=q.case_id
     where q.surgery_date=$1 and coalesce(q.payload->>'ESTADO ACTUAL','')<>$2 and ($3='' or q.case_id=$3)
@@ -232,9 +270,9 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   if(!id||!Number.isSafeInteger(version)||version<0||!Array.isArray(b.items)||b.items.length>30)return json({error:'Revise el caso y registre máximo 30 requerimientos.'},400);
   const items=b.items.map((r:any)=>({
    type:bounded(r?.type,30),description:bounded(r?.description,180),specification:bounded(r?.specification,220),
-   quantity:Number(r?.quantity),unit:bounded(r?.unit,30),destination:bounded(r?.destination,20)
+   quantity:Number(r?.quantity),unit:bounded(r?.unit,30),destination:bounded(r?.destination,40)
   }));
-  if(items.some((r:any)=>!['Instrumental','Material','Insumo'].includes(r.type)||!r.description||!r.unit||!['Farmacia','Compras'].includes(r.destination)||!Number.isFinite(r.quantity)||r.quantity<=0||r.quantity>100000))return json({error:'Complete tipo, descripción, cantidad, unidad y destino en cada fila.'},400);
+  if(items.some((r:any)=>!['Instrumental','Material','Insumo','Soporte'].includes(r.type)||!r.description||!r.unit||!['Farmacia','Compras','Central de Esterilización'].includes(r.destination)||!Number.isFinite(r.quantity)||r.quantity<=0||r.quantity>100000))return json({error:'Complete tipo, descripción, cantidad, unidad y destino en cada fila.'},400);
   const result:any=await sql.begin(async(tx:any)=>{
    // Lock the referenced case so two edits, or an edit and a withdrawal, serialize.
    const c=await tx.unsafe('select case_id from qx_cases where case_id=$1 for update',[id]);

@@ -1,11 +1,12 @@
+import {GRANTABLE_PERMISSIONS,grantable,activeSuperadmins} from './access-admin.ts';
 import {normalizeIntraoperativeCard,intraoperativePatch,requiredIntraoperativeError} from './intraoperative.ts';
 import {resolveReportRange} from './report-range.ts';
 import {DATABASE_JSON_TYPES,repairSimulationJson} from './database-json.ts';
 import postgres from "postgres";
-import {initPasp,handlePasp,PASP_PERMISSION_CATALOG} from "./pasp.ts";
+import {initPasp,handlePasp} from "./pasp.ts";
 import {searchCare} from "./care-search.ts";
 import {initApplicationSettings,readApplicationSettings,handleApplicationSettings,handleProphylaxisConfiguration} from "./settings.ts";
-import {programmingSchema,handleProgrammingWorkspace,schedulingConflict,isProgramDay,programMinute} from "./programming-workspace.ts";
+import {programmingSchema,handleProgrammingWorkspace,schedulingConflict,isProgramDay,programMinute,programDefaults} from "./programming-workspace.ts";
 import {validateProgrammingAppointment} from "./programming.ts";
 import {createReports} from "./reports.ts";
 import {resolveSurgeryNurses,surgicalNurseSnapshot} from "./nursing-productivity.ts";
@@ -275,7 +276,7 @@ async function getRolePermissions(roleCode){
   const r=await sql.unsafe("select payload from qx_roles");
   const found=r.map(x=>objectPayload(x.payload)).find(p=>String(p["ID ROL"]||"").toUpperCase()===role&&String(p["ESTADO"]||"ACTIVO").toUpperCase()==="ACTIVO");
   if(!found)return [];
-  try{const p=JSON.parse(String(found["PERMISOS JSON"]||"[]"));return Array.isArray(p)?p:[]}catch{return []}
+  try{const p=JSON.parse(String(found["PERMISOS JSON"]||"[]"));return Array.isArray(p)?p.filter(x=>x!=="*"):[]}catch{return []}
 }
 function hasPermission(perms,permission){return Array.isArray(perms)&&(perms.includes("*")||perms.includes(permission))}
 function permissionDenied(permission){return json({error:"No tiene permiso para esta acción.",permission},403)}
@@ -443,10 +444,10 @@ async function findUserById(id){
   const r=await sql.unsafe("select user_id,payload from qx_users where user_id=$1 limit 1",[String(id||"")]);
   return r[0]||null;
 }
-async function patchUserRow(userId,payload){
+async function patchUserRow(userId,payload,db=sql){
   const id=String(payload?.["ID USUARIO"]||userId||""),username=String(payload?.["USUARIO"]||"").trim().toLowerCase();
   if(!id||!username)throw new Error("Usuario inválido.");
-  await sql.unsafe(`insert into qx_users(user_id,username,payload,updated_at) values($1,$2,$3::jsonb,now())
+  await db.unsafe(`insert into qx_users(user_id,username,payload,updated_at) values($1,$2,$3::jsonb,now())
     on conflict(user_id) do update set username=excluded.username,payload=excluded.payload,updated_at=now()`,[id,username,JSON.stringify(payload)]);
 }
 async function bootstrapStandalone(){
@@ -551,7 +552,7 @@ await bootstrapStandalone();
 await rotateWeakTrackingTokensAtStartup();
 Bun.serve({port:PORT,async fetch(req,server){try{
  const url=new URL(req.url);if(url.pathname==="/health"){await sql.unsafe('select 1');const count=await sql.unsafe('select count(*)::int as n from qx_pasp_care_catalog');return json({ok:true,version:'6.0.0-standalone',dataMode:DATA_MODE,schema:DB_SCHEMA,push:false,educationalCards:count[0].n});}if(url.pathname==="/")return html(PAGE);
- if(['/postop.js','/postop.css','/settings.js','/programming-workspace.js','/programming-materials.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
+ if(['/postop.js','/postop.css','/settings.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
  if(url.pathname==='/api/care-guides-public'&&req.method==='GET'){const catalog=await sql.unsafe('select payload from qx_pasp_care_catalog'),dictionary=await sql.unsafe('select payload from qx_pasp_dictionary');return json(searchCare(catalog.map(r=>r.payload),dictionary.map(r=>r.payload),Object.fromEntries(url.searchParams),true));}
  if(url.pathname==='/api/application-settings/public'){const response=await handleApplicationSettings(req,url,{sql,session:null,json});if(response)return response;}
  if(url.pathname==="/sw.js")return textResponse(SW,"application/javascript; charset=utf-8");
@@ -646,8 +647,24 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  }
  const s=sess(req);if(!s)return json({error:"Sesión no autorizada o vencida."},401);const account=await findUserById(s.uid);if(!account||norm(account.payload['ESTADO'])!=='ACTIVO'||String(account.payload['VERSIÓN SESIÓN']||'1')!==String(s.ver||'1'))return json({error:'La sesión cambió. Inicie sesión nuevamente.'},401);
  const permissions=await getRolePermissions(account.payload['ROL']);s.role=account.payload['ROL'];const mustChangePin=norm(account.payload['CAMBIO PIN REQUERIDO'])==='SI';
- if(url.pathname==='/api/me')return json({valid:true,user:s.user,name:s.name,role:s.role,permissions,mustChangePin,token:sha(cookies(req).qx_session)});
+ if(url.pathname==='/api/me')return json({valid:true,user:s.user,name:account.payload['NOMBRE']||s.name,role:s.role,permissions,mustChangePin,token:sha(cookies(req).qx_session)});
  if(mustChangePin&&url.pathname!=='/api/change-pin')return json({error:'Debe cambiar el PIN temporal antes de continuar.'},403);
+ if(url.pathname==='/api/indicator-print'){
+  const canRead=["INDICADORES_VER","CUIDADOS_POSTOP","COORDINACION_VER"].some(p=>hasPermission(permissions,p));
+  if(!canRead)return permissionDenied("INDICADORES_VER");
+  if(req.method==='GET'){
+   const f=await readSystemConfig("FORMATO PROGRAMA QUIRURGICO",programDefaults);
+   return json({format:Object.fromEntries(["institution","paper","color","indicatorsCode","indicatorsVersion","indicatorsPublishedDate"].map(k=>[k,f[k]??""]))});
+  }
+  if(req.method==='POST'){
+   if(!hasPermission(permissions,"DESCARGAS"))return permissionDenied("DESCARGAS");
+   const origin=req.headers.get('origin');if(origin){let host="";try{host=new URL(origin).host}catch{}if(host!==url.host)return permissionDenied("DESCARGAS");}
+   const b=await body(req),month=typeof b?.ref==='string'?b.ref:"";
+   if(!isProgramDay(month+"-01"))return json({error:"Mes inválido."},400);
+   await audit(s,"IMPRIMIR TABLERO","INDICADORES","",month);return json({ok:true});
+  }
+  return json({error:"Método no permitido."},405);
+ }
  if(url.pathname.startsWith('/api/programming/'))return await handleProgrammingWorkspace(req,url,{sql,s,permissions,hasPermission,permissionDenied,json,body,readSystemConfig,writeSystemConfig,operationalConfig,mapCase,outbox,audit,nowBog,randomUUID});
  if(url.pathname==='/api/pasp/operated-cases'&&req.method==='GET'){if(!hasPermission(permissions,'CUIDADOS_POSTOP')&&!hasPermission(permissions,'PASP_LLAMADAS_REGISTRAR'))return permissionDenied('CUIDADOS_POSTOP');const rows=(await casesFor(url.searchParams.get('date')||'')).filter(p=>p.operado);return json({ok:true,rows,sourceKind:'SIMULADO'});}
  if(url.pathname==='/api/prophylaxis-rules'){const response=await handleProphylaxisConfiguration(req,url,{sql,session:s,json});if(response)return response;}
@@ -724,7 +741,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  }
  if(url.pathname==="/api/users"&&req.method==="GET"){if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede administrar la configuración y los accesos."},403);
    const r=await sql.unsafe("select user_id,payload from qx_users order by lower(coalesce(payload->>'NOMBRE',payload->>'USUARIO',''))");
-   return json({rows:r.map(x=>({id:x.payload["ID USUARIO"]||"",usuario:x.payload["USUARIO"]||"",nombre:x.payload["NOMBRE"]||"",rol:x.payload["ROL"]||"",estado:x.payload["ESTADO"]||"",ultimoIngreso:x.payload["ÚLTIMO INGRESO"]||"",cambioPin:String(x.payload["CAMBIO PIN REQUERIDO"]||"").toUpperCase()==="SI"||String(x.payload["CAMBIO PIN REQUERIDO"]||"").toUpperCase()==="SÍ"}))});
+   return json({rows:r.map(x=>({id:x.payload["ID USUARIO"]||"",usuario:x.payload["USUARIO"]||"",nombre:x.payload["NOMBRE"]||"",cargo:x.payload["CARGO"]||"",servicio:x.payload["SERVICIO"]||"",rol:x.payload["ROL"]||"",estado:x.payload["ESTADO"]||"",ultimoIngreso:x.payload["ÚLTIMO INGRESO"]||"",cambioPin:String(x.payload["CAMBIO PIN REQUERIDO"]||"").toUpperCase()==="SI"||String(x.payload["CAMBIO PIN REQUERIDO"]||"").toUpperCase()==="SÍ"}))});
  }
  if(url.pathname==="/api/roles"&&req.method==="GET"){if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede administrar la configuración y los accesos."},403);
    const r=await sql.unsafe("select payload from qx_roles order by role_id");
@@ -733,13 +750,14 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  if(url.pathname==="/api/roles-admin"&&req.method==="GET"){
    if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede editar roles."},403);
    const r=await sql.unsafe("select role_id,payload from qx_roles order by role_id");
-   const catalog=["OPERACION_VER","OPERACION_GESTIONAR","PROGRAMACION_VER","PROGRAMACION_EDITAR","COORDINACION_VER","INDICADORES_VER","DESCARGAS","REPORTES_PDF","USUARIOS_GESTIONAR","REINTERVENCIONES_REVISAR","REINTERVENCIONES_CERRAR","PROFILAXIS_PREQX","CUIDADOS_POSTOP",...PASP_PERMISSION_CATALOG ];
+   const catalog=GRANTABLE_PERMISSIONS;
    const rows=r.map(x=>{const p=objectPayload(x.payload);let permisos=[];try{permisos=JSON.parse(String(p["PERMISOS JSON"]||"[]"))}catch{}return{id:p["ID ROL"]||x.role_id||"",nombre:p["NOMBRE"]||"",descripcion:p["DESCRIPCIÓN"]||"",permisos,estado:p["ESTADO"]||"ACTIVO",sistema:String(p["SISTEMA"]||"").toUpperCase()==="SI"}}).sort((a,b)=>String(a.id).localeCompare(String(b.id)));
    return json({rows,catalog});
  }
  if(url.pathname==="/api/roles"&&req.method==="POST"){
    if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede crear roles."},403);
-   const b=await body(req),id=String(b.id||"").trim().toUpperCase(),nombre=String(b.nombre||"").trim(),descripcion=String(b.descripcion||"").trim(),permisos=Array.isArray(b.permisos)?b.permisos.map(x=>String(x).trim()).filter(Boolean):[];
+   const b=await body(req),id=String(b.id||"").trim().toUpperCase(),nombre=String(b.nombre||"").trim(),descripcion=String(b.descripcion||"").trim(),permisos=grantable(b.permisos??[]);
+   if(!permisos)return json({error:"Seleccione únicamente permisos del catálogo."},400);
    if(!/^[A-Z0-9_]{2,40}$/.test(id))return json({error:"El código del rol debe usar letras mayúsculas, números o guion bajo."},400);
    if(!nombre)return json({error:"El nombre del rol es obligatorio."},400);
    const allRoles=await sql.unsafe("select payload from qx_roles");if(allRoles.some(x=>String(objectPayload(x.payload)["ID ROL"]||"").toUpperCase()===id))return json({error:"Ese código de rol ya existe."},409);
@@ -752,12 +770,13 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede editar roles."},403);
    const b=await body(req),id=String(b.id||"").trim().toUpperCase();
    const roleRows=await sql.unsafe("select role_id,payload from qx_roles order by role_id");const hit=roleRows.map(x=>({role_id:x.role_id,payload:objectPayload(x.payload)})).find(x=>String(x.payload["ID ROL"]||x.role_id||"").toUpperCase()===id);if(!hit)return json({error:"Rol no encontrado."},404);
-   const row=Object.assign({},hit.payload),nombre=String(b.nombre??row["NOMBRE"]??"").trim(),descripcion=String(b.descripcion??row["DESCRIPCIÓN"]??"").trim(),estado=String(b.estado??row["ESTADO"]??"ACTIVO").trim().toUpperCase(),permisos=Array.isArray(b.permisos)?b.permisos.map(x=>String(x).trim()).filter(Boolean):[];
+   const row=Object.assign({},hit.payload),nombre=String(b.nombre??row["NOMBRE"]??"").trim(),descripcion=String(b.descripcion??row["DESCRIPCIÓN"]??"").trim(),estado=String(b.estado??row["ESTADO"]??"ACTIVO").trim().toUpperCase(),permisos=b.permisos===undefined?null:grantable(b.permisos);
+   if(id!=="SUPERADMIN"&&b.permisos!==undefined&&!permisos)return json({error:"Seleccione únicamente permisos del catálogo."},400);
    if(id==="SUPERADMIN"){
      row["NOMBRE"]=nombre||"Superadministrador";row["DESCRIPCIÓN"]=descripcion;row["PERMISOS JSON"]=JSON.stringify(["*"]);row["ESTADO"]="ACTIVO";
    }else{
      if(!["ACTIVO","INACTIVO"].includes(estado))return json({error:"Estado inválido."},400);
-     row["NOMBRE"]=nombre;row["DESCRIPCIÓN"]=descripcion;row["PERMISOS JSON"]=JSON.stringify(permisos);row["ESTADO"]=estado;
+     row["NOMBRE"]=nombre;row["DESCRIPCIÓN"]=descripcion;if(permisos)row["PERMISOS JSON"]=JSON.stringify(permisos);row["ESTADO"]=estado;
    }
    row["ACTUALIZADO EN"]=nowBog();row["ACTUALIZADO POR"]=s.user;
    await sql.unsafe("update qx_roles set payload=$1::jsonb,updated_at=now() where role_id=$2",[JSON.stringify(row),hit.role_id]);
@@ -772,17 +791,37 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    const dup=await sql.unsafe("select 1 from qx_users where username=$1 limit 1",[usuario]);if(dup.length)return json({error:"Ese usuario ya existe."},409);
    const validRoles=await sql.unsafe("select payload from qx_roles");if(!validRoles.some(x=>{const p=objectPayload(x.payload);return String(p["ID ROL"]||"").toUpperCase()===rol&&String(p["ESTADO"]||"ACTIVO").toUpperCase()==="ACTIVO"}))return json({error:"Rol no válido."},400);
    const salt=randomUUID().replace(/-/g,""),id="USR-"+randomUUID().slice(0,8).toUpperCase(),created=nowBog();
-   const u={"ID USUARIO":id,"USUARIO":usuario,"NOMBRE":nombre,"ROL":rol,"HASH PIN":hashRailwayPin(pin,salt),"ESTADO":"ACTIVO","CREADO EN":created,"CREADO POR":s.user,"ÚLTIMO INGRESO":"","ACTUALIZADO EN":created,"CAMBIO PIN REQUERIDO":b.forceChange?"SI":"NO","SALT PIN":salt,"PIN ACTUALIZADO EN":created,"INTENTOS FALLIDOS":"0","BLOQUEADO HASTA":"","VERSIÓN SESIÓN":"1","ALGORITMO PIN":"RAILWAY_V2"};
+   const u={"ID USUARIO":id,"USUARIO":usuario,"NOMBRE":nombre,"CARGO":String(b.cargo??"").trim().slice(0,120),"SERVICIO":String(b.servicio??"").trim().slice(0,120),"ROL":rol,"HASH PIN":hashRailwayPin(pin,salt),"ESTADO":"ACTIVO","CREADO EN":created,"CREADO POR":s.user,"ÚLTIMO INGRESO":"","ACTUALIZADO EN":created,"CAMBIO PIN REQUERIDO":b.forceChange?"SI":"NO","SALT PIN":salt,"PIN ACTUALIZADO EN":created,"INTENTOS FALLIDOS":"0","BLOQUEADO HASTA":"","VERSIÓN SESIÓN":"1","ALGORITMO PIN":"RAILWAY_V2"};
    await sql.unsafe("insert into qx_users(user_id,username,payload,updated_at) values($1,$2,$3::jsonb,now())",[id,usuario,JSON.stringify(u)]);await outbox("USUARIO",id,"CREAR",{"ID USUARIO":id,"USUARIO":usuario,"NOMBRE":nombre,"ROL":rol,"ESTADO":"ACTIVO"});await audit(s,"CREAR USUARIO","USUARIOS",id,usuario+" · "+rol);
    return json({ok:true,id});
  }
  if(url.pathname==="/api/users/update"&&req.method==="POST"){if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede administrar la configuración y los accesos."},403);
-   const b=await body(req),hit=await findUserById(b.id);if(!hit)return json({error:"Usuario no encontrado."},404);
-   const u=Object.assign({},hit.payload),nombre=String(b.nombre??u["NOMBRE"]??"").trim(),rol=String(b.rol??u["ROL"]??"").trim().toUpperCase(),estado=String(b.estado??u["ESTADO"]??"ACTIVO").trim().toUpperCase();
-   if(!["ACTIVO","INACTIVO"].includes(estado))return json({error:"Estado inválido."},400);
-   const roleList=await sql.unsafe("select payload from qx_roles");if(!roleList.some(x=>{const p=objectPayload(x.payload);return String(p["ID ROL"]||"").toUpperCase()===rol&&String(p["ESTADO"]||"ACTIVO").toUpperCase()==="ACTIVO"}))return json({error:"Rol no válido o inactivo."},400);
-   u["NOMBRE"]=nombre;u["ROL"]=rol;u["ESTADO"]=estado;u["ACTUALIZADO EN"]=nowBog();
-   await patchUserRow(hit.user_id,u);await outbox("USUARIO",String(u["ID USUARIO"]||""),"EDITAR",{"ID USUARIO":u["ID USUARIO"],"NOMBRE":nombre,"ROL":rol,"ESTADO":estado});await audit(s,"EDITAR USUARIO","USUARIOS",String(u["ID USUARIO"]||""),nombre+" · "+rol+" · "+estado);
+   const b=await body(req);
+   const result:any=await sql.begin(async tx=>{
+    const db=tx as unknown as typeof sql;
+    await db.unsafe("lock table qx_users in share row exclusive mode");
+    const rows=await db.unsafe("select user_id,payload from qx_users where user_id=$1 for update",[String(b.id||"")]);
+    const hit=rows[0];if(!hit)return {error:"Usuario no encontrado.",status:404};
+    const u={...hit.payload},nombre=String(b.nombre??u["NOMBRE"]??"").trim(),rol=String(b.rol??u["ROL"]??"").trim().toUpperCase(),estado=String(b.estado??u["ESTADO"]??"ACTIVO").trim().toUpperCase();
+    if(!nombre||nombre.length>160)return {error:"Ingrese un nombre válido.",status:400};
+    if(!["ACTIVO","INACTIVO"].includes(estado))return {error:"Estado inválido.",status:400};
+    const roleList=await db.unsafe("select payload from qx_roles where role_id=$1",[rol]);
+    if(!roleList.some(x=>String(objectPayload(x.payload)["ESTADO"]||"ACTIVO").toUpperCase()==="ACTIVO"))return {error:"Perfil no válido o inactivo.",status:400};
+    const oldRole=String(u["ROL"]||"").toUpperCase(),oldState=String(u["ESTADO"]||"").toUpperCase();
+    if(oldRole==="SUPERADMIN"&&oldState==="ACTIVO"&&(rol!=="SUPERADMIN"||estado!=="ACTIVO")){
+     const all=await db.unsafe("select payload from qx_users where payload->>'ROL'='SUPERADMIN'");
+     if(activeSuperadmins(all).length<=1)return {error:"No se puede retirar el último Superadmin activo.",status:409};
+    }
+    if(oldRole!==rol||oldState!==estado)u["VERSIÓN SESIÓN"]=String(Number(u["VERSIÓN SESIÓN"]||1)+1);
+    u["NOMBRE"]=nombre;u["CARGO"]=String(b.cargo??u["CARGO"]??"").trim().slice(0,120);
+    u["SERVICIO"]=String(b.servicio??u["SERVICIO"]??"").trim().slice(0,120);
+    u["ROL"]=rol;u["ESTADO"]=estado;u["ACTUALIZADO EN"]=nowBog();
+    await patchUserRow(hit.user_id,u,db);
+    return {u,nombre,rol,estado};
+   });
+   if(result.error)return json({error:result.error},result.status);
+   const {u,nombre,rol,estado}=result;
+   await outbox("USUARIO",String(u["ID USUARIO"]||""),"EDITAR",{"ID USUARIO":u["ID USUARIO"],"NOMBRE":nombre,"ROL":rol,"ESTADO":estado});await audit(s,"EDITAR USUARIO","USUARIOS",String(u["ID USUARIO"]||""),nombre+" · "+rol+" · "+estado);
    return json({ok:true});
  }
  if(url.pathname==="/api/users/reset-pin"&&req.method==="POST"){if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede administrar la configuración y los accesos."},403);

@@ -64,6 +64,7 @@
       gridPublishedDate:tidy(src.gridPublishedDate,10),
       materialsCode:tidy(src.materialsCode,40),materialsVersion:tidy(src.materialsVersion,24),
       purchaseCode:tidy(src.purchaseCode,40),purchaseVersion:tidy(src.purchaseVersion,24),
+      indicatorsCode:tidy(src.indicatorsCode,40),indicatorsVersion:tidy(src.indicatorsVersion,24),indicatorsPublishedDate:tidy(src.indicatorsPublishedDate,10),
       orientation:src.orientation==="portrait"?"portrait":"landscape",
       paper:src.paper==="a4"?"a4":"letter",
       color:/^#[0-9a-f]{6}$/i.test(src.color)?src.color:defaults.color,
@@ -147,6 +148,7 @@
       header.append(elem("h1",model.title),elem("p",[model.date,model.meta].filter(Boolean).join(" · ")));
       if(model.issueLabel)header.append(elem("p",model.issueLabel,"qx-print-issue"));
       page.append(header);
+      if(model.intro?.length){const details=elem("div");for(const line of model.intro)details.append(elem("p",line));page.append(details)}
       if(section.name)page.append(elem("h2",section.name));
       if(section.rows.length){
         const table=elem("table"),thead=elem("thead"),tr=elem("tr"),tbody=elem("tbody");
@@ -215,6 +217,9 @@
     const materialsVersion=field("Versión de requerimientos",elem("input"));materialsVersion.value=config.materialsVersion;
     const purchaseCode=field("Código de solicitud de compra",elem("input"));purchaseCode.value=config.purchaseCode;
     const purchaseVersion=field("Versión de solicitud de compra",elem("input"));purchaseVersion.value=config.purchaseVersion;
+    const indicatorsCode=field("Código del tablero",elem("input"));indicatorsCode.value=config.indicatorsCode;
+    const indicatorsVersion=field("Versión del tablero",elem("input"));indicatorsVersion.value=config.indicatorsVersion;
+    const indicatorsDate=field("Publicación del formato de tablero",elem("input"));indicatorsDate.type="date";indicatorsDate.value=config.indicatorsPublishedDate;
     const paper=field("Papel",select([["letter","Carta"],["a4","A4"]],config.paper));
     const orientation=field("Orientación",select([["landscape","Horizontal"],["portrait","Vertical"]],config.orientation));
     const color=field("Color del encabezado",elem("input"));color.type="color";color.value=config.color;
@@ -275,6 +280,7 @@
     if(remote)dialog.append(elem("p","Usa un PDF en blanco de una página, sin datos de pacientes."));
     const readDaily=remote?templateEditor("template","Plantilla PDF · Programa diario"):null;
     const readGrid=remote?templateEditor("gridTemplate","Plantilla PDF · Malla de especialistas"):null;
+    const readPurchase=remote?templateEditor("purchaseTemplate","Plantilla PDF · Solicitud de compra"):null;
     const message=elem("p",undefined,"qx-print-output-note");message.setAttribute("role","status");
     const actions=elem("div",undefined,"qx-print-actions");
     function close(){if(dialog.open)dialog.close();dialog.remove()}
@@ -285,8 +291,8 @@
       try{
         const payload=normalizedFormat({title:title.value,institution:institution.value,code:code.value,version:version.value,publishedDate:pub.value,
           gridTitle:gridTitle.value,gridCode:gridCode.value,gridVersion:gridVersion.value,gridPublishedDate:gridPub.value,
-          materialsCode:materialsCode.value,materialsVersion:materialsVersion.value,purchaseCode:purchaseCode.value,purchaseVersion:purchaseVersion.value,orientation:orientation.value,paper:paper.value,color:color.value,columns:order.filter(key=>selected.has(key)),order,includeCancelled:cancelOpt.input.checked,separateRooms:groupOpt.input.checked});
-        if(remote){payload.template=await readDaily();payload.gridTemplate=await readGrid();}
+          materialsCode:materialsCode.value,materialsVersion:materialsVersion.value,purchaseCode:purchaseCode.value,purchaseVersion:purchaseVersion.value,indicatorsCode:indicatorsCode.value,indicatorsVersion:indicatorsVersion.value,indicatorsPublishedDate:indicatorsDate.value,orientation:orientation.value,paper:paper.value,color:color.value,columns:order.filter(key=>selected.has(key)),order,includeCancelled:cancelOpt.input.checked,separateRooms:groupOpt.input.checked});
+        if(remote){payload.template=await readDaily();payload.gridTemplate=await readGrid();payload.purchaseTemplate=await readPurchase();}
         await save(payload);
         close();
       }catch(error){message.textContent=error?.message||"No se pudo guardar el formato.";}
@@ -325,7 +331,7 @@
     }
     const all=button("Imprimir todos",null,()=>run(""));
     const one=button("Imprimir quirófano",null,()=>{if(room.value)run(room.value);else info("Selecciona el quirófano.")});
-    const edit=button("Identidad y formatos",null,()=>{if(canEdit())showDialog(getFormat?.()||readFormat(),saveFormat||(cfg=>localStorage.setItem(storageKey,JSON.stringify(cfg))),Boolean(saveFormat))});
+    const edit=button("Formatos institucionales",null,()=>{if(canEdit())showDialog(getFormat?.()||readFormat(),saveFormat||(cfg=>localStorage.setItem(storageKey,JSON.stringify(cfg))),Boolean(saveFormat))});
     const template=button("PDF institucional",null,()=>run(room.value,true));
     function refresh(){
       const data=getRows();

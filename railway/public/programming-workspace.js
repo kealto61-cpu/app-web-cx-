@@ -13,11 +13,12 @@
   $('programRoomsBtn').hidden=hooks.role()!=='SUPERADMIN'||mode==='published';
   $('newPatient').hidden=mode==='published';
   $('programRegistryBtn').hidden=!canEdit()||mode==='published';
-  $('programPaspBtn').hidden=!hooks.can('CUIDADOS_POSTOP');
   $('programTemplateGrid').hidden=!format.gridTemplate;
   const day=$('date').value;
-  $('programDays').hidden=!['agenda','published'].includes(mode);
-  $('programDateLabel').textContent=day?new Intl.DateTimeFormat('es-CO',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z')):'';
+  $('programPublish').hidden=!canEdit()||mode!=='agenda';
+  $('newPatient').hidden=mode!=='agenda';
+  $('materialReportBtn').hidden=mode!=='agenda';
+  $('programPrintMenu').hidden=!['agenda','published'].includes(mode)||(mode==='published'&&!published?.publication);
  }
  function dateMonth(){return $('date').value.slice(0,7)}
  async function readFormat(){
@@ -77,13 +78,9 @@
    $('pendingBody').innerHTML=pending.map(c=>'<tr><td>'+e(c.paciente)+'<br><small>'+e(c.documento)+'</small></td><td>'+e(c.procedimiento)+'</td><td>'+e(c.cups||'—')+'</td><td>'+e([c.priorDate,c.priorTime,c.priorRoom].filter(Boolean).join(' · '))+'</td><td>'+e(c.reason)+'</td><td>'+(canEdit()?'<button class="btn soft sm" data-program-restore="'+e(c.id)+'">Volver a programar</button>':'—')+'</td></tr>').join('');
   }catch(e){if(n===pendingSeq)$('pendingStatus').textContent=e.message}
  }
- function stepDay(offset){
-  const day=$('date').value;if(!day)return;
-  const next=new Date(day+'T12:00:00Z');next.setUTCDate(next.getUTCDate()+offset);
-  set('date',next.toISOString().slice(0,10));$('date').dispatchEvent(new Event('change'));
- }
  function switchPanel(panel){
   mode=panel;
+  $('programPrintMenu').open=false;
   $('programAgenda').hidden=panel!=='agenda';$('programGrid').hidden=panel!=='grid';$('programPublished').hidden=panel!=='published';
   $('programPending').hidden=panel!=='pending';
   $('programmingPrintControls').hidden=panel==='grid'||panel==='pending';
@@ -149,9 +146,9 @@
   });
   document.querySelectorAll('[data-program-tab]').forEach(b=>b.onclick=()=>switchPanel(b.dataset.programTab));
   $('pendingSearch').onsubmit=e=>{e.preventDefault();loadPending()};
-  $('programPrev').onclick=()=>stepDay(-1);
-  $('programNext').onclick=()=>stepDay(1);
   $('pendingBody').onclick=e=>{const b=e.target.closest('[data-program-restore]');if(b)openMove(b.dataset.programRestore)};
+  $('programToolsMenu').addEventListener('click',e=>{if(e.target.closest('button'))$('programToolsMenu').open=false});
+  document.addEventListener('pointerdown',e=>{for(const id of ['programToolsMenu','programPrintMenu'])if(!$(id).contains(e.target))$(id).open=false});
   $('publishedRevision').onchange=()=>loadPublished($('publishedRevision').value);
   $('programPublish').onclick=confirmWorking('programPublish',async()=>{
    const date=$('date').value;
@@ -170,7 +167,6 @@
    hooks.close('programPublishModal');switchPanel('published');status('Programa publicado. Rev. '+r.revision+'.');
   });
   $('programRegistryBtn').onclick=openRegistry;
-  $('programPaspBtn').onclick=()=>hooks.goPasp();
   $('programRegistryFind').onclick=confirmWorking('programRegistryFind',async()=>{
    const document=$('registryDocument').value.trim(),r=await hooks.api('/api/programming/patient?document='+encodeURIComponent(document));
    if($('registryDocument').value.trim()===document&&$('programPatientModal').classList.contains('show'))fillRegistry(r.patient);
@@ -239,10 +235,7 @@
    await post(p.pendingAt?'restore':'move',{id:p.id,pendingAt:p.pendingAt,originalDate:p.fecha,originalTime:p.hora,originalRoom:p.qno,date:$('moveDate').value,time:$('moveHour').value,room:$('moveRoom').value});
    hooks.close('programMoveModal');set('date',$('moveDate').value);switchPanel('agenda');await hooks.reload();status(p.pendingAt?'Pendiente programado.':'Caso reprogramado.');
   });
-  $('programRoomsBtn').onclick=()=>{set('programRoomNames',hooks.rooms().join('\n'));hooks.open('programRoomsModal')};
-  $('programRoomsSave').onclick=confirmWorking('programRoomsSave',async()=>{
-   await post('rooms',{rooms:$('programRoomNames').value.split(/\r?\n/)});hooks.close('programRoomsModal');await hooks.reload();status('Quirófanos guardados.');
-  });
+  $('programRoomsBtn').onclick=()=>hooks.goRooms();
   refresh();
  }
  let currentSession=null;

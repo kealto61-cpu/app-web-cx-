@@ -35,3 +35,11 @@ test('month schedule supports field aliases and sorts without patient content',(
   ]);
   assert.equal(model.title,'Malla quirúrgica de especialistas');assert.equal(model.code,'MALLA-02');assert.doesNotMatch(JSON.stringify(model),/DEBE OMITIRSE/);
 });
+
+test("mantiene la revisión emitida en la versión imprimible",()=>{
+  const model=QxProgramPrint.buildSchedule({
+    date:"2026-12-18",rows:[{fecha:"2026-12-18",hora:"08:00",paciente:"CASO FICTICIO"}],
+    format:{columns:["hora","paciente"],issueLabel:"Rev. 2 · Emitido 2026-12-17 10:00"}
+  });
+  assert.match(model.issueLabel,/Rev\. 2/);
+});

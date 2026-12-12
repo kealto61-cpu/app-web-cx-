@@ -68,7 +68,13 @@
     if(!section.rows.length){pdf.setFontSize(9);pdf.text(model.confidential?'Sin pacientes programados.':'Sin bloques registrados.',x,y+5)}
     for(const r of section.rows)drawLine(r,false,section.name);
    }
-   if(isCurrent())pdf.save((model.confidential?'Programa-quirurgico-':'Malla-especialistas-')+string(model.date).replace(/[^a-z0-9]+/gi,'-')+'.pdf');
+   if(model.notes?.length){
+    pdf.setFont('helvetica','normal');pdf.setFontSize(8);
+    const noteLines=model.notes.flatMap((n)=>pdf.splitTextToSize(string(n),tableW));
+    if(y+6+noteLines.length*4>end)generatePage('Datos de solicitud');
+    for(const line of noteLines){if(y+6>end)generatePage('Datos de solicitud');y+=4;pdf.text(line,x,y);}
+   }
+   if(isCurrent())pdf.save((model.confidential?'Programa-quirurgico-':model.notes?.length?'Solicitud-de-compra-':'Malla-especialistas-')+string(model.date).replace(/[^a-z0-9]+/gi,'-')+'.pdf');
   }finally{
    if(canvas){canvas.width=1;canvas.height=1}
    await task.destroy().catch(()=>{});

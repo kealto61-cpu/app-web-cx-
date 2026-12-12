@@ -1,0 +1,101 @@
+/* Identidad y densidad limitadas al espacio de Programación. */
+#programCalendarWrap,#programInstitutionName,#programBrandLogo{display:none}
+.qx-institution-ui{background:var(--qx-ui-background,#f2f7f7);color:var(--qx-ui-text,#203638);font-family:var(--qx-ui-font,system-ui,sans-serif);--navy:var(--qx-ui-accent,#17615e);--navy2:var(--navy);--text:var(--qx-ui-text,#203638);--line:#d9e3e3;--line2:#e6eeee;--soft:#f6f9f9}
+.qx-institution-ui > header{background:#fff;box-shadow:none}
+.qx-institution-ui header .head{padding:5px 14px;min-height:44px;gap:12px;flex-wrap:nowrap}
+.qx-institution-ui header .brand{flex:0 1 auto;min-width:0;gap:9px}
+.qx-institution-ui header .brand>.logo,.qx-institution-ui header .brand>.brand-original{display:none}
+.qx-institution-ui #programInstitutionName{display:block;max-width:35vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--qx-ui-heading,19px);color:var(--text)}
+.qx-institution-ui #programBrandLogo:not([hidden]){display:block;width:var(--qx-ui-logo,108px);height:30px;object-fit:contain}
+.qx-institution-ui .head-actions{display:flex;gap:6px;align-items:center;width:auto;min-width:0}
+.qx-program-chrome .head-actions .datebox{display:none}
+.qx-institution-ui .head-actions .session{height:auto;min-height:31px;padding:3px 7px}
+.qx-institution-ui > header .nav{background:#fff;padding:0 12px;gap:4px}
+.qx-institution-ui > header .nav button{min-width:auto;padding:7px 10px;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--text)}
+.qx-institution-ui > header .nav button.active{background:none;color:var(--navy);border-bottom-color:var(--navy)}
+.qx-institution-ui > header .nav small{display:none}
+.qx-institution-ui > main{padding:8px 14px}
+.qx-institution-ui #view-programacion{font-size:var(--qx-ui-body,13px)}
+.qx-institution-ui #view-programacion .program-title{font-size:var(--qx-ui-heading,19px);margin:0;line-height:1.25}
+.qx-institution-ui #view-programacion .program-heading,.qx-institution-ui #view-programacion .program-tools{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.qx-institution-ui #view-programacion .program-heading{padding:4px 0;border-bottom:1px solid var(--line)}
+.qx-institution-ui #view-programacion .program-tools{margin:6px 0;justify-content:flex-end}
+.qx-institution-ui #view-programacion .program-tabbar{margin:4px 0;gap:3px}
+.qx-institution-ui #view-programacion .program-tabs{margin:0;gap:2px;flex-wrap:nowrap;overflow-x:auto;max-width:100%}
+.qx-institution-ui #view-programacion .program-tabs .btn{white-space:nowrap;background:transparent;border-bottom:2px solid transparent;border-radius:0;color:var(--text);padding-inline:9px}
+.qx-institution-ui #view-programacion .program-tabs .btn[aria-pressed=true]{border-bottom-color:var(--navy);color:var(--navy);background:color-mix(in srgb,var(--navy) 6%,white)}
+.qx-institution-ui #view-programacion .btn,.qx-institution-ui .head .btn{min-height:30px;padding:4px 8px;font-size:clamp(11px,calc(var(--qx-ui-body,13px) - 1px),15px);font-weight:650;border-radius:5px}
+.qx-institution-ui #view-programacion .btn.soft,.qx-institution-ui .head .btn.soft{background:color-mix(in srgb,var(--navy) 8%,white);color:var(--navy)}
+.qx-institution-ui #view-programacion .btn.red{background:#f8e1de;color:#83282a}
+.qx-institution-ui #view-programacion .toolbar{margin-bottom:6px;gap:5px}
+.qx-institution-ui #view-programacion .toolbar input,.qx-institution-ui #view-programacion .toolbar select{min-height:30px;padding:4px 7px;font-size:var(--qx-ui-body,13px)}
+.qx-institution-ui #view-programacion .table-wrap{padding:0;border-radius:7px;box-shadow:none;background:#fff}
+.qx-institution-ui #view-programacion th{background:color-mix(in srgb,var(--navy) 8%,white);color:var(--text);padding:7px 8px}
+.qx-institution-ui #view-programacion td{padding:5px 8px;font-size:var(--qx-ui-body,13px)}
+.qx-institution-ui #view-programacion details.program-menu{position:relative}
+.qx-institution-ui #view-programacion details.program-menu>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.qx-institution-ui #view-programacion details.program-menu>summary::-webkit-details-marker{display:none}
+.qx-institution-ui #view-programacion .program-menu-box{position:absolute;right:0;top:calc(100% + 4px);z-index:24;background:white;border:1px solid var(--line);border-radius:7px;padding:7px;display:grid;gap:5px;min-width:185px;box-shadow:0 8px 20px #12222a17}
+.qx-institution-ui #programmingPrintControls{margin:0;display:grid;align-items:stretch}
+.qx-institution-ui #programmingPrintControls select{font-size:var(--qx-ui-body,13px)}
+.qx-institution-ui #programmingPrintControls .qx-print-output-note:empty{display:none}
+.qx-program-chrome #programCalendarWrap{display:block;position:relative;flex:none}
+#programCalendar{position:absolute;right:0;top:calc(100% + 5px);width:min(300px,90vw);box-sizing:border-box;background:#fff;color:var(--text);z-index:55;padding:9px;border:1px solid var(--line);border-radius:9px;box-shadow:0 10px 28px #15303422}
+#programCalendarTop{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px}
+#programCalendarMonth{text-transform:capitalize;font-size:14px}
+#programCalendarGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+#programCalendarGrid .qx-calendar-weekday{font-size:11px;text-align:center;color:var(--text);padding:2px}
+#programCalendarGrid button{min-height:30px;border-radius:5px;background:#f5f8f8;color:var(--text);border:0}
+#programCalendarGrid button[aria-pressed=true]{background:var(--navy);color:white;font-weight:700}
+#programCalendarGrid button:focus-visible,.program-tabs button:focus-visible{outline:2px solid var(--navy);outline-offset:1px}
+#programIdentityDialog{margin:auto;border:1px solid var(--line);border-radius:9px;max-width:min(640px,calc(100vw - 26px));padding:16px;color:var(--text)}
+#programIdentityDialog::backdrop{background:#101b2290}
+#programIdentityDialog h3{margin-top:0}
+#programIdentityDialog input[type=color]{padding:2px;height:32px}
+@media(max-width:680px){
+ .qx-institution-ui > main{padding:6px 8px}
+ .qx-institution-ui header .head{padding:5px 8px;gap:4px}
+ .qx-institution-ui header .brand{gap:3px}
+ .qx-institution-ui #programBrandLogo:not([hidden]){width:min(var(--qx-ui-logo,108px),68px);height:23px}
+ .qx-institution-ui #programInstitutionName{font-size:15px;max-width:25vw}
+ .qx-institution-ui #programCalendarButton{max-width:134px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .qx-institution-ui .head .btn{padding-inline:5px;font-size:11px}
+ .qx-institution-ui #view-programacion .program-heading{align-items:flex-start;gap:3px}
+ .qx-institution-ui #view-programacion .program-tabs{width:100%}
+ .qx-institution-ui #view-programacion .toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .qx-institution-ui #view-programacion #pq{grid-column:1/-1}
+}
+
+/* Shared density: no large banners or repetitive subtitles in the signed-in workspace. */
+.qx-institution-ui main .view .hero{margin:0 0 7px;padding:7px 9px;min-height:0;box-shadow:none;background:white;border:1px solid var(--line);border-radius:7px}
+.qx-institution-ui main .view .hero h2{font-size:var(--qx-ui-heading,19px);margin:0;line-height:1.22}
+.qx-institution-ui main .view .hero .kicker{display:none}
+.qx-institution-ui main .view .hero p{margin:2px 0 0;font-size:12px}
+.qx-institution-ui main .view .panel{box-shadow:none;border-color:var(--line);border-radius:7px}
+.qx-institution-ui main .view .subnav{margin:3px 0 7px;gap:4px}
+.qx-institution-ui main .view .subnav button{border-radius:5px;padding:5px 8px}
+.qx-institution-ui main .view .toolbar{gap:5px}
+.qx-institution-ui main .view .btn:not(.red):not(.green):not(.amber){border-radius:5px}
+.qx-institution-ui main .view .btn.soft{background:color-mix(in srgb,var(--navy) 8%,white);color:var(--navy)}
+.qx-institution-ui main .view .table-wrap th{background:color-mix(in srgb,var(--navy) 8%,white);color:var(--text)}
+.qx-institution-ui main .view .table-wrap td{font-size:var(--qx-ui-body,13px)}
+.qx-institution-ui main .view .roles-toolbar{gap:8px;margin:4px 0 7px}
+.qx-institution-ui .modal .modal-head{padding-bottom:6px;margin-bottom:8px}
+.qx-institution-ui .modal .modal-head h3{font-size:var(--qx-ui-heading,19px);line-height:1.2}
+.qx-institution-ui .modal .modal-head .kicker{display:none}
+@media(max-width:680px){
+ .qx-institution-ui .head-actions{flex-wrap:wrap;justify-content:flex-end}
+ .qx-institution-ui .head-actions .datebox{min-width:98px;height:31px}
+ .qx-institution-ui .head-actions .datebox small{display:none}
+ .qx-institution-ui .head-actions .datebox input{height:24px;font-size:11px}
+ .qx-institution-ui > header .nav{padding-inline:5px}
+ .qx-institution-ui > header .nav button{padding-inline:7px}
+ .qx-institution-ui main .view .hero{gap:6px}
+}
+
+#view-indicadores details.panel{margin-top:7px;padding:7px 10px}
+#view-indicadores details.panel>summary{cursor:pointer;font-weight:650}
+#view-indicadores .indicator-detail-panel{padding:7px 0 0}
+
+.qx-indicators-view .head-actions .datebox{display:none}
+.qx-institution-ui #progBody td:nth-child(10){min-width:85px;word-break:normal}
