@@ -5,7 +5,7 @@
     hora:"Hora", paciente:"Paciente", documento:"Documento", procedimiento:"Procedimiento",
     especialidad:"Especialidad", especialista:"Especialista", qno:"Quirófano", estado:"Estado",
     tipoAtencion:"Tipo de atención", cups:"CUPS", tiempoQx:"Duración (min)",
-    recursos:"Recursos / alertas", observaciones:"Observaciones"
+    recursos:"Recursos / alertas", observaciones:"Observaciones", instrumental:"Instrumental", casaComercial:"Casa comercial", equipos:"Equipos", ayudante:"Ayudante quirúrgico"
   };
   const defaults = {
     title:"Programa quirúrgico", institution:"", code:"", version:"", publishedDate:"", gridTitle:"Malla quirúrgica de especialistas", gridCode:"", gridVersion:"", gridPublishedDate:"", materialsCode:"",materialsVersion:"",purchaseCode:"",purchaseVersion:"", orientation:"landscape", paper:"letter", color:"#293b55",

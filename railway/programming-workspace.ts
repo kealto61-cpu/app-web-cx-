@@ -58,7 +58,7 @@ export function normalizeProgrammingIdentity(raw:any){
  }
  return result;
 }
-export const PROGRAM_COLUMNS = ['hora','paciente','documento','procedimiento','cups','especialidad','especialista','qno','tipoAtencion','tiempoQx','estado','recursos','observaciones','cama'];
+export const PROGRAM_COLUMNS = ['hora','paciente','documento','procedimiento','cups','especialidad','especialista','qno','tipoAtencion','tiempoQx','estado','recursos','observaciones','cama','instrumental','casaComercial','equipos','ayudante'];
 export const programDefaults = {title:'Programa quirúrgico',institution:'',code:'',version:'',publishedDate:'',gridTitle:'Malla de especialistas',gridCode:'',gridVersion:'',gridPublishedDate:'',materialsCode:'',materialsVersion:'',purchaseCode:'',purchaseVersion:'',indicatorsCode:'',indicatorsVersion:'',indicatorsPublishedDate:'',orientation:'landscape',color:'#293b55',paper:'letter',includeCancelled:false,separateRooms:true,columns:['hora','paciente','procedimiento','especialista','qno'],template:null,gridTemplate:null,purchaseTemplate:null};
 function bounded(raw: any, n: number) {return typeof raw === 'string' ? raw.trim().slice(0,n) : '';}
 export function isProgramDay(day: string) {

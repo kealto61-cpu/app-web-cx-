@@ -1,3 +1,4 @@
+import {simulationSchema,simulationSql} from './simulation-schema.ts';
 // No patient seed, legacy migration, public-schema fallback, or external messaging.
 import { buildCallQueue } from './followup.ts';
 import { searchCare } from './care-search.ts';
@@ -5,7 +6,7 @@ import { calculateCallProductivity, callProductivityReport } from './nursing-pro
 export const PASP_PERMISSION_CATALOG = [
   'PASP_LLAMADAS_REGISTRAR', 'PASP_COORDINACION_GESTIONAR', 'PASP_SEGURIDAD_GESTIONAR', 'PASP_CONFIGURAR'
 ];
-const P='qx_simulation.qx_pasp_';
+const P=simulationSchema+'.qx_pasp_';
 let FORM_SCHEMA=null;
 let INDICATOR_DEFINITIONS={};
 const STATUS=['NUEVO','RECIBIDO','EN_ANALISIS','EN_GESTION','REESCALADO','RESUELTO','CERRADO'];
@@ -45,7 +46,7 @@ function seedRows(data,dict=false){const rows=Array.isArray(data.rows)?data.rows
 export async function initPasp(sql){
   simulation();
   const migration=await globalThis.Bun.file('./pasp-migration.sql').text();
-  await sql.unsafe(migration);
+  await sql.unsafe(simulationSql(migration));
   FORM_SCHEMA=await readJson('./data/pasp-schema.json',true);
   INDICATOR_DEFINITIONS=await readJson('./data/pasp-indicators.json');
   if(!Array.isArray(FORM_SCHEMA.headers)||FORM_SCHEMA.headers.length!==70)throw new Error('El esquema PASP debe conservar exactamente 70 encabezados.');
@@ -68,7 +69,7 @@ function validateSettings(next,s){const r=schedulingConfig(next,s);if(!['SHEET_C
  return next;}
 function scheduled(base,rule,config,s){if(!base)return '';const r=schedulingConfig(config,s),stage=r[rule]||{},offset=Number(stage.offsetCalendarDays??(rule==='first'?2:3)),d=new Date(date(base,'Fecha base',false)+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+offset);const h=holidays(config,s),weekends=new Set((r.weekendDays||[0,6]).map(Number));if(r.defaultMode==='CALENDAR_DAYS'||stage.rollForwardToBusinessDay===false)return d.toISOString().slice(0,10);for(let i=0;i<370;i++){const value=d.toISOString().slice(0,10);if(!weekends.has(d.getUTCDay())&&!h.has(value))return value;d.setUTCDate(d.getUTCDate()+1);}fail('No se pudo calcular fecha con el calendario configurado.');}
 function secondScheduled(episode,config,s){const r=schedulingConfig(config,s),base=r.second.base==='firstCall.scheduledDate'?episode.call1?.scheduledDate:episode.call1?.realDate;return scheduled(base,'second',config,s);}
-async function history(tx,ctx,episodeId,escalationId,action,details={}){const a=actor(ctx),entry=Object.assign({id:id(),episodeId:episodeId||'',escalationId:escalationId||'',action,actor:a.user,actorName:a.name,actorRole:a.role,timestamp:now(),sourceKind:'SIMULADO'},details);await tx.unsafe(`insert into ${P}history(id,episode_id,escalation_id,payload) values($1,$2,$3,$4::jsonb)`,[entry.id,episodeId||null,escalationId||null,JSON.stringify(entry)]);await tx.unsafe(`insert into qx_simulation.qx_event_outbox(entity_type,entity_id,action,payload) values('PASP',$1,$2,$3::jsonb)`,[episodeId||escalationId||'',action,JSON.stringify({episodeId:episodeId||'',escalationId:escalationId||'',version:details.version||null,sourceKind:'SIMULADO'})]);return entry;}
+async function history(tx,ctx,episodeId,escalationId,action,details={}){const a=actor(ctx),entry=Object.assign({id:id(),episodeId:episodeId||'',escalationId:escalationId||'',action,actor:a.user,actorName:a.name,actorRole:a.role,timestamp:now(),sourceKind:'SIMULADO'},details);await tx.unsafe(`insert into ${P}history(id,episode_id,escalation_id,payload) values($1,$2,$3,$4::jsonb)`,[entry.id,episodeId||null,escalationId||null,JSON.stringify(entry)]);await tx.unsafe(`insert into ${simulationSchema}.qx_event_outbox(entity_type,entity_id,action,payload) values('PASP',$1,$2,$3::jsonb)`,[episodeId||escalationId||'',action,JSON.stringify({episodeId:episodeId||'',escalationId:escalationId||'',version:details.version||null,sourceKind:'SIMULADO'})]);return entry;}
 async function lockEpisode(tx,episodeId){const rows=await tx.unsafe(`select id,version,payload from ${P}episodes where id=$1 for update`,[episodeId]);if(!rows.length)fail('Episodio PASP no encontrado.',404);if(object(rows[0].payload).sourceKind!=='SIMULADO')fail('Este módulo no puede modificar pacientes reales.',403);return rows[0];}
 async function updateEpisode(tx,row,payload){const version=Number(row.version)+1;payload.version=version;payload.updatedAt=now();await tx.unsafe(`update ${P}episodes set version=$1,payload=$2::jsonb,updated_at=now() where id=$3`,[version,JSON.stringify(payload),row.id]);return payload;}
 function redactSafetyEscalation(ctx,item){
