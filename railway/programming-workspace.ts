@@ -392,9 +392,15 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
      if(!pending.length||pending[0].pending_at!==b.pendingAt)return {status:409,error:'El pendiente cambió. Actualice la lista.'};
     }else if(current.fecha!==b.originalDate||current.hora!==b.originalTime||current.qno!==b.originalRoom)return {status:409,error:'El caso cambió. Actualice la agenda y vuelva a intentar.'};
     const changed={...current,fecha:day,hora:time,qno:room};
+    if(restoring){
+     await tx.unsafe('lock table qx_program_slot in share mode');
+     const assignment=await resolveScheduledSurgeon(tx,changed);
+     if(assignment.error)return {status:409,error:assignment.error};
+     if(assignment.slot){changed.especialista=assignment.slot.specialist;changed.especialidad=assignment.slot.specialty||changed.especialidad;}
+    }
     const conflict=await schedulingConflict(tx,mapCase,changed,id)||await d.across?.(tx,changed);
     if(conflict)return {status:409,error:conflict};
-    const next={...payload,'FECHA CIRUGÍA':day,'HORA PROGRAMADA':time,'SALA / QNO':room,'ESTADO ACTUAL':gridState,'ÚLTIMA ACTUALIZACIÓN WEB':nowBog(),'USUARIO ÚLTIMO MOVIMIENTO':s.user};
+    const next={...payload,'FECHA CIRUGÍA':day,'HORA PROGRAMADA':time,'SALA / QNO':room,'ESPECIALISTA':changed.especialista,'ESPECIALIDAD':changed.especialidad,'ESTADO ACTUAL':gridState,'ÚLTIMA ACTUALIZACIÓN WEB':nowBog(),'USUARIO ÚLTIMO MOVIMIENTO':s.user};
     await tx.unsafe('update qx_cases set surgery_date=$2,surgery_time=$3,payload=$4::jsonb,updated_at=now() where case_id=$1',[id,day,time,JSON.stringify(next)]);
     if(restoring)await tx.unsafe('delete from qx_program_pending where case_id=$1',[id]);
    await d.notifyLogisticsChange?.(tx,id,payload,next,'REPROGRAMADA');

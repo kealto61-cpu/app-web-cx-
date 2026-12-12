@@ -249,6 +249,7 @@
    if(window.QxApprovedFormats.isAnesthesia(r.specialty)){status('Este bloque corresponde a anestesia. Se asocia a los casos de ese quirófano.');return}
    hooks.newPatient();
    for(const [k,v] of Object.entries({fFecha:r.date,fHora:r.start,fQno:r.room,fMed:r.specialist,fEsp:r.specialty}))set(k,v);
+   window.QxCups?.fromSlot();
   });
   $('programBlockSave').onclick=confirmWorking('programBlockSave',async()=>{
    const date=$('blockDate').value;
@@ -286,5 +287,5 @@
   refresh();
  }
  let currentSession=null;
- window.QxProgrammingWorkspace={mount,refresh,reloadGrid:loadGrid,clear(){clear();currentSession=null},enter(s){refresh();if(currentSession!==s){currentSession=s;readFormat();switchPanel('agenda')}else if(mode==='published'&&published?.publication?.date!==$('date').value){loadPublished()}}};
+ window.QxProgrammingWorkspace={mount,refresh,showPending:()=>switchPanel("pending"),reloadGrid:loadGrid,clear(){clear();currentSession=null},enter(s){refresh();if(currentSession!==s){currentSession=s;readFormat();switchPanel('agenda')}else if(mode==='published'&&published?.publication?.date!==$('date').value){loadPublished()}}};
 })();

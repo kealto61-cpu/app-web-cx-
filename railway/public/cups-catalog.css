@@ -1,0 +1,14 @@
+#patientModal.qx-new-cups-intake .qx-intake-schedule{display:none!important}
+.qx-procedure-section{grid-column:1/-1;padding:8px;border:1px solid var(--line);border-radius:7px}
+.qx-procedure-section>.qx-proc-row{display:grid;grid-template-columns:minmax(72px,1fr) minmax(110px,3fr) minmax(90px,1.25fr);gap:7px;margin:4px 0}
+.qx-procedure-section .qx-proc-main .field{min-width:0;margin:0}
+.qx-procedure-section #fAddProcedimiento{justify-self:start}
+#view-programacion #qxCupsRegister[hidden],#qxCupsDialog [hidden]{display:none!important}
+#qxCupsDialog{width:min(92vw,670px);max-height:86dvh;overflow:auto;color:var(--text)}
+#qxCupsDialog h3{margin:14px 0 5px;font-size:14px}
+.qx-cups-form{display:flex;flex-wrap:wrap;align-items:end;gap:6px}
+.qx-cups-form .field{flex:1 1 110px;margin:0}
+.qx-cups-records{max-height:155px;overflow:auto;padding-inline-start:18px;margin:.45rem 0}
+.qx-cups-records li{margin:3px 0}
+.qx-cups-preview p{margin:.25rem 0}
+@media(max-width:580px){.qx-procedure-section>.qx-proc-row{grid-template-columns:minmax(70px,1fr) minmax(105px,2fr)}}

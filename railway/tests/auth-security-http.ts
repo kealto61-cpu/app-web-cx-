@@ -40,6 +40,26 @@ try {
  assert.equal((await api('account/profile')).status,401);
  assert.equal((await api('login',{user:'demo',pin:'Synthetic61'})).status,200);
  assert.equal((await api('account/profile')).body.profile.user,'demo');
+ assert.equal((await api('programming/cups',{rows:[{code:'12.34.56',procedure:'Procedimiento fictício A'},{code:'123456',procedure:'Conflicto'}]})).status,400);
+ const uploaded=await api('programming/cups',{rows:[{code:'12.34.56',procedure:'Procedimiento fictício A'},{code:'012345',procedure:'Procedimiento de prueba'}]});
+ assert.equal(uploaded.status,200);assert.equal(uploaded.body.total,2);
+ assert.equal((await api('programming/cups?q=ficticio')).body.rows[0].code,'123456');
+ assert.equal((await api('programming/cups?q=012')).body.rows[0].code,'012345');
+ const pending=await api('patient',{pending:true,documento:'SINT-01',paciente:'Paciente ficticio CUPS',cups:'12.34.56',procedimiento:'Procedimiento fictício A',lateralidad:'IZQUIERDA',procedimientosAdicionales:[{cups:'012345',procedimiento:'Segundo ficticio',lateralidad:'DERECHA'}]});
+ assert.equal(pending.status,201);assert.equal(pending.body.case.fecha,'');assert.equal(pending.body.case.codigo,'');
+ const rows=(await api('programming/pending?cups=123456')).body.rows;
+ assert.equal(rows.find(x=>x.id===pending.body.id)?.priorTime,'');
+ const pendingUpdated=await api('patient/update',{id:pending.body.id,observaciones:'Ficticio'});
+ assert.equal(pendingUpdated.status,200);assert.equal(pendingUpdated.body.case.fecha,'');
+ const wrong=await api('patient',{pending:true,fecha:'2027-01-20',documento:'SINT-02',paciente:'Paciente ficticio',cups:'123456',procedimiento:'Ficticio'});
+ assert.equal(wrong.status,400);
+ const restored=await api('programming/restore',{id:pending.body.id,pendingAt:rows[0].pendingAt,date:'2027-01-20',time:'08:30',room:'QNO 1'});
+ assert.equal(restored.status,200,JSON.stringify(restored.body));assert.equal(restored.body.case.fecha,'2027-01-20');assert.equal(restored.body.case.lateralidad,'IZQUIERDA');
+ const page=await (await fetch('http://127.0.0.1:18827/')).text();
+ assert.ok(page.endsWith('<script src="/cups-catalog.js"></script></body></html>'));
+ assert.equal(page.indexOf('/cups-catalog.js'),page.lastIndexOf('/cups-catalog.js'));
+ assert.equal((await fetch('http://127.0.0.1:18827/cups-catalog.js')).status,200);
+
  assert.equal((await api('account/profile',{name:'  ',phone:''})).status,400);
  assert.equal((await api('account/profile',{name:'Demo de perfil',phone:'inválido'})).status,400);
  const changed=await api('account/profile',{name:'  Demo de perfil  ',phone:'+57 300 000 0000',id:'otra-cuenta',role:'OPERATIVO',job:'Cargo no autorizado'});
