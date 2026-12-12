@@ -40,6 +40,7 @@
     pdf.setFont('helvetica','normal');pdf.setFontSize(8);
     const identifying=[model.institution,model.code&&'Código '+model.code,model.version&&'Versión '+model.version,model.publishedDate&&'Publicación '+model.publishedDate].filter(Boolean).map(string).join(' · ');
     if(identifying){const lines=pdf.splitTextToSize(identifying,tableW);pdf.text(lines,x,y+3);y+=lines.length*3.7+1}
+    if(model.issueLabel){pdf.setFont('helvetica','bold');pdf.text(string(model.issueLabel),x,y+3);y+=5;pdf.setFont('helvetica','normal');}
     if(model.confidential){pdf.text('Documentación confidencial · Uso interno',x,y+3);y+=5}
     drawLine(model.head,true);
     if(end-y<7)throw Error('No queda espacio para filas. Ajuste los márgenes o reduzca el encabezado.');

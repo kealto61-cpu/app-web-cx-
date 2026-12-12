@@ -78,3 +78,24 @@ test('identidad y formato se guardan solo por superadmin; imprime un lector auto
  expect((await req('print',{mode:'grid',ref:'2026-12'},reader)).status).toBe(200);
  expect((await req('rooms',{rooms:['QNO 1','QNO 2']},writer)).status).toBe(403);
 });
+test('publicar conserva revisiones y nunca imprime automáticamente cambios del borrador',async()=>{
+ const date='2026-12-19';
+ expect((await req('publication?date='+date,undefined,reader)).value.publication).toBeNull();
+ expect((await req('publication',{date,expectedRevision:0},reader)).status).toBe(403);
+ expect((await req('publication',{date,expectedRevision:0})).status).toBe(201);
+ const first=(await req('publication?date='+date)).value.publication;
+ expect(first.revision).toBe(1);
+ expect(first.format.issueLabel).toContain('Rev. 1');
+ expect(first.rows).toHaveLength(2);
+ expect(first.rows.every((c:any)=>!Object.hasOwn(c,'documento')&&!Object.hasOwn(c,'token'))).toBe(true);
+ await sql.unsafe(`update qx_cases set surgery_time='09:40', payload=payload||'{"HORA PROGRAMADA":"09:40"}'::jsonb where case_id='QX-01'`);
+ expect((await req('publication?date='+date)).value.publication.rows).toEqual(first.rows);
+ expect((await req('publication',{date,expectedRevision:0})).status).toBe(409);
+ expect((await req('publication',{date,expectedRevision:1})).status).toBe(400);
+ expect((await req('publication',{date,expectedRevision:1,reason:'Ajuste ficticio de horario.'})).status).toBe(201);
+ const latest=(await req('publication?date='+date)).value;
+ expect(latest.publication.revision).toBe(2);
+ expect(latest.publication.rows.some((c:any)=>c.hora==='09:40')).toBe(true);
+ expect((await req('publication?date='+date+'&revision=1')).value.publication).toEqual(first);
+ expect(latest.versions.map((x:any)=>x.revision)).toEqual([2,1]);
+});

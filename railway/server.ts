@@ -623,11 +623,11 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    const fd=await req.formData(),f=fd.get("file");
    if(!(f instanceof File))return json({error:"No se recibió un archivo válido."},400);
    const caseId=String(fd.get("caseId")||"").trim(),context=String(fd.get("context")||"GENERAL").trim().toUpperCase().slice(0,80);
-   const canBulk=context==="BULK_IMPORT"&&hasPermission(perms,"CARGUE_MASIVO");
+   if(context==="BULK_IMPORT")return json({error:"La carga masiva ya no está disponible. Programe cada caso en la agenda."},410);
    const canPatient=(context==="PATIENT_NEW"||context==="PATIENT_UPDATE"||context==="GENERAL")&&(hasPermission(perms,"PROGRAMACION_EDITAR")||hasPermission(perms,"OPERACION_GESTIONAR"));
    const canPostop=context.startsWith("PASP")&&hasPermission(perms,"CUIDADOS_POSTOP");
-   if(!(canBulk||canPatient||canPostop))return permissionDenied(canBulk?"CARGUE_MASIVO":"PROGRAMACION_EDITAR");
-   if(!canBulk&&caseId){const exists=await findCase(caseId);if(!exists)return json({error:"El caso indicado no existe."},404)}
+   if(!(canPatient||canPostop))return permissionDenied("PROGRAMACION_EDITAR");
+   if(caseId){const exists=await findCase(caseId);if(!exists)return json({error:"El caso indicado no existe."},404)}
    const max=10*1024*1024;if(f.size>max)return json({error:"El archivo supera el límite de 10 MB."},413);
    const ext=String(f.name||"").toLowerCase().split(".").pop()||"";
    const allowedExt=new Set(["pdf","jpg","jpeg","png","webp","csv","xls","xlsx","doc","docx","txt","json"]);
@@ -732,7 +732,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  if(url.pathname==="/api/roles-admin"&&req.method==="GET"){
    if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede editar roles."},403);
    const r=await sql.unsafe("select role_id,payload from qx_roles order by role_id");
-   const catalog=["OPERACION_VER","OPERACION_GESTIONAR","PROGRAMACION_VER","PROGRAMACION_EDITAR","CARGUE_MASIVO","COORDINACION_VER","INDICADORES_VER","DESCARGAS","REPORTES_PDF","USUARIOS_GESTIONAR","REINTERVENCIONES_REVISAR","REINTERVENCIONES_CERRAR","PROFILAXIS_PREQX","CUIDADOS_POSTOP",...PASP_PERMISSION_CATALOG ];
+   const catalog=["OPERACION_VER","OPERACION_GESTIONAR","PROGRAMACION_VER","PROGRAMACION_EDITAR","COORDINACION_VER","INDICADORES_VER","DESCARGAS","REPORTES_PDF","USUARIOS_GESTIONAR","REINTERVENCIONES_REVISAR","REINTERVENCIONES_CERRAR","PROFILAXIS_PREQX","CUIDADOS_POSTOP",...PASP_PERMISSION_CATALOG ];
    const rows=r.map(x=>{const p=objectPayload(x.payload);let permisos=[];try{permisos=JSON.parse(String(p["PERMISOS JSON"]||"[]"))}catch{}return{id:p["ID ROL"]||x.role_id||"",nombre:p["NOMBRE"]||"",descripcion:p["DESCRIPCIÓN"]||"",permisos,estado:p["ESTADO"]||"ACTIVO",sistema:String(p["SISTEMA"]||"").toUpperCase()==="SI"}}).sort((a,b)=>String(a.id).localeCompare(String(b.id)));
    return json({rows,catalog});
  }
@@ -857,38 +857,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  const reason=await schedulingConflict(db,mapCase,mapCase(p));if(reason)return reason;
  await saveCasePayload(p,db);return null;
 });if(conflict)return json({error:conflict},409);await outbox("PACIENTE",id,"CREAR",p);await audit(s,"CREAR PACIENTE","PROGRAMACIÓN",id,"Nuevo paciente");const notice=await autoNotifyCompanion(s,id,"PROGRAMADO");return json({ok:true,id,trackingCode:track,case:notice||mapCase(p)})}
- if(url.pathname==="/api/bulk"&&req.method==="POST"){
-  if(!hasPermission(permissions,"CARGUE_MASIVO"))return permissionDenied("CARGUE_MASIVO");
-  const b=await body(req),rows=Array.isArray(b.rows)?b.rows:[];if(rows.length>1000)return json({error:"Máximo 1000 filas por cargue."},400);
-  const cfg=await operationalConfig();let inserted=0,skipped=0,errors=[];
-  for(let idx=0;idx<rows.length;idx++){
-    const r=rows[idx]||{};
-    if(!r.fecha||!r.hora||!r.paciente||!r.documento||!r.procedimiento){skipped++;errors.push({row:idx+1,error:"Campos obligatorios incompletos"});continue}
-    const appointment=validateProgrammingAppointment(r);if(appointment.error){skipped++;errors.push({row:idx+1,error:appointment.error});continue}
-    const date=safeDate(r.fecha),qno=String(r.qno||"").trim().toUpperCase();
-    if(qno&&!cfg.qnos.includes(qno)){skipped++;errors.push({row:idx+1,error:"QNO no habilitado: "+qno});continue}
-    const dup=await sql.unsafe("select 1 from qx_cases where surgery_date=$1 and document=$2 and upper(procedure_name)=$3 limit 1",[date,String(r.documento||""),String(r.procedimiento||"").toUpperCase()]);
-    if(dup.length){skipped++;errors.push({row:idx+1,error:"Duplicado"});continue}
-    const care=String(r.tipoAtencion||"").trim().toUpperCase(),tipo=care.includes("AMB")?"AMBULATORIO":care.includes("HOSP")?"HOSPITALIZADO":care;
-    const id="QX-"+date.replace(/-/g,"")+"-"+randomBytes(4).toString("hex").toUpperCase(),p={
-      "ID CASO":id,"FECHA CIRUGÍA":date,"HORA PROGRAMADA":String(r.hora||"").slice(0,5),
-      "DOCUMENTO":String(r.documento||"").trim(),"TELÉFONO":String(r.telefono||"").trim(),
-      "PACIENTE":String(r.paciente||"").trim().toUpperCase(),"EDAD":r.edad||"","SEXO":String(r.sexo||"").trim().toUpperCase(),
-      "CUPS":String(r.cups||"").trim(),"PROCEDIMIENTO":String(r.procedimiento||"").trim().toUpperCase(),
-      "ESPECIALIDAD":String(r.especialidad||"").trim().toUpperCase(),"ESPECIALISTA":String(r.especialista||"").trim().toUpperCase(),
-      "SALA / QNO":qno,"TIPO DE ATENCIÓN":tipo,"CAMA / UBICACIÓN PROGRAMADA":String(r.cama||"").trim(),
-      "FECHA CITA POP":appointment.fechaCitaPop,"HORA CITA POP":appointment.horaCitaPop,
-      "TIEMPO QX ESTIMADO (MIN)":String(r.tiempoQx||"").trim(),"OBSERVACIONES":String(r.observaciones||"").trim(),
-      "ESTADO ACTUAL":"PROGRAMADO","FUENTE DE PROGRAMACIÓN":"CARGUE RAILWAY",
-      "CÓDIGO SEGUIMIENTO":"SEG-"+date.replace(/-/g,"")+"-"+randomBytes(3).toString("hex").toUpperCase(),
-      "TOKEN SEGUIMIENTO":await uniqueTrackingToken(),"CREADO SEGUIMIENTO":nowBog(),"ÚLTIMA ACTUALIZACIÓN WEB":nowBog()
-    };
-    await saveCasePayload(p);
-    await outbox("PACIENTE",id,"CARGUE_MASIVO",p);await autoNotifyCompanion(s,id,"PROGRAMADO");inserted++;
-  }
-  await audit(s,"CARGUE MASIVO","PROGRAMACIÓN","",inserted+" insertados; "+skipped+" omitidos");
-  return json({ok:true,inserted,skipped,errors:errors.slice(0,50)})
-}
+ if(url.pathname==="/api/bulk"&&req.method==="POST")return json({error:"La carga masiva ya no está disponible. Programe cada caso en la agenda."},410);
  if(url.pathname==="/api/profilaxis-catalog"){
     if(!hasPermission(permissions,"PROFILAXIS_PREQX"))return permissionDenied("PROFILAXIS_PREQX");
     const q=norm(url.searchParams.get("q")||""),esp=norm(url.searchParams.get("especialidad")||"");

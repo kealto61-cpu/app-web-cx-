@@ -1,6 +1,6 @@
 (() => {
  "use strict";
- let hooks,grid=[],format={},sequence=0;
+ let hooks,grid=[],format={},sequence=0,mode="agenda",published=null,revisionSeq=0;
  const $=id=>document.getElementById(id);
  const select=(label,values,selected="")=>[["",label],...values.map(v=>[v,v])].map(([v,k])=>'<option value="'+hooks.esc(v)+'" '+(v===selected?'selected':'')+'>'+hooks.esc(k)+'</option>').join('');
  const set=(id,v)=>{$(id).value=v??''};
@@ -10,7 +10,9 @@
  const confirmWorking=(id,fn)=>async()=>{let b=$(id);if(b.disabled)return;b.disabled=true;try{await fn()}catch(e){status(e.message,'error')}finally{b.disabled=false}};
  function permissions(){
   document.querySelectorAll('[data-program-edit]').forEach(x=>x.hidden=!canEdit());
-  $('programRoomsBtn').hidden=hooks.role()!=='SUPERADMIN';
+  $('programRoomsBtn').hidden=hooks.role()!=='SUPERADMIN'||mode==='published';
+  $('newPatient').hidden=mode==='published';
+  $('programRegistryBtn').hidden=!canEdit()||mode==='published';
   $('programPaspBtn').hidden=!hooks.can('CUIDADOS_POSTOP');
   $('programTemplateGrid').hidden=!format.gridTemplate;
  }
@@ -36,8 +38,31 @@
   const e=hooks.esc;
   $('programGridBody').innerHTML=gridVisible().map(r=>'<tr><td>'+e(r.date)+'</td><td>'+e(r.room)+'</td><td>'+e(r.start)+' a '+e(r.end)+'</td><td>'+e(r.specialist)+'</td><td>'+e(r.specialty)+'</td><td>'+(canEdit()?'<button class="btn soft sm" data-block-edit="'+e(r.id)+'">Editar</button> <button class="btn soft sm" data-block-use="'+e(r.id)+'">Programar</button>':'—')+'</td></tr>').join('')||'<tr><td colspan="6">Sin bloques registrados.</td></tr>';
  }
+ async function loadPublished(revision){
+  const date=$('date').value,k=++revisionSeq;
+  published=null;renderPublished();$('publishedMeta').textContent='Cargando…';
+  try{
+   const data=await hooks.api('/api/programming/publication?date='+encodeURIComponent(date)+(revision?'&revision='+encodeURIComponent(revision):''));
+   if(k!==revisionSeq||date!==$('date').value||mode!=='published')return;
+   published=data;renderPublished();
+  }catch(e){if(k===revisionSeq)$('publishedMeta').textContent=e.message}
+ }
+ function renderPublished(){
+  const pub=published?.publication,e=hooks.esc;
+  $('publishedRevision').innerHTML=(published?.versions||[]).map((v,i)=>'<option value="'+e(v.revision)+'" '+(v.revision===pub?.revision?'selected':'')+'>Rev. '+e(v.revision)+(i===0?' · vigente':'')+'</option>').join('');
+  $('publishedRevision').disabled=!pub;
+  $('publishedMeta').textContent=pub?'Emitido '+pub.issuedAt+' · '+pub.issuedBy+(pub.reason?' · '+pub.reason:''):'No hay programa publicado para esta fecha.';
+  const table=$('publishedTable');let report;
+  if(pub)report=window.QxProgramPrint.buildSchedule({rows:pub.rows,date:pub.date,rooms:pub.rooms,format:{...pub.format,separateRooms:false}});
+  table.querySelector('thead').innerHTML=report?'<tr>'+report.head.map(x=>'<th scope="col">'+e(x)+'</th>').join('')+'</tr>':'';
+  table.querySelector('tbody').innerHTML=report?report.sections.flatMap(x=>x.rows).map(row=>'<tr>'+row.map(x=>'<td>'+e(x??'')+'</td>').join('')+'</tr>').join(''):'';
+  table.hidden=!pub;refresh();
+ }
  function switchPanel(panel){
-  $('programAgenda').hidden=panel!=='agenda';$('programGrid').hidden=panel!=='grid';
+  mode=panel;
+  $('programAgenda').hidden=panel!=='agenda';$('programGrid').hidden=panel!=='grid';$('programPublished').hidden=panel!=='published';
+  $('programmingPrintControls').hidden=panel==='grid';
+  if(panel==='published')loadPublished();else refresh();
   document.querySelectorAll('[data-program-tab]').forEach(x=>{const chosen=x.dataset.programTab===panel;x.classList.toggle('active',chosen);x.setAttribute('aria-pressed',String(chosen))});
   if(panel==='grid'){
    if(!$('programMonth').value)set('programMonth',dateMonth());
@@ -70,7 +95,8 @@
   hooks.open('programMoveModal');
  }
  function clear(){
-  sequence++;grid=[];format={};
+  sequence++;revisionSeq++;grid=[];format={};published=null;mode="agenda";
+  $('publishedTable').querySelector('thead').innerHTML="";$('publishedTable').querySelector('tbody').innerHTML="";$('publishedMeta').textContent="";$('publishedRevision').replaceChildren();
   for(const id of ['programGridBody','programGridStatus','programMoveLabel','programPatientStatus'])$(id).textContent='';
   for(const id of ['registryDocument','registryName','registryPhone','registrySex','programGridSpecialist','programMonth'])set(id,'');
   $('programMoveModal')._record=null;
@@ -83,15 +109,32 @@
  function mount(o){
   hooks=o;
   print=window.QxProgramPrint.mount({
-   getRows:()=>hooks.loaded()?hooks.rows():null,
-   getDate:()=>$('date').value,getRooms:()=>hooks.rooms(),
-   canPrint:()=>hooks.can('PROGRAMACION_VER')||canEdit(),
-   canEdit:()=>hooks.role()==='SUPERADMIN',
-   getFormat:()=>format,
+   getRows:()=>mode==="published"?published?.publication?.rows??null:hooks.loaded()?hooks.rows():null,
+   getDate:()=>$('date').value,getRooms:()=>mode==='published'?published?.publication?.rooms??[]:hooks.rooms(),
+   canPrint:()=>mode!=='grid'&&(mode!=='published'||Boolean(published?.publication))&&(hooks.can('PROGRAMACION_VER')||canEdit()),
+   canEdit:()=>mode==='agenda'&&hooks.role()==='SUPERADMIN',
+   getFormat:()=>mode==='published'?published?.publication?.format??{}:{...format,issueLabel:'BORRADOR · No vigente'},
    saveFormat:async cfg=>{const r=await post('format',cfg);format=r.format;refresh()},
-   getSession:()=>currentSession,printTemplate:window.QxProgramPrintTemplate,onPrint:payload=>post('print',payload)
+   getSession:()=>mode==='published'?published:currentSession,printTemplate:window.QxProgramPrintTemplate,onPrint:payload=>post('print',payload)
   });
   document.querySelectorAll('[data-program-tab]').forEach(b=>b.onclick=()=>switchPanel(b.dataset.programTab));
+  $('publishedRevision').onchange=()=>loadPublished($('publishedRevision').value);
+  $('programPublish').onclick=confirmWorking('programPublish',async()=>{
+   const date=$('date').value;
+   if(!hooks.loaded())throw Error('Espere a que cargue el borrador.');
+   const d=await hooks.api('/api/programming/publication?date='+encodeURIComponent(date));
+   if(date!==$('date').value||mode!=='agenda'||!canEdit())return;
+   const revision=d.versions[0]?.revision||0;
+   $('programPublishModal')._snapshot={date,revision};
+   $('programPublishTitle').textContent=revision?'Publicar nueva revisión':'Publicar programa';
+   $('programPublishLabel').textContent=date+' · Rev. '+(revision+1)+(revision?' · La anterior seguirá en el historial.':'');
+   set('publishReason','');hooks.open('programPublishModal');
+  });
+  $('programPublishConfirm').onclick=confirmWorking('programPublishConfirm',async()=>{
+   const data=$('programPublishModal')._snapshot;if(!data||data.date!==$('date').value)throw Error('La fecha cambió. Abra de nuevo el programa.');
+   const r=await post('publication',{date:data.date,expectedRevision:data.revision,reason:$('publishReason').value});
+   hooks.close('programPublishModal');switchPanel('published');status('Programa publicado. Rev. '+r.revision+'.');
+  });
   $('programRegistryBtn').onclick=openRegistry;
   $('programPaspBtn').onclick=()=>hooks.goPasp();
   $('programRegistryFind').onclick=confirmWorking('programRegistryFind',async()=>{
@@ -156,5 +199,5 @@
   refresh();
  }
  let currentSession=null;
- window.QxProgrammingWorkspace={mount,refresh,clear(){clear();currentSession=null},enter(s){refresh();if(currentSession!==s){currentSession=s;readFormat();switchPanel('agenda')}}};
+ window.QxProgrammingWorkspace={mount,refresh,clear(){clear();currentSession=null},enter(s){refresh();if(currentSession!==s){currentSession=s;readFormat();switchPanel('agenda')}else if(mode==='published'&&published?.publication?.date!==$('date').value){loadPublished()}}};
 })();

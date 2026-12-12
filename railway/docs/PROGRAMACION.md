@@ -8,6 +8,9 @@ El código del PASP ya contiene las 70 columnas de la matriz institucional, regi
 
 ## Uso
 
+La agenda se construye en la aplicación, caso por caso. No está disponible la carga masiva. El retiro no borra agendas, pacientes ni adjuntos históricos.
+
+- **Programa publicado:** copia fija del borrador con revisión y fecha de emisión. Las revisiones anteriores siguen consultables. Las correcciones del borrador no cambian copias emitidas. La publicación documental no cambia los estados del tablero operativo.
 - **Agenda diaria:** el selector general fija la fecha. Imprimir todos, seleccionar un quirófano para imprimirlo por separado, o sacar un PDF institucional. Sin plantilla, el navegador permite imprimir o guardar como PDF. Por defecto se excluyen cancelados y no se imprimen números de documento.
 - **Base de pacientes:** buscar por documento completo, reutilizar datos de una ficha o de una cirugía anterior, o guardar/actualizar la ficha independientemente de la cirugía. Se guardan nombre, documento, teléfono y sexo; no se copia la edad de una cita anterior.
 - **Malla de especialistas:** seleccionar mes, registrar bloques por sala, médico y hora; se puede repetir el mismo día de la semana hasta fin de mes. Un cruce en cualquiera de las fechas rechaza la serie completa. El botón Programar en un bloque prellena sala, médico, fecha y hora, sin crear el caso automáticamente.

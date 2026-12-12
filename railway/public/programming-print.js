@@ -94,7 +94,7 @@
     }
     const sections=groups.size?[...groups].map(([name,list])=>({name,rows:table(list)})):
       [{name:room||"Todos los quirófanos",rows:table(ordered)}];
-    return {title:config.title,institution:config.institution,code:config.code,version:config.version,publishedDate:dateLabel(config.publishedDate),date:dateLabel(date),meta:ordered.length+" caso"+(ordered.length===1?"":"s"),head:config.columns.map(key=>columns[key]),sections,paper:config.paper,orientation:config.orientation,color:config.color,confidential:true};
+    return {title:config.title,institution:config.institution,code:config.code,version:config.version,publishedDate:dateLabel(config.publishedDate),date:dateLabel(date),issueLabel:tidy(format?.issueLabel,160),meta:ordered.length+" caso"+(ordered.length===1?"":"s"),head:config.columns.map(key=>columns[key]),sections,paper:config.paper,orientation:config.orientation,color:config.color,confidential:true};
   }
   function buildGrid({rows=[],month,format}={}){
     const config=normalizedFormat(format||currentFormat?.()||readFormat());
@@ -143,6 +143,7 @@
       }
       if(model.institution)header.append(elem("p",model.institution));
       header.append(elem("h1",model.title),elem("p",[model.date,model.meta].filter(Boolean).join(" · ")));
+      if(model.issueLabel)header.append(elem("p",model.issueLabel,"qx-print-issue"));
       page.append(header);
       if(section.name)page.append(elem("h2",section.name));
       if(section.rows.length){

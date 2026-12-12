@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 // Additive programming workspace; the legacy operational board remains authoritative for cases.
 const SESSION_ROLE = 'PROGRAMACION_VER';
 const EDIT_ROLE = 'PROGRAMACION_EDITAR';
@@ -13,6 +14,15 @@ create table if not exists qx_program_slot(
  specialty text not null default '', start_time text not null, end_time text not null
 );
 create index if not exists qx_program_slot_day_idx on qx_program_slot(day, room, start_time);
+create table if not exists qx_program_publication_template(
+ digest text primary key, data jsonb not null
+);
+create table if not exists qx_program_publication(
+ day text not null, revision integer not null, issued_at text not null,
+ issued_by text not null, reason text not null default '', snapshot jsonb not null,
+ template_digest text references qx_program_publication_template(digest),
+ primary key(day,revision)
+);
 `;
 export const PROGRAM_COLUMNS = ['hora','paciente','documento','procedimiento','cups','especialidad','especialista','qno','tipoAtencion','tiempoQx','estado','recursos','observaciones','cama'];
 export const programDefaults = {title:'Programa quirúrgico',institution:'',code:'',version:'',publishedDate:'',gridTitle:'Malla de especialistas',gridCode:'',gridVersion:'',gridPublishedDate:'',orientation:'landscape',color:'#293b55',paper:'letter',includeCancelled:false,separateRooms:true,columns:['hora','paciente','procedimiento','especialista','qno'],template:null,gridTemplate:null};
@@ -82,6 +92,50 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   await sql.unsafe('insert into qx_system_config(param,payload) values($1,$2::jsonb) on conflict(param) do update set payload=excluded.payload,updated_at=now()',[formatKey,JSON.stringify(stored)]);
   await audit(s,'ACTUALIZAR FORMATO','PROGRAMACIÓN','','Identidad y formato de impresión');
   return json({ok:true,format,canConfigure:true});
+ }
+ if(p==='publication'){
+  const b=read?{}:await body(req);
+  const day=read?url.searchParams.get('date')||'':bounded(b?.date,16);
+  if(!isProgramDay(day))return json({error:'Seleccione una fecha válida.'},400);
+  const history=async(db=sql)=>await db.unsafe('select revision,issued_at as "issuedAt",issued_by as "issuedBy",reason from qx_program_publication where day=$1 order by revision desc',[day]);
+  if(read){
+   const versions=await history(),selected=Number(url.searchParams.get('revision')||versions[0]?.revision||0);
+   if(!versions.length)return json({versions,publication:null});
+   if(!Number.isSafeInteger(selected)||selected<1)return json({error:'Revisión inválida.'},400);
+   const result=await sql.unsafe(`select p.revision,p.issued_at as "issuedAt",p.issued_by as "issuedBy",p.reason,p.snapshot,t.data as template
+    from qx_program_publication p left join qx_program_publication_template t on t.digest=p.template_digest where p.day=$1 and p.revision=$2`,[day,selected]);
+   const found=result[0];
+   if(!found)return json({error:'No existe esa revisión.'},404);
+   const {snapshot,template,...metadata}=found;
+   return json({versions,publication:{...metadata,...snapshot,format:{...snapshot.format,template:template||null}}});
+  }
+  if(req.method!=='POST')return json({error:'Método no permitido.'},405);
+  const reason=bounded(b?.reason,300),expected=b?.expectedRevision;
+  if(!Number.isSafeInteger(expected)||expected<0)return json({error:'Actualice el programa publicado antes de continuar.'},400);
+  const current=await readSystemConfig(formatKey,programDefaults),format=normalizeProgramFormat(current)||programDefaults;
+  const {template,gridTemplate,...print}=format,rooms=(await operationalConfig()).qnos,issuedAt=nowBog(),issuedBy=bounded(s.name||s.user,120);
+  const result:any=await sql.begin(async(tx:any)=>{
+   await tx.unsafe('lock table qx_program_publication in share row exclusive mode');
+   const previous=(await history(tx))[0];
+   if(Number(previous?.revision||0)!==expected)return {status:409,error:'Ya se publicó otra revisión. Actualice antes de publicar.'};
+   if(previous&&!reason)return {status:400,error:'Indique el motivo de la nueva revisión.'};
+   const source=await tx.unsafe('select payload from qx_cases where surgery_date=$1 order by surgery_time,case_id',[day]);
+   const cases=source.map((r:any)=>mapCase(r.payload)).filter((c:any)=>format.includeCancelled||c.estado!=='CANCELADO');
+   if(!cases.length)return {status:400,error:'No hay casos para publicar en esa fecha.'};
+   const revision=expected+1;
+   // Keep only the print view and stable routing information; never snapshot tracking tokens or attachments.
+   const keys=[...new Set(['fecha','hora','paciente','procedimiento','especialista','qno','estado',...print.columns])];
+   const rows=cases.map((c:any)=>Object.fromEntries(keys.map(k=>[k,c[k]??''])));
+   const snapshot={date:day,rooms,format:{...print,issueLabel:'Rev. '+revision+' · Emitido '+issuedAt},rows};
+   const templateJson=template?JSON.stringify(template):null;
+   const digest=templateJson?createHash('sha256').update(templateJson).digest('hex'):null;
+   if(digest)await tx.unsafe('insert into qx_program_publication_template(digest,data) values($1,$2::jsonb) on conflict do nothing',[digest,templateJson]);
+   await tx.unsafe('insert into qx_program_publication(day,revision,issued_at,issued_by,reason,snapshot,template_digest) values($1,$2,$3,$4,$5,$6::jsonb,$7)',[day,revision,issuedAt,issuedBy,reason,JSON.stringify(snapshot),digest]);
+   return {revision};
+  });
+  if(result.error)return json({error:result.error},result.status);
+  await audit(s,'PUBLICAR PROGRAMA','PROGRAMACIÓN','',day+' · Rev. '+result.revision);
+  return json({ok:true,revision:result.revision},201);
  }
  if(p==='patient'){
   if(!canEdit)return permissionDenied(EDIT_ROLE);

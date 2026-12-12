@@ -11,7 +11,7 @@ function reader(file:string){
   const headers=between('function scheduleHeaderField(', 'async function schedulePdfGeometry(');
   const row=between('function scheduleDurationMinutes(', 'function schedulePdfPageRows(');
   const pdf=between('function splitPdfPatientBlocks(', 'async function parsePdfBulk(');
-  const mappings=between('const fields={', 'function bulkFieldInput(');
+  const mappings=between('const fields={', file.includes('public')?'function hasUiPermission(':'function bulkFieldInput(');
   const context=vm.createContext({Date,URL,location:{origin:'https://example.invalid'},pdfScheduleMarker:'[[QX_TABLA_FILA]]'});
   vm.runInContext(helpers+headers+row+pdf+mappings,context);
   return context;
@@ -48,4 +48,12 @@ test('API de programación preserva cita opcional y rechaza datos inválidos',()
   expect(validateProgrammingAppointment({fechaCitaPop:'2026-10-15',horaCitaPop:'08:45'})).toEqual({fechaCitaPop:'2026-10-15',horaCitaPop:'08:45'});
   expect(validateProgrammingAppointment({fechaCitaPop:'2026-02-30'}).error).toContain('Fecha');
   expect(validateProgrammingAppointment({horaCitaPop:'25:00'}).error).toContain('Hora');
+});
+
+test('Railway retira la carga masiva de Programación, sin quitar el lector individual',()=>{
+  const html=readFileSync('public/index.html','utf8'), server=readFileSync('server.ts','utf8');
+  expect(html).not.toMatch(/id="bulk(?:Modal|Open|Import)"|api\/bulk/);
+  expect(html).toContain('window.CxOrderReader.show');
+  expect(server).toMatch(/\/api\/bulk[^\n]+410/);
+  expect(server).toContain('PATIENT_NEW');
 });
