@@ -23,7 +23,7 @@ class Element {
 }
 function fixture(){
  const doc={elements:new Map(),getElementById(id){return this.elements.get(id)||null;},createElement(){return new Element(this);},querySelectorAll(){return[];},addEventListener(){}};
- const ids='view-especialistas view-programacion programGrid qxSpecAvailable qxSpecMine qxSpecOffers qxSpecInbox qxSpecManageRefresh qxSpecManageOpen qxSpecManage qxSpecBid qxSpecSendBid qxSpecBidStart qxSpecBidEnd qxSpecBidForm qxSpecOfferForm qxSpecOfferDate qxSpecOfferRoom qxSpecMonth qxSpecManageMonth qxSpecManageStatus programMonth date userModal uRole uJob uUsername uPin uForceChange';
+ const ids='view-especialistas view-programacion programGrid qxSpecAvailable qxSpecClearSelection qxSpecSendSelection qxSpecSelectionCount qxSpecStatus qxSpecMine qxSpecOffers qxSpecInbox qxSpecManageRefresh qxSpecManageOpen qxSpecManage qxSpecBid qxSpecSendBid qxSpecBidStart qxSpecBidEnd qxSpecBidForm qxSpecOfferForm qxSpecOfferDate qxSpecOfferRoom qxSpecMonth qxSpecDay qxSpecPatientsMonth qxSpecRequestsPane qxSpecProgramPane qxSpecPatientsPane qxSpecManageMonth qxSpecManageStatus programMonth date userModal uRole uJob uUsername uPin uForceChange';
  for(const id of ids.split(' ')){const e=doc.createElement();e.id=id;e.parent=doc.createElement();e.parent.label=doc.createElement();}
  for(const [key,value] of [['uJob','Cargo o especialidad'],['uPin','PIN inicial']])doc.getElementById(key).parent.label.textContent=value;
  for(const id of ['qxSpecAssigned','qxSpecProgramRows']){const e=doc.createElement();e.id=id;}
@@ -38,15 +38,18 @@ function fixture(){
  const api=async(url,options)=>{
   calls.push({url,options});
   if(url.endsWith('/notifications'))return {pending:[{month:'2027-02',total:2},{month:'2027-03',total:1}],total:3};
-  if(options?.method==='POST')return {ok:true};
+  if(options?.method==='POST')return {ok:true,created:2};
   const month=new URL(url,'https://qx.test').searchParams.get('month');
+  if(url.includes('/availability')&&url.includes('2030-01'))return {slots:[
+   {date:'2030-01-12',start:'07:00',end:'10:00'},{date:'2030-01-14',start:'14:00',end:'17:00'}
+  ],unavailable:[{date:'2030-01-12',start:'10:00',end:'12:00'}],today:'2030-01-01',requests:[]};
   return {slots:[],requests:month==='2027-02'?february:month==='2027-03'?march:january,today:'2027-01-01',rooms:['QNO 1']};
  };
  const context=vm.createContext({document:doc,window,MutationObserver:class{observe(){}},Option:class{constructor(text,value){this.text=text;this.value=value;}},setTimeout,clearTimeout,URL});
  vm.runInContext(asset,context);
  let gridRefreshes=0;
  window.QxSpecialistAvailability.mount({api,esc,alert(){},refreshGrid(){gridRefreshes++;}});
- return {calls,doc,byId:id=>doc.getElementById(id),get refreshes(){return gridRefreshes;}};
+ return {calls,doc,window,byId:id=>doc.getElementById(id),get refreshes(){return gridRefreshes;}};
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 test('Malla notifications open from the current form, choose pending month, filter, and decide cancellation',async()=>{
@@ -70,4 +73,18 @@ test('Malla notifications open from the current form, choose pending month, filt
  $('qxSpecInboxFilter').value='request';$('qxSpecInboxFilter').onchange();
  assert.match($('qxSpecInbox').innerHTML,/Solicitud marzo/);
  $('qxSpecManage').close();assert.equal($('qxSpecManage').open,false);
+});
+
+test('malla del especialista marca gris el tramo no disponible y envía dos horarios en una sola solicitud',async()=>{
+ const f=fixture(),$=f.byId;
+ f.window.QxSpecialistAvailability.enter();
+ $('qxSpecMonth').value='2030-01';$('qxSpecMonth').onchange();await tick();
+ const calendar=$('qxSpecAvailable').children[0];
+ assert.match(calendar.children.map(x=>x.innerHTML).join(' '),/qx-spec-unavailable">10:00–12:00/);
+ for(const i of ['0','1'])$('qxSpecAvailable').onclick({target:{closest:()=>({dataset:{bid:i}})}});
+ assert.equal($('qxSpecSelectionCount').textContent,'2 cupos seleccionados');
+ $('qxSpecSendSelection').onclick();await tick();
+ assert.deepEqual(f.calls.filter(x=>x.options?.method==='POST').map(x=>JSON.parse(x.options.body)),[{selections:[
+  {date:'2030-01-12',start:'07:00',end:'10:00'},{date:'2030-01-14',start:'14:00',end:'17:00'}
+ ]}]);
 });

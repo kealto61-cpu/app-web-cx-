@@ -55,16 +55,17 @@ export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
  const accountName=String(d.account?.payload?.['NOMBRE']||'').trim(),isAnesthetist=anesthesia(d.account?.payload?.['SERVICIO']);
  if(req.method==='GET'&&path==='program'){
   if(!specialist)return json({error:'Esta vista corresponde al especialista.'},403);
-  const month=url.searchParams.get('month')||'';
-  if(!isProgramDay(month+'-01'))return json({error:'Seleccione un mes válido.'},400);
+  const day=url.searchParams.get('date')||'',month=day?day.slice(0,7):url.searchParams.get('month')||'';
+  if(day?!isProgramDay(day):!isProgramDay(month+'-01'))return json({error:'Selecciona una fecha válida.'},400);
+  const pattern=day||month+'-%';
+  const ownership="(slot.specialist_uid=$2 or (coalesce(slot.specialist_uid,'')='' and exists (select 1 from qx_specialist_bid b where b.slot_id=slot.id and b.uid=$2 and b.status='APROBADA')))";
   const rows=await sql.unsafe(`select p.day,p.revision,p.snapshot from qx_program_publication p
    join (select day,max(revision) as revision from qx_program_publication where day like $1 group by day) current_revision
-    on current_revision.day=p.day and current_revision.revision=p.revision
-   where exists (select 1 from qx_specialist_bid b join qx_program_slot slot on slot.id=b.slot_id where b.uid=$2 and b.status='APROBADA' and slot.day=p.day)
-   order by p.day`,[month+'-%',s.uid]);
+   on current_revision.day=p.day and current_revision.revision=p.revision
+   where exists (select 1 from qx_program_slot slot where slot.day=p.day and ${ownership})
+   order by p.day`,[pattern,s.uid]);
   const own=await sql.unsafe(`select slot.day,slot.room,slot.specialist,slot.specialty,slot.start_time,slot.end_time
-   from qx_specialist_bid b join qx_program_slot slot on slot.id=b.slot_id
-   where b.uid=$1 and b.status='APROBADA' and slot.day like $2`,[s.uid,month+'-%']);
+   from qx_program_slot slot where slot.day like $1 and ${ownership}`,[pattern,s.uid]);
   const program=rows.flatMap((p:any)=>(Array.isArray(p.snapshot?.rows)?p.snapshot.rows:[])
    .filter((c:any)=>{
      if(c.fecha!==p.day||['CANCELADO','CANCELADA'].includes(normalize(c.estado)))return false;
@@ -91,14 +92,21 @@ export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
   const [offers,requests,busy]=await Promise.all([
    sql.unsafe('select * from qx_specialist_offer where day like $1 order by day,start_time,room',[prefix]),
    admin?sql.unsafe(detailQuery+userFields+joins+' left join '+userTable+' u on u.user_id=b.uid where o.day like $1 order by case when b.status=\'PENDIENTE\' then 0 else 1 end,o.day,b.start_time,b.submitted_at',[prefix]):
-    sql.unsafe(`select b.id,o.day as date,coalesce(sl.room,nullif(b.assigned_room,''),'') as room,b.start_time as start,b.end_time as end,b.status,b.reason,b.cancel_status as "cancelStatus",b.cancel_reason as "cancelReason",b.cancel_response as "cancelResponse"`+joins+' where o.day like $1 and b.uid=$2 order by o.day,b.start_time',[prefix,s.uid]),
+    sql.unsafe(`select b.id,o.day as date,coalesce(sl.room,nullif(b.assigned_room,''),'') as room,b.start_time as start,b.end_time as end,b.status,b.reason,b.cancel_status as "cancelStatus",b.cancel_reason as "cancelReason",b.cancel_response as "cancelResponse",
+    coalesce(b.status='APROBADA' and b.cancel_status<>'PENDIENTE' and (sl.day>$3 or (sl.day=$3 and sl.start_time>$4)),false) as "canCancel"`+joins+' where o.day like $1 and b.uid=$2 order by o.day,b.start_time',[prefix,s.uid,today,now]),
    specialist?Promise.all([busyFor(sql,prefix,false,mapCase),d.otherBusy?.(prefix,accountName)||[]]).then(x=>x.flat()):[]
   ]);
+  const ownPending=requests.filter((r:any)=>r.status==='PENDIENTE').map((r:any)=>({day:r.date,room:'',specialist:accountName,...range(r.start,r.end)}));
+  const publishedOffers=offers.filter((o:any)=>o.open&&o.day>=today&&rooms.includes(o.room));
+  const distinct=(entries:any[])=>[...new Map(entries.map(r=>[[r.date,r.start,r.end].join('|'),r])).values()];
   const slots=admin?offers.map((o:any)=>({id:o.id,date:o.day,room:o.room,start:o.start_time,end:o.end_time,open:o.open})):
-   [...new Map(offers.filter((o:any)=>o.open&&o.day>=today&&rooms.includes(o.room))
-    .flatMap((o:any)=>available(o,busy,accountName,today,now,isAnesthetist).map(r=>({date:o.day,start:clock(r.start),end:clock(r.end)})))
-    .map((r:any)=>[[r.date,r.start,r.end].join('|'),r])).values()];
-  return json({slots,requests,rooms:admin?rooms:undefined,today,month});
+   distinct(publishedOffers.flatMap((o:any)=>available(o,[...busy,...ownPending],accountName,today,now,isAnesthetist).map(r=>({date:o.day,start:clock(r.start),end:clock(r.end)}))));
+  // The specialist receives only date/time availability, never room, names or case details.
+  const freeByDay=new Map<string,Range[]>();
+  if(specialist)for(const r of slots){const ranges=freeByDay.get(r.date)||[];ranges.push(range(r.start,r.end));freeByDay.set(r.date,ranges);}
+  const unavailable=specialist?distinct(publishedOffers.flatMap((o:any)=>freeFragments(range(o.start_time,o.end_time),freeByDay.get(o.day)||[])
+   .map(r=>({date:o.day,start:clock(r.start),end:clock(r.end)})))):undefined;
+  return json({slots,requests,unavailable,rooms:admin?rooms:undefined,today,month});
  }
  if(req.method!=='POST')return json({error:'Método no permitido.'},405);
  const origin=req.headers.get('origin');
@@ -134,33 +142,41 @@ export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
   await audit(s,'ABRIR FRANJAS','MALLA DE ESPECIALISTAS','',room+' · '+dates.join(', '));return json({ok:true,...created},201);
  }
  if(path==='requests'&&specialist){
-  const multiple=Object.hasOwn(b||{},'dates'),input=multiple?b.dates:[b?.date];
-  const start=limit(b?.start,5),end=limit(b?.end,5),r=range(start,end);
-  if(!Array.isArray(input)||!input.length||input.length>31||!(r.start<r.end)||!accountName||b?.room||b?.offerId)
-   return json({error:'Seleccione hasta 31 fechas y un horario. Programación asigna el quirófano.'},400);
-  const days=[...new Set(input.map((v:unknown)=>limit(v,10)))].sort();
-  if(days.some(day=>!isProgramDay(day)||day<today||(day===today&&start<=now)))
-   return json({error:'Seleccione fechas válidas y un horario futuro.'},400);
+  const different=Object.hasOwn(b||{},'selections'),multiple=different||Object.hasOwn(b||{},'dates');
+  const input=different?b.selections:(Array.isArray(b?.dates)?b.dates:[b?.date]).map((date:unknown)=>({date,start:b?.start,end:b?.end}));
+  if(!Array.isArray(input)||!input.length||input.length>62||(!different&&input.length>31)||!accountName||b?.room||b?.offerId)
+   return json({error:'Selecciona hasta 62 cupos. Programación asigna el quirófano.'},400);
+  const selected=input.map((v:any)=>({day:limit(v?.date,10),start:limit(v?.start,5),end:limit(v?.end,5),invalid:!!(v?.room||v?.offerId)}));
+  if(selected.some(e=>e.invalid||!isProgramDay(e.day)||e.day<today||(e.day===today&&e.start<=now)||!(programMinute(e.start)<programMinute(e.end))))
+   return json({error:'Selecciona fechas válidas y horarios futuros, sin asignar quirófano.'},400);
+  const choices=[...new Map(selected.map(e=>[[e.day,e.start,e.end].join('|'),e])).values()].sort((a,b)=>a.day.localeCompare(b.day)||a.start.localeCompare(b.start));
+  if(choices.some((e,i)=>i>0&&choices[i-1].day===e.day&&choices[i-1].end>e.start))
+   return json({error:'No puedes solicitar horarios que se cruzan.'},400);
   const result=await sql.begin(async(tx:any)=>{
-   const entries:{day:string;offer?:string;id:string;repeated?:boolean}[]=[];
-   // Validate the entire batch before writing. Sorted date locks avoid deadlocks.
-   for(const day of days){
+   const entries:{day:string;start:string;end:string;offer?:string;id:string;repeated?:boolean}[]=[];
+   for(const day of [...new Set(choices.map(e=>e.day))]){
     const offers=await tx.unsafe('select * from qx_specialist_offer where day=$1 and open order by id for update',[day]);
-    const dup=await tx.unsafe("select b.id from qx_specialist_bid b join qx_specialist_offer o on o.id=b.offer_id where b.uid=$1 and o.day=$2 and b.start_time=$3 and b.end_time=$4 and b.status='PENDIENTE'",[s.uid,day,start,end]);
-    if(dup.length){entries.push({day,id:dup[0].id,repeated:true});continue;}
-    const busy=await busyFor(tx,day,true,mapCase),cross=await d.across?.(tx,{fecha:day,hora:start,end,especialista:accountName});
-    if(cross)return {error:day+': '+cross};
-    const o=offers.find((x:any)=>rooms.includes(x.room)&&available(x,busy,accountName,today,now,isAnesthetist).some(a=>a.start<=r.start&&a.end>=r.end));
-    if(!o)return {error:day+': ese horario ya no está disponible o se cruza con un turno suyo.'};
-    entries.push({day,offer:o.id,id:randomUUID()});
+    const pending=await tx.unsafe("select b.id,b.start_time,b.end_time from qx_specialist_bid b join qx_specialist_offer o on o.id=b.offer_id where b.uid=$1 and o.day=$2 and b.status='PENDIENTE'",[s.uid,day]);
+    const busy=await busyFor(tx,day,true,mapCase);
+    for(const {start,end} of choices.filter(e=>e.day===day)){
+     const dup=pending.find((v:any)=>v.start_time===start&&v.end_time===end);
+     if(dup){entries.push({day,start,end,id:dup.id,repeated:true});continue;}
+     const r=range(start,end);
+     if(pending.some((v:any)=>intersects(r,range(v.start_time,v.end_time))))return {error:day+': ese horario se cruza con una solicitud pendiente.'};
+     const cross=await d.across?.(tx,{fecha:day,hora:start,end,especialista:accountName});
+     if(cross)return {error:day+': '+cross};
+     const offer=offers.find((x:any)=>rooms.includes(x.room)&&available(x,busy,accountName,today,now,isAnesthetist).some(a=>a.start<=r.start&&a.end>=r.end));
+     if(!offer)return {error:day+': ese horario ya no está disponible o se cruza con un turno suyo.'};
+     entries.push({day,start,end,offer:offer.id,id:randomUUID()});
+    }
    }
-   for(const e of entries)if(e.offer)await tx.unsafe('insert into qx_specialist_bid(id,offer_id,uid,start_time,end_time) values($1,$2,$3,$4,$5)',[e.id,e.offer,s.uid,start,end]);
+   for(const e of entries)if(e.offer)await tx.unsafe('insert into qx_specialist_bid(id,offer_id,uid,start_time,end_time) values($1,$2,$3,$4,$5)',[e.id,e.offer,s.uid,e.start,e.end]);
    return {entries};
   });
   if(result.error)return json(result,409);
   const added=result.entries.filter((e:any)=>!e.repeated);
-  for(const e of added)await audit(s,'POSTULAR FRANJA','MALLA DE ESPECIALISTAS',e.id,e.day+' '+start+'–'+end);
-  const response=multiple?{requests:result.entries.map(({day,id,repeated}:any)=>({date:day,id,repeated:Boolean(repeated)})),created:added.length}:{id:result.entries[0].id,...(added.length?{}:{repeated:true})};
+  for(const e of added)await audit(s,'POSTULAR FRANJA','MALLA DE ESPECIALISTAS',e.id,e.day+' '+e.start+'–'+e.end);
+  const response=multiple?{requests:result.entries.map(({day,id,repeated,start,end}:any)=>({date:day,id,repeated:Boolean(repeated),...(different?{start,end}:{})})),created:added.length}:{id:result.entries[0].id,...(added.length?{}:{repeated:true})};
   return json({ok:true,...response},added.length?201:200);
  }
  if(path==='cancel-request'&&specialist){
@@ -234,7 +250,7 @@ export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
    const cross=await d.across?.(tx,{fecha:o.day,hora:r.start_time,end:r.end_time,especialista:profile.NOMBRE});
    if(cross)return {error:cross,code:409};
    const key=randomUUID();
-   await tx.unsafe('insert into qx_program_slot(id,day,room,specialist,specialty,start_time,end_time) values($1,$2,$3,$4,$5,$6,$7)',[key,o.day,room,String(profile.NOMBRE).trim().toUpperCase(),String(profile.SERVICIO||'').trim().toUpperCase(),r.start_time,r.end_time]);
+   await tx.unsafe('insert into qx_program_slot(id,day,room,specialist,specialty,start_time,end_time,specialist_uid) values($1,$2,$3,$4,$5,$6,$7,$8)',[key,o.day,room,String(profile.NOMBRE).trim().toUpperCase(),String(profile.SERVICIO||'').trim().toUpperCase(),r.start_time,r.end_time,r.uid]);
    await tx.unsafe("update qx_specialist_bid set status='APROBADA',slot_id=$2,decided_at=now(),decided_by=$3,assigned_room=$4 where id=$1",[id,key,s.user,room]);
    return {slotId:key};
   });

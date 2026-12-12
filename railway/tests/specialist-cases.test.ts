@@ -11,7 +11,7 @@ test('cita dos horas antes, incluida la medianoche',()=>{
 test('solo la cuenta vinculada ve el caso y sus soportes; cancelar revoca acceso',async()=>{
  const engine=new PGlite(),sql=pgliteAdapter(engine);
  try {
-  await sql.unsafe('create table qx_cases(case_id text,surgery_date text,surgery_time text,payload jsonb); create table case_attachments(id uuid primary key,case_id text,original_name text,size_bytes int,content_base64 text,upload_context text,created_at timestamptz default now());'+programmingSchema+clinicalFileReviewSchema);
+  await sql.unsafe('create table qx_cases(case_id text,surgery_date text,surgery_time text,payload jsonb); create table case_attachments(id uuid primary key,case_id text,original_name text,mime_type text,size_bytes int,content_base64 text,upload_context text,created_at timestamptz default now());'+programmingSchema+clinicalFileReviewSchema);
   await sql.unsafe("insert into qx_program_slot(id,day,room,start_time,end_time,specialist,specialty,specialist_uid) values('slot','2027-01-01','QNO 1','07:00','12:00','ANA DEMO','UROLOGÍA','uid-a')");
   const c={id:'case',fecha:'2027-01-01',hora:'08:00',qno:'QNO 1',estado:'PROGRAMADO',especialidad:'UROLOGÍA',especialista:'ANA DEMO',paciente:'Paciente ficticio',procedimiento:'Uno',tiempoQx:45,'SALA / QNO':'QNO 1',codigo:'NO EXPONER'};
   await sql.unsafe('insert into qx_cases values($1,$2,$3,$4::jsonb)',[c.id,c.fecha,c.hora,JSON.stringify(c)]);

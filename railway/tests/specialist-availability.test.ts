@@ -78,11 +78,13 @@ test('Programación asigna sala y decide cancelación, con notificación y prote
  expect((await call(admin,'decision',{id,action:'approve'})).status).toBe(400);
  expect((await call(admin,'decision',{id,action:'approve',room:'QNO 2'})).status).toBe(200);
  const my=async()=> (await availability(a)).data.requests.find((r:any)=>r.id===id);
- expect(await my()).toMatchObject({room:'QNO 2',status:'APROBADA'});
+ expect(await my()).toMatchObject({room:'QNO 2',status:'APROBADA',canCancel:true});
+ const started=(await call(a,'availability?month=2026-12',undefined,{nowBog:()=>date+' 23:00:00'})).data.requests.find((r:any)=>r.id===id);
+ expect(started.canCancel).toBe(false);
  expect((await call(b,'cancel-request',{id,reason:'Ajeno'})).status).toBe(409);
  expect((await call(a,'cancel-request',{id,reason:'Imprevisto'})).status).toBe(201);
  expect((await call(a,'cancel-request',{id,reason:'Duplicado'})).status).toBe(409);
- expect(await my()).toMatchObject({room:'QNO 2',status:'APROBADA',cancelStatus:'PENDIENTE'});
+ expect(await my()).toMatchObject({room:'QNO 2',status:'APROBADA',cancelStatus:'PENDIENTE',canCancel:false});
  expect((await availability(admin)).data.requests.find((r:any)=>r.id===id)).toMatchObject({cancelReason:'Imprevisto',cancelStatus:'PENDIENTE'});
  await sql.unsafe('insert into qx_cases values ($1,$2::jsonb)',[date,JSON.stringify({fecha:date,hora:start,tiempoQx:60,estado:'PROGRAMADO',qno:'QNO 2'})]);
  expect((await call(admin,'cancel-decision',{id,action:'approve'})).status).toBe(409);
@@ -107,4 +109,23 @@ test('varias fechas en un solo envío, sin parciales, con aprobación independie
  expect((await batch([first,second])).data.created).toBe(0);
  expect((await call(admin,'decision',{id:one.id,action:'approve',room:'QNO 1'})).status).toBe(200);
  expect((await availability(a)).data.requests.find((r:any)=>r.id===two.id).status).toBe('PENDIENTE');
+});
+
+test('calendario mensual: muestra tramos ocupados sin datos privados y envía horarios distintos juntos',async()=>{
+ const first='2027-01-14',second='2027-01-15';
+ await open(first,'QNO 1','07:00','13:00');await open(second,'QNO 1','10:00','15:00');
+ await sql.unsafe('insert into qx_cases values ($1,$2::jsonb)',[first,JSON.stringify({fecha:first,hora:'08:00',tiempoQx:60,estado:'PROGRAMADO',paciente:'Caso privado',qno:'QNO 1'})]);
+ const calendar=(await availability(a,'2027-01')).data;
+ expect(calendar.unavailable).toEqual([{date:first,start:'08:00',end:'09:00'}]);
+ expect(JSON.stringify(calendar.unavailable)).not.toMatch(/Caso privado|QNO/);
+ const x={date:first,start:'07:00',end:'08:00'},y={date:second,start:'10:00',end:'13:30'};
+ const send=(selections:any[])=>call(a,'requests',{selections});
+ expect((await send([x,{date:first,start:'07:15',end:'08:00'}])).status).toBe(400);
+ expect((await send([x,{...y,start:'09:00'}])).status).toBe(409);
+ expect((await availability(a,'2027-01')).data.requests).toEqual([]);
+ const sent=await send([x,y]);expect(sent.status).toBe(201);expect(sent.data.created).toBe(2);
+ expect(sent.data.requests.map(({date,start,end}:any)=>({date,start,end}))).toEqual([x,y]);
+ expect((await send([x,y])).data.created).toBe(0);
+ expect((await call(admin,'decision',{id:sent.data.requests[0].id,action:'approve',room:'QNO 1'})).status).toBe(200);
+ expect((await availability(a,'2027-01')).data.requests.map((r:any)=>r.status)).toEqual(['APROBADA','PENDIENTE']);
 });

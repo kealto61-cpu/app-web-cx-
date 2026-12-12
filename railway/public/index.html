@@ -751,21 +751,38 @@ header .logo{
 <p id="programGridStatus" aria-live="polite"></p><div class="panel table-wrap"><table><thead><tr><th>Fecha</th><th>Quirófano</th><th>Horario</th><th>Especialista</th><th>Especialidad</th><th>Acciones</th></tr></thead><tbody id="programGridBody"></tbody></table></div>
 </div></section>
 <section class="view" id="view-especialistas">
- <div class="hero qx-specialist-pane"><h2>Mis turnos quirúrgicos</h2><label>Mes <input type="month" id="qxSpecMonth"></label></div>
- <p id="qxSpecStatus" role="status"></p>
- <section class="panel qx-specialist-pane"><h3>Horarios disponibles</h3>
-  <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Quirófano</th><th>Horario</th><th>Acción</th></tr></thead><tbody id="qxSpecAvailable"></tbody></table></div>
+ <div class="hero qx-specialist-pane"><h2>Portal del especialista</h2></div>
+ <nav class="qx-spec-modules" aria-label="Módulos del especialista">
+  <button type="button" class="btn soft sm" data-spec-panel="requests" aria-controls="qxSpecRequestsPane" aria-pressed="true">Solicitud de turnos</button>
+  <button type="button" class="btn soft sm" data-spec-panel="program" aria-controls="qxSpecProgramPane" aria-pressed="false">Programa del día</button>
+  <button type="button" class="btn soft sm" data-spec-panel="patients" aria-controls="qxSpecPatientsPane" aria-pressed="false">Mis pacientes</button>
+ </nav>
+ <div id="qxSpecRequestsPane">
+ <section class="panel qx-specialist-pane"><div class="qx-specialist-toolbar"><h3>Malla del mes</h3><label>Mes <input type="month" id="qxSpecMonth"></label></div>
+  <p id="qxSpecStatus" role="status"></p>
+  <div class="qx-spec-calendar-key"><span>Libre</span><span>Ocupado / no disponible</span><span>Seleccionado</span></div>
+  <div id="qxSpecAvailable"></div>
+  <div class="qx-spec-calendar-actions"><span id="qxSpecSelectionCount" role="status">0 cupos seleccionados</span><button type="button" class="btn soft sm" id="qxSpecClearSelection" disabled>Limpiar</button><button type="button" class="btn" id="qxSpecSendSelection" disabled>Enviar a aprobación</button></div>
  </section>
  <section class="panel qx-specialist-pane"><h3>Mis solicitudes</h3>
   <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Quirófano</th><th>Horario</th><th>Estado</th></tr></thead><tbody id="qxSpecMine"></tbody></table></div>
  </section>
+ </div>
+ <section class="panel qx-specialist-pane" id="qxSpecProgramPane" hidden>
+  <div class="qx-specialist-toolbar"><h3>Programa del día</h3><label>Fecha <input type="date" id="qxSpecDay"></label></div>
+  <div class="table-wrap"><table><thead><tr><th>Hora</th><th>Quirófano</th><th>Paciente</th><th>Procedimiento</th></tr></thead><tbody id="qxSpecProgramRows"></tbody></table></div>
+ </section>
+ <section class="panel qx-specialist-pane" id="qxSpecPatientsPane" hidden>
+  <div class="qx-specialist-toolbar"><h3>Mis pacientes asignados</h3><label>Mes <input type="month" id="qxSpecPatientsMonth"></label></div>
+  <div id="qxSpecAssigned"></div>
+ </section>
 </section>
 <dialog id="qxSpecBid" class="panel qx-specialist-dialog" aria-labelledby="qxSpecBidTitle">
- <div class="qx-spec-heading"><h2 id="qxSpecBidTitle">Postularme</h2><button type="button" class="btn soft sm" data-qx-specialist-dismiss="qxSpecBid">Cerrar</button></div>
+ <div class="qx-spec-heading"><h2 id="qxSpecBidTitle">Ajustar horario</h2><button type="button" class="btn soft sm" data-qx-specialist-dismiss="qxSpecBid">Cerrar</button></div>
  <p id="qxSpecBidWhen"></p>
  <form id="qxSpecBidForm" class="qx-specialist-toolbar">
   <label>Desde <input type="time" id="qxSpecBidStart" required></label><label>Hasta <input type="time" id="qxSpecBidEnd" required></label>
-  <button type="submit" class="btn" id="qxSpecSendBid">Enviar solicitud</button>
+  <button type="submit" class="btn" id="qxSpecSendBid">Guardar selección</button>
  </form>
  <p id="qxSpecBidStatus" role="status"></p>
 </dialog>
@@ -1968,7 +1985,7 @@ function clinicalFileReviewMarkup(p){
   return p.docReviews.map(item=>{
     const count=Number(item.confirmed)||0, downloads=Number(item.downloaded)||0;
     if(!item.name||!downloads)return '';
-    const summary=count?'Revisión confirmada: '+count+' de '+downloads+' archivos descargados':'Descarga registrada: '+downloads+(downloads===1?' archivo':' archivos');
+    const summary=count?'Revisión confirmada: '+count+' de '+downloads+' archivos consultados':'Acceso registrado: '+downloads+(downloads===1?' archivo':' archivos');
     const line=summary+' · '+item.name+' · '+format(item.confirmedAt||item.accessedAt);
     return '<small class="qx-clinical-file-review" style="display:block;margin:.2rem 0;overflow-wrap:anywhere">'+esc(line)+'</small>';
   }).join('');
