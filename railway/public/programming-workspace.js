@@ -228,7 +228,7 @@
   $('programWithdrawConfirm').onclick=confirmWorking('programWithdrawConfirm',async()=>{
    const p=$('programWithdrawModal')._record;if(!p)return;
    await post('pending',{id:p.id,originalDate:p.fecha,originalTime:p.hora,originalRoom:p.qno,reason:$('withdrawReason').value});
-   hooks.close('programWithdrawModal');await hooks.reload();switchPanel('pending');status('Caso retirado a pendientes.');
+   hooks.close('programWithdrawModal');await hooks.reload();switchPanel('pending');status('Paciente enviado a la base de pendientes.');
   });
   $('programMoveSave').onclick=confirmWorking('programMoveSave',async()=>{
    const p=$('programMoveModal')._record;if(!p)return;
