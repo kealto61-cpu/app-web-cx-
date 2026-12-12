@@ -38,8 +38,15 @@ try {
  Object.assign(before,{'HASH PIN':legacyPin('Synthetic61',oldSalt,pepper),'SALT PIN':oldSalt,'ALGORITMO PIN':'RAILWAY_V2'});
  await engine.query("update qx_users set payload=$1::jsonb where username='demo'",[JSON.stringify(before)]);
  assert.equal((await api('account/profile')).status,401);
+ assert.equal((await api('admin/railway-access')).status,401);
  assert.equal((await api('login',{user:'demo',pin:'Synthetic61'})).status,200);
  assert.equal((await api('account/profile')).body.profile.user,'demo');
+ const access=await api('admin/railway-access');
+ assert.equal(access.status,200);
+ assert.equal(access.body.recoveryConfigured,true);
+ assert.ok(!JSON.stringify(access.body).includes('smtp'));
+ assert.equal((await api('admin/railway-access',{})).status,405);
+
  const overview=(await api('cancellations/summary?period=MES&month=2027-01'));
  assert.equal(overview.status,200,JSON.stringify(overview.body));
  assert.equal(overview.body.desde,'2027-01-01');

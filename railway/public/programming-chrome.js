@@ -1,6 +1,6 @@
 (() => {
  "use strict";
- const fallback={name:'',background:'#F2F7F7',accent:'#17615E',text:'#203638',font:'system',bodySize:13,headingSize:19,logoWidth:108,logo:null};
+ const fallback={name:'',background:'#F2F7F7',accent:'#17615E',text:'#203638',font:'system',bodySize:13,headingSize:19,logoWidth:168,logo:null};
  const fonts={system:'system-ui, sans-serif',arial:'Arial, sans-serif',georgia:'Georgia, serif'};
  const labels=['Lu','Ma','Mi','Ju','Vi','Sá','Do'];
  const $=id=>document.getElementById(id);
@@ -32,6 +32,14 @@
    button.title='QX360 '+label;
   }
  }
+ function previewIdentity(f){
+  const logo=$('qxIdentityPreviewLogo'),name=$('qxIdentityPreviewName');
+  if(!logo||!name)return;
+  const source=f.logo?.base64?'data:image/png;base64,'+f.logo.base64:'';
+  if(source)logo.src=source;else logo.removeAttribute('src');
+  logo.hidden=!source;
+  name.textContent=f.name?.trim()||'Nombre de la clínica';
+ }
  function css(data){
   const f={...fallback,...data},host=document.body,logo=$('programBrandLogo'),title=$('programInstitutionName');
   for(const [k,v] of Object.entries({background:f.background,accent:f.accent,text:f.text,font:fonts[f.font]||fonts.system,body:f.bodySize+'px',heading:f.headingSize+'px',logo:f.logoWidth+'px'})){
@@ -39,8 +47,13 @@
   }
   if(f.logo?.base64)logo.src='data:image/png;base64,'+f.logo.base64;
   else logo.removeAttribute('src');
-  logo.hidden=!f.logo?.base64;title.textContent=f.name||'Cirugía';
-  title.setAttribute('aria-label',f.name||'Cirugía');
+  const clinic=String(f.name||'').trim();
+  logo.hidden=!f.logo?.base64;
+  title.textContent=clinic;
+  title.hidden=!clinic;
+  if(clinic)title.setAttribute('aria-label',clinic);else title.removeAttribute('aria-label');
+  document.title=clinic?clinic+' · '+platformName:platformName+' · '+platformTitle;
+  previewIdentity(f);
   const login=$('login');
   login?.classList.add('qx-public-identity');
   const heading=login?.querySelector('.auth-brand-pane h2'),mobile=login?.querySelector('.qx-login-name');
@@ -168,7 +181,7 @@
  function fields(f){for(const [k,id] of Object.entries(inputs))$(id).value=f[k];pendingLogo=f.logo;$('qxIdentityLogo').value=''}
  function read(){
   const f=Object.fromEntries(Object.entries(inputs).map(([key,id])=>[key,$(id).value]));
-  for(const k of ['bodySize','headingSize','logoWidth'])f[k]=Math.max(({bodySize:12,headingSize:16,logoWidth:68})[k],Math.min(({bodySize:16,headingSize:25,logoWidth:170})[k],Number(f[k])||fallback[k]));
+  for(const k of ['bodySize','headingSize','logoWidth'])f[k]=Math.max(({bodySize:12,headingSize:16,logoWidth:68})[k],Math.min(({bodySize:18,headingSize:32,logoWidth:240})[k],Number(f[k])||fallback[k]));
   f.logo=pendingLogo;return f;
  }
  function mount(o){
@@ -210,7 +223,7 @@
    const iso=target.toISOString().slice(0,10);selectedMonth=iso.slice(0,7);renderCalendar(iso);
   });
   $('date').addEventListener('change',syncDate);
-  $('programIdentityBtn').onclick=()=>{if(!canEdit())return;fields(saved);$('qxIdentityMessage').textContent='';$('programIdentityDialog').showModal()};
+  $('programIdentityBtn').onclick=()=>{if(!canEdit())return;fields(saved);css(saved);$('qxIdentityMessage').textContent='';$('programIdentityDialog').showModal()};
   $('programIdentityDialog').addEventListener('close',()=>{logoRead++;if(active)css(saved)});
   $('qxIdentityCancel').onclick=()=>$('programIdentityDialog').close();
   $('qxIdentityReset').onclick=()=>{logoRead++;fields(fallback);css(read())};
@@ -223,6 +236,7 @@
     const {logo,colors}=await makeLogo(e.target.files[0]);
     if(seq!==epoch||upload!==logoRead||!$('programIdentityDialog').open)return;
     pendingLogo=logo;
+    if(Number($('qxIdentityLogoWidth').value)<148)$('qxIdentityLogoWidth').value=168;
     if(colors)for(const [key,value] of Object.entries(colors))$(inputs[key]).value=value;
     css(read());$('qxIdentityMessage').textContent=colors?'Paleta sugerida. Puedes ajustar los colores antes de guardar.':'Logo listo. Se conservaron los colores actuales.';
    }catch(err){if(seq===epoch&&upload===logoRead&&$('programIdentityDialog').open)$('qxIdentityMessage').textContent=err.message}

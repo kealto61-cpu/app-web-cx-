@@ -40,6 +40,12 @@ export function programmingIntakePage(source:string){
  unique('$("profEditCatalog").hidden=!isSuperAdmin();','$("profEditCatalog").hidden=!hasUiPermission("PROFILAXIS_PREQX");');
  unique("    $('profCatalog').innerHTML=(data.rows||[])","    if(Array.isArray(data.specialties)){const menu=$('profSpecialty');menu.replaceChildren(new Option('Todas las especialidades',''),...data.specialties.map(s=>new Option(s,s)));if(data.specialties.includes(specialty))menu.value=specialty;}\n    $('profCatalog').innerHTML=(data.rows||[])");
  unique("esc(rule.especialidad)+'</p><div><b>Profilaxis institucional","esc([rule.cups,rule.especialidad].filter(Boolean).join(' · '))+'</p><div><b>Profilaxis institucional");
+ unique('<h3 id="programIdentityTitle">Identidad institucional</h3>\n<div class="program-fields">','<h3 id="programIdentityTitle">Identidad institucional</h3><div class="qx-identity-layout"><div class="program-fields qx-identity-fields">');
+ unique('Nombre de la institución<input id="qxIdentityName"','Nombre de la clínica o institución<input id="qxIdentityName" placeholder="Nombre que aparecerá junto al logo"');
+ unique('id="qxIdentityBody" min="12" max="16"','id="qxIdentityBody" min="12" max="18"');
+ unique('id="qxIdentityHeading" min="16" max="25"','id="qxIdentityHeading" min="16" max="32"');
+ unique('id="qxIdentityLogoWidth" min="68" max="170"','id="qxIdentityLogoWidth" min="68" max="240"');
+ unique('</div>\n<p id="qxIdentityMessage" role="status"></p>','</div><section class="qx-identity-preview" aria-label="Vista previa de la identidad"><small>Vista previa</small><img id="qxIdentityPreviewLogo" alt="" hidden><strong id="qxIdentityPreviewName"></strong><span id="qxIdentityPreviewSample">Panel de programación</span></section></div><p id="qxIdentityMessage" role="status"></p>');
  const validate="  if(payload.instrumental.trim()&&!payload.casaComercial.trim())";
  unique(validate,`  const pendingIntake=!editingId&&Boolean(window.QxCups?.intakeActive());
   if(pendingIntake){

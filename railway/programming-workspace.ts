@@ -37,7 +37,7 @@ create table if not exists qx_program_publication(
  primary key(day,revision)
 );
 `;
-export const identityDefaults={name:'',background:'#F2F7F7',accent:'#17615E',text:'#203638',font:'system',bodySize:13,headingSize:19,logoWidth:108,logo:null as null|{base64:string}};
+export const identityDefaults={name:'',background:'#F2F7F7',accent:'#17615E',text:'#203638',font:'system',bodySize:13,headingSize:19,logoWidth:168,logo:null as null|{base64:string}};
 const colorHex=(value:unknown)=>typeof value==='string'&&/^#[a-f0-9]{6}$/i.test(value);
 function luminance(value:string){
  const c=[1,3,5].map(i=>parseInt(value.slice(i,i+2),16)/255).map(x=>x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4));
@@ -51,7 +51,7 @@ export function normalizeProgrammingIdentity(raw:any){
  const limited=(value:any,def:number,min:number,max:number)=>Number.isFinite(value)?Math.min(max,Math.max(min,Math.round(value))):def;
  const result={name:bounded(raw.name,100),background,accent,text,
    font:['system','arial','georgia'].includes(raw.font)?raw.font:'system',
-   bodySize:limited(raw.bodySize,13,12,16),headingSize:limited(raw.headingSize,19,16,25),logoWidth:limited(raw.logoWidth,108,68,170),logo:null as null|{base64:string}};
+   bodySize:limited(raw.bodySize,13,12,18),headingSize:limited(raw.headingSize,19,16,32),logoWidth:limited(raw.logoWidth,168,68,240),logo:null as null|{base64:string}};
  if(raw.logo!==undefined&&raw.logo!==null){
    const b64=bounded(raw.logo?.base64,350001);
    if(!/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(b64)||b64.length%4||b64.length>350000)return null;

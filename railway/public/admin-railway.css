@@ -1,0 +1,10 @@
+#config-acceso .program-tabbar{flex-wrap:wrap}
+#config-acceso .program-tabbar a[hidden]{display:none!important}
+#config-acceso .program-tabbar a.btn{text-decoration:none;display:inline-flex;align-items:center}
+#userModal .qx-user-sites-field{grid-column:1/-1;min-width:0;border:1px solid var(--line,#d5dde0);border-radius:.65rem;padding:.45rem .65rem .65rem;margin:0}
+#userModal .qx-user-sites-field legend{color:var(--muted,#475569);font-size:.78rem;font-weight:720;padding-inline:.25rem}
+#userModal #qxUserSites{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.4rem}
+#userModal #qxUserSites label{display:flex;gap:.48rem;align-items:center;padding:.42rem .56rem;margin:0;border:1px solid var(--line,#d5dde0);border-radius:.48rem;min-height:2rem;font-size:.81rem;line-height:1.24;font-weight:620;text-transform:none;letter-spacing:normal;color:var(--text,#203638);white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+#userModal #qxUserSites input[type=checkbox]{flex:0 0 1rem;inline-size:1rem;block-size:1rem;min-inline-size:1rem;min-block-size:1rem;max-inline-size:1rem;padding:0;margin:0;accent-color:var(--primary,#089c9c)}
+#userModal #qxUserSites label:has(input:checked){border-color:var(--primary,#089c9c);background:color-mix(in srgb,var(--primary,#089c9c) 10%,transparent)}
+#userModal #qxUserSites label:has(input:focus-visible){outline:2px solid var(--primary,#089c9c);outline-offset:2px}
