@@ -38,10 +38,11 @@
  check.addEventListener('change',update);role.addEventListener('change',update);
  const resetAutoBox=q('rpAutoField'),resetAuto=q('rpAuto'),resetLastFour=q('rpLastFour'),resetPin=q('rpPin');
  let resetUser=null;
- const canResetAuto=()=>Boolean(resetUser&&resetUser.estado!=='INACTIVO'&&(explicit.has(roleKey(resetUser.rol))||medical.has(roleKey(resetUser.rol))));
+ const canResetAuto=()=>Boolean(resetUser&&resetUser.estado!=='INACTIVO'&&(resetUser.firstAccessEligible===true||explicit.has(roleKey(resetUser.rol))||medical.has(roleKey(resetUser.rol))));
  function updateReset(){
   const allowed=canResetAuto(), automatic=allowed&&resetAuto.checked;
   resetAutoBox.hidden=!allowed;resetAutoBox.classList.toggle('hidden',!allowed);
+  q('saveResetPinBtn').textContent=automatic?'Generar acceso':'Guardar nuevo PIN';
   q('rpForce').closest('.field').classList.toggle('hidden',automatic);
   resetPin.disabled=automatic;resetPin.closest('.field').classList.toggle('hidden',automatic);
   const needsDigits=automatic&&!resetUser?.hasDocument;

@@ -1,4 +1,4 @@
-import {seedQxDemo} from './demo-seed.ts';
+import {demoDocumentStatus,demoNursingAccount,seedQxDemo} from './demo-seed.ts';
 import {pdfEditorSchema,handlePdfEditor} from './pdf-template-editor.ts';
 import {listTurnChiefs} from './turn-chief.ts';
 import {withDemoIdentity} from './demo-identity.ts';
@@ -266,6 +266,8 @@ function validPin(pin){
 }
 function hashRailwayPin(pin){return hashPin(pin,AUTH_PEPPER_V2)}
 function verifyUserPinPayload(u,pin){return verifyPin(u,pin,AUTH_PEPPER_V2)}
+const isScopedDemoNurse=(user,role)=>DATA_MODE==='SIMULATED'&&DB_SCHEMA==='qx_simulation'&&demoNursingAccount(user,role);
+const canIssueFirstAccess=(user,role)=>supportsFirstAccess(role)||isScopedDemoNurse(user,role);
 async function rehashPin(user,pin){
  user["HASH PIN"]=await hashRailwayPin(pin);user["SALT PIN"]="";user["ALGORITMO PIN"]=PIN_ALGORITHM;
 }
@@ -783,7 +785,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    const hit=(await db.unsafe("select user_id,payload from qx_users where username=$1 for update",[user]))[0];
    if(!hit)return false;
    const u={...hit.payload},version=String(u['VERSIÓN SESIÓN']||'1');
-   if(norm(u['ESTADO'])!=='ACTIVO'||!supportsFirstAccess(u['ROL'])||u['MFA SECRET']||!verifyFirstAccess(u[FIRST_ACCESS_FIELD],{temporary:b.temporary,activation:b.activation,uid:hit.user_id,version,pepper:AUTH_PEPPER_V2}))return false;
+   if(norm(u['ESTADO'])!=='ACTIVO'||!canIssueFirstAccess(u['USUARIO'],u['ROL'])||u['MFA SECRET']||!verifyFirstAccess(u[FIRST_ACCESS_FIELD],{temporary:b.temporary,activation:b.activation,uid:hit.user_id,version,pepper:AUTH_PEPPER_V2}))return false;
    await rehashPin(u,String(b.newPin));
    delete u[FIRST_ACCESS_FIELD];
    u['VERSIÓN SESIÓN']=String(Number(version)+1);u['CAMBIO PIN REQUERIDO']='NO';u['PIN ACTUALIZADO EN']=nowBog();
@@ -846,6 +848,14 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   return await handleAccountSecurity(req,url,s);
  }
  if(url.pathname==='/api/programming/cups'){if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);return await handleCups(req,url,{db:institutionDb,s,permissions,hasPermission,json,permissionDenied,audit});}
+ if(url.pathname==='/api/simulation/synthetic-documents'){
+  if(DATA_MODE!=='SIMULATED'||DB_SCHEMA!=='qx_simulation')return json({error:'Ruta no disponible.'},404);
+  if(!sameAuthOrigin(req,url))return json({error:'Origen no autorizado.'},403);
+  if(!['GET','POST'].includes(req.method))return json({error:'Método no permitido.'},405);
+  return demoDocumentStatus(req,{sql:institutionDb,s,json,audit,
+   encode:(id,doc)=>sealSecret(doc,AUTH_PEPPER_V2,id+'|PROFILE_DOCUMENT'),
+   decode:(id,doc)=>openSecret(doc,AUTH_PEPPER_V2,id+'|PROFILE_DOCUMENT')});
+ }
  if(url.pathname==='/api/simulation/seed-multi-room'){
   if(DATA_MODE!=='SIMULATED'||DB_SCHEMA!=='qx_simulation')return json({error:'Ruta no disponible.'},404);
   if(!sameAuthOrigin(req,url))return json({error:'Origen no autorizado.'},403);
@@ -1024,7 +1034,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  }
  if(url.pathname==="/api/users"&&req.method==="GET"){if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede administrar la configuración y los accesos."},403);
    const r=await sql.unsafe("select user_id,payload from qx_users order by lower(coalesce(payload->>'NOMBRE',payload->>'USUARIO',''))");
-   return json({rows:r.map(x=>({id:x.payload["ID USUARIO"]||"",usuario:x.payload["USUARIO"]||"",nombre:x.payload["NOMBRE"]||"",cargo:x.payload["ROL"]==="ESPECIALISTA"?specialistProfileSpecialty(x.payload):x.payload["CARGO"]||"",servicio:"Cirugía",hasDocument:Boolean(x.payload["DOCUMENTO PERFIL CIFRADO"]),documentType:normalizeDocumentType(x.payload["TIPO DOCUMENTO PERFIL"]),hasProfileSignature:supportsProfileSignature(x.payload["ROL"])&&Boolean(x.payload["FIRMA PERFIL CIFRADA"]),rol:x.payload["ROL"]||"",sites:siteGrants(x.payload),estado:x.payload["ESTADO"]||"",ultimoIngreso:x.payload["ÚLTIMO INGRESO"]||"",cambioPin:String(x.payload["CAMBIO PIN REQUERIDO"]||"").toUpperCase()==="SI"||String(x.payload["CAMBIO PIN REQUERIDO"]||"").toUpperCase()==="SÍ"}))});
+   return json({rows:r.map(x=>({id:x.payload["ID USUARIO"]||"",usuario:x.payload["USUARIO"]||"",nombre:x.payload["NOMBRE"]||"",cargo:x.payload["ROL"]==="ESPECIALISTA"?specialistProfileSpecialty(x.payload):x.payload["CARGO"]||"",servicio:"Cirugía",firstAccessEligible:canIssueFirstAccess(x.payload["USUARIO"],x.payload["ROL"]),hasDocument:Boolean(x.payload["DOCUMENTO PERFIL CIFRADO"]),documentType:normalizeDocumentType(x.payload["TIPO DOCUMENTO PERFIL"]),hasProfileSignature:supportsProfileSignature(x.payload["ROL"])&&Boolean(x.payload["FIRMA PERFIL CIFRADA"]),rol:x.payload["ROL"]||"",sites:siteGrants(x.payload),estado:x.payload["ESTADO"]||"",ultimoIngreso:x.payload["ÚLTIMO INGRESO"]||"",cambioPin:String(x.payload["CAMBIO PIN REQUERIDO"]||"").toUpperCase()==="SI"||String(x.payload["CAMBIO PIN REQUERIDO"]||"").toUpperCase()==="SÍ"}))});
  }
  if(url.pathname==="/api/roles"&&req.method==="GET"){if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede administrar la configuración y los accesos."},403);
    const r=await sql.unsafe("select payload from qx_roles order by role_id");
@@ -1078,21 +1088,22 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    if(!grants)return json({error:"Seleccione al menos una sede autorizada."},400);
    if(!nombre||nombre.length>160)return json({error:"Ingrese un nombre válido."},400);
    if(!firstAccess&&!validPin(pin))return json({error:"El PIN debe tener de 6 a 64 caracteres: letras, números o símbolos, sin espacios."},400);
+   const requireDocument=requiresProfessionalDocument(rol)||isScopedDemoNurse(usuario,rol);
    const document=normalizeProfessionalDocument(b.document);
    const documentType=normalizeDocumentType(b.documentType);
-   if(b.documentType!==undefined&&(!requiresProfessionalDocument(rol)||!documentType||!document))return json({error:'Selecciona un tipo de documento válido.'},400);
-   if(requiresProfessionalDocument(rol)&&!document)return json({error:'Digite un documento válido para este perfil.'},400);
+   if(b.documentType!==undefined&&(!requireDocument||!documentType||!document))return json({error:'Selecciona un tipo de documento válido.'},400);
+   if(requireDocument&&!document)return json({error:'Digite un documento válido para este perfil.'},400);
    if(b.profileSignature!==undefined&&(!supportsProfileSignature(rol)||!validProfileSignature(b.profileSignature)))return json({error:'Firma de perfil no válida o no permitida.'},400);
    const dup=await sql.unsafe("select 1 from qx_users where username=$1 limit 1",[usuario]);if(dup.length)return json({error:"Ese usuario ya existe."},409);
    const validRoles=await sql.unsafe("select payload from qx_roles");if(!validRoles.some(x=>{const p=objectPayload(x.payload);return String(p["ID ROL"]||"").toUpperCase()===rol&&String(p["ESTADO"]||"ACTIVO").toUpperCase()==="ACTIVO"}))return json({error:"Rol no válido."},400);
    const id="USR-"+randomUUID().slice(0,8).toUpperCase(),created=nowBog();
-   const issued=firstAccess&&supportsFirstAccess(rol)?makeFirstAccess({
-    institution:(await readSystemConfig('IDENTIDAD PROGRAMACION',identityDefaults))?.name,lastFour:document&&requiresProfessionalDocument(rol)?document.match(/(\d{4})$/)?.[1]:b.lastFour,uid:id,version:'1',pepper:AUTH_PEPPER_V2
+   const issued=firstAccess&&canIssueFirstAccess(usuario,rol)?makeFirstAccess({
+    institution:(await readSystemConfig('IDENTIDAD PROGRAMACION',identityDefaults))?.name,lastFour:document&&requireDocument?document.match(/(\d{4})$/)?.[1]:b.lastFour,uid:id,version:'1',pepper:AUTH_PEPPER_V2
    }):null;
    if(firstAccess&&!issued)return json({error:'Primer ingreso: configura el nombre institucional y verifica los últimos cuatro dígitos del documento.'},400);
    const u={"ID USUARIO":id,"USUARIO":usuario,"NOMBRE":nombre,"SEDES AUTORIZADAS":grants,"CARGO":String(b.cargo??(rol==="ESPECIALISTA"?specialty:"")).trim().slice(0,120),"SERVICIO":rol==="ESPECIALISTA"?specialty:"Cirugía","ROL":rol,"HASH PIN":issued?"":await hashRailwayPin(pin),"ESTADO":"ACTIVO","CREADO EN":created,"CREADO POR":s.user,"ÚLTIMO INGRESO":"","ACTUALIZADO EN":created,"CAMBIO PIN REQUERIDO":issued||b.forceChange||rol==="ESPECIALISTA"?"SI":"NO","SALT PIN":"","PIN ACTUALIZADO EN":created,"INTENTOS FALLIDOS":"0","BLOQUEADO HASTA":"","VERSIÓN SESIÓN":"1","ALGORITMO PIN":PIN_ALGORITHM};
    if(issued)u[FIRST_ACCESS_FIELD]=issued.record;
-   if(document&&requiresProfessionalDocument(rol))u["DOCUMENTO PERFIL CIFRADO"]=sealSecret(document,AUTH_PEPPER_V2,id+'|PROFILE_DOCUMENT');
+   if(document&&requireDocument)u["DOCUMENTO PERFIL CIFRADO"]=sealSecret(document,AUTH_PEPPER_V2,id+'|PROFILE_DOCUMENT');
    if(documentType)u["TIPO DOCUMENTO PERFIL"]=documentType;
    if(b.profileSignature)u["FIRMA PERFIL CIFRADA"]=sealSecret(b.profileSignature,AUTH_PEPPER_V2,id+'|PROFILE_SIGNATURE');
    await sql.unsafe("insert into qx_users(user_id,username,payload,updated_at) values($1,$2,$3::jsonb,now())",[id,usuario,JSON.stringify(u)]);await outbox("USUARIO",id,"CREAR",{"ID USUARIO":id,"USUARIO":usuario,"NOMBRE":nombre,"ROL":rol,"ESTADO":"ACTIVO"});await audit(s,"CREAR USUARIO","USUARIOS",id,usuario+" · "+rol);if(b.profileSignature)await audit(s,"REGISTRAR FIRMA DE PERFIL","USUARIOS",id,"Firma opcional registrada por el administrador");
@@ -1157,7 +1168,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
     const u={...hit.payload},version=String(Number(u["VERSIÓN SESIÓN"]||1)+1);
     let issued=null;
     if(firstAccess){
-      if(norm(u['ESTADO'])!=='ACTIVO'||!supportsFirstAccess(u['ROL']))return {error:'Este perfil requiere un PIN manual.',status:400};
+      if(norm(u['ESTADO'])!=='ACTIVO'||!canIssueFirstAccess(u['USUARIO'],u['ROL']))return {error:'Este perfil requiere un PIN manual.',status:400};
       if(u['MFA SECRET'])return {error:'Esta cuenta tiene autenticador. Usa un PIN manual; el autenticador no se cambia.',status:409};
       let lastFour=b.lastFour;
       if(u['DOCUMENTO PERFIL CIFRADO']){

@@ -3,12 +3,14 @@ import {randomBytes} from 'node:crypto';
 import {mock} from 'bun:test';
 import {PGlite} from '@electric-sql/pglite';
 import {pgliteAdapter} from './pglite-adapter';
+import {sealSecret} from '../auth-security';
 const engine=new PGlite();
 mock.module('postgres',()=>({default:(_url,options)=>{
  const a=pgliteAdapter(engine),ready=options?.connection?.search_path?engine.exec('set search_path=qx_simulation'):Promise.resolve();
  return {...a,async unsafe(query,args=[]){await ready;return a.unsafe(query,args)},async begin(cb){await ready;return a.begin(cb)}};
 }}));
-Object.assign(Bun.env,{DATABASE_URL:'postgresql://fixture@localhost/disposable',DATA_MODE:'SIMULATED',DB_SCHEMA:'qx_simulation',DEMO_ADMIN_PIN:'Synthetic62',PORT:'18872',AUTH_PEPPER:randomBytes(32).toString('hex'),SESSION_SECRET:randomBytes(32).toString('hex')});
+const pepper=randomBytes(32).toString('hex');
+Object.assign(Bun.env,{DATABASE_URL:'postgresql://fixture@localhost/disposable',DATA_MODE:'SIMULATED',DB_SCHEMA:'qx_simulation',DEMO_ADMIN_PIN:'Synthetic62',PORT:'18872',AUTH_PEPPER:pepper,SESSION_SECRET:randomBytes(32).toString('hex')});
 for(const k of ['QX_RESEND_API_KEY','RESEND_API_KEY','QX_AUTH_EMAIL_FROM','VAPID_PUBLIC_KEY','VAPID_PRIVATE_KEY'])delete Bun.env[k];
 await import('../server.ts');
 const base='http://127.0.0.1:18872';
@@ -29,6 +31,21 @@ try{
  assert.equal(r.body.summary.pending,6);
  assert.equal(r.body.access.length,8);
  assert.equal((await go(route,{})).status,409);
+ const statusRoute='/api/simulation/synthetic-documents';
+ const check=await go(statusRoute);
+ assert.equal(check.status,200,JSON.stringify(check.body));
+ assert.deepEqual([check.body.agenda,check.body.published,check.body.attachments,check.body.verified],[6,6,1,8]);
+ const old=r.body.access.find(x=>x.role==='central'),db=pgliteAdapter(engine);
+ const [record]=await db.unsafe('select user_id,payload from qx_users where username=$1',[old.user]);
+ record.payload['DOCUMENTO PERFIL CIFRADO']=sealSecret('FICT-legado-no-numerico',pepper,record.user_id+'|PROFILE_DOCUMENT');
+ await db.unsafe('update qx_users set payload=$2::jsonb where user_id=$1',[record.user_id,JSON.stringify(record.payload)]);
+ assert.equal((await go(statusRoute)).body.invalid,1);
+ assert.equal((await go(statusRoute,{})).body.updated,1);
+ assert.equal((await go(statusRoute,{})).body.updated,0);
+ const owner=await go('/api/login',{user:old.user,pin:old.pin},'central');
+ assert.equal(owner.status,200,'la actualización del documento no toca el PIN vigente');
+ assert.equal((await go(statusRoute,{},'central')).status,403);
+
  for(const [role,category] of [['farmacia','MATERIALES'],['farmacia','INSUMOS'],['farmacia','MEDICAMENTOS'],['central','CENTRAL'],['compras','COMPRAS']]){
   const a=r.body.access.find(x=>x.role===role);
   if(!cookie.has(role))assert.equal((await go('/api/login',{user:a.user,pin:a.pin},role)).status,200);
@@ -37,6 +54,19 @@ try{
  }
  const publish=await go('/api/programming/publication?date='+r.body.summary.published);
  assert.equal(publish.body.publication.rows.length,6);assert.equal(new Set(publish.body.publication.rows.map(x=>x.qno)).size,3);
+ const nurse=r.body.access.find(x=>x.role==='enfermeria');
+ const users=(await go('/api/users')).body.rows;
+ for(const [account,lastFour] of [[old,'9104'],[nurse,'9101']]){
+  const u=users.find(x=>x.usuario===account.user);
+  assert(u.hasDocument&&u.firstAccessEligible);
+  const issued=await go('/api/users/reset-pin',{id:u.id,firstAccess:true});
+  assert.equal(issued.status,200,JSON.stringify({status:issued.status,error:issued.body.error}));
+  assert(issued.body.firstAccess.temporary.endsWith(lastFour));
+  assert.equal((await go('/api/login',{user:u.usuario,pin:issued.body.firstAccess.temporary},'nonadmin')).status,401);
+  assert.equal((await go('/api/account/first-access',{user:u.usuario,...issued.body.firstAccess,newPin:'Ab3!z#'},'nonadmin')).status,200);
+  assert.equal((await go('/api/login',{user:u.usuario,pin:'Ab3!z#'},'nonadmin')).status,200);
+ }
+
  console.log('PASS · 3 quirófanos, 3 especialistas, 6 casos publicados, 2 por programar, 6 postulaciones, cancelación y tres bandejas.');
  process.exit(0);
 }catch(error){console.error(error);process.exit(1);}
