@@ -7,7 +7,7 @@
  const scale=(value,min,max,fallback)=>Number.isFinite(value)?clip(value,min,max):fallback;
  function identity(source=globalThis.QxProgramChrome?.brand?.()||{}){
   const accent=rgb(source.accent,[23,97,94]),ink=rgb(source.text,[32,54,56]),background=rgb(source.background,[242,247,247]);
-  return {name:String(source.name||'Servicio de Cirugía').trim().slice(0,100),accent,ink,background,line:blend(accent,.3),font:source.font==='georgia'?'times':'helvetica',cssFont:{georgia:'Georgia, serif',arial:'Arial, sans-serif',system:'system-ui, sans-serif'}[source.font]||'Arial, sans-serif',
+  return {name:String(source.name||'Servicio de Cirugía').trim().slice(0,100),accent,ink,background,line:blend(accent,.3),font:['georgia','times'].includes(source.font)?'times':source.font==='courier'?'courier':'helvetica',cssFont:{georgia:'Georgia, serif',arial:'Arial, sans-serif',system:'system-ui, sans-serif',segoe:'Segoe UI, system-ui, sans-serif',verdana:'Verdana, Geneva, sans-serif',tahoma:'Tahoma, Arial, sans-serif',trebuchet:'Trebuchet MS, Arial, sans-serif',times:'Times New Roman, Times, serif',courier:'Courier New, Courier, monospace'}[source.font]||'Arial, sans-serif',
    headings:scale(source.headingSize,16,25,19),body:scale(source.bodySize,12,16,13),logoWidth:scale(source.logoWidth,68,170,108),
    logo:typeof source.logo?.base64==='string'&&source.logo.base64.length<=350000&&/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(source.logo.base64)?'data:image/png;base64,'+source.logo.base64:''};
  }

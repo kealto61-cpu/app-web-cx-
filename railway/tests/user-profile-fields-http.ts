@@ -22,7 +22,8 @@ try{
  const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR2sAAAAASUVORK5CYII=';
  const admin={usuario:'demo.admin',nombre:'Persona Administrativa',rol:'ADMIN',cargo:'Compras',pin:'SafeAdmin74'};
  assert.equal((await api('users',admin)).status,400);
- const created=await api('users',{...admin,document:'00129485',profileSignature:png});
+ assert.equal((await api('users',{...admin,document:'00129485',documentType:'NO-VALIDO'})).status,400);
+ const created=await api('users',{...admin,document:'00129485',documentType:'CC',profileSignature:png});
  assert.equal(created.status,200);
  const specialist={usuario:'demo.doctor',nombre:'Especialista de muestra',rol:'ESPECIALISTA',cargo:'Anestesiología',pin:'SafeDoc75',document:'DEMO-0008'};
  assert.equal((await api('users',{...specialist,profileSignature:png})).status,400);
@@ -35,7 +36,7 @@ try{
  assert.ok(!JSON.stringify(rows).includes(png)&&!JSON.stringify(rows).includes('00129485'));
  const list=await api('users');
  const meta=list.body.rows.find(r=>r.usuario==='demo.admin');
- assert.equal(meta.hasProfileSignature,true);assert.equal(meta.hasDocument,true);
+ assert.equal(meta.hasProfileSignature,true);assert.equal(meta.hasDocument,true);assert.equal(meta.documentType,'CC');
  assert.ok(!JSON.stringify(list).includes(rows[0].payload['FIRMA PERFIL CIFRADA'])&&!JSON.stringify(list).includes(rows[0].payload['DOCUMENTO PERFIL CIFRADO']));
  assert.equal((await engine.query("select 1 from qx_logistics_signature")).rows.length,0);
  assert.ok((await engine.query("select 1 from qx_audit_log where payload->>'ACCIÓN'='REGISTRAR FIRMA DE PERFIL'")).rows.length);
@@ -50,5 +51,10 @@ try{
  assert.equal((await api('users',{...helper,profileSignature:png})).status,400);
  assert.equal((await api('users',helper)).status,200);
  console.log('OK: required documents by role, bounded optional signature, protected listing, preserved specialty, no logistics authorization copy.');
+ const self=(await api('users')).body.rows.find(u=>u.usuario==='demo');
+ assert.equal((await api('users/update',{id:self.id,estado:'INACTIVO'})).status,409);
+ assert.equal((await api('users/update',{id:created.body.id,estado:'INACTIVO'})).status,200);
+ assert.equal((await api('users')).body.rows.find(u=>u.id===created.body.id).estado,'INACTIVO');
+ assert.equal((await api('login',{user:'demo.admin',pin:'SafeAdmin74'},false)).status,401);
  process.exit(0);
 }catch(e){console.error(e);process.exit(1)}

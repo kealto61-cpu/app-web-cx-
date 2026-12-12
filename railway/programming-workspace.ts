@@ -37,21 +37,69 @@ create table if not exists qx_program_publication(
  primary key(day,revision)
 );
 `;
-export const identityDefaults={name:'',background:'#F2F7F7',accent:'#17615E',text:'#203638',font:'system',bodySize:13,headingSize:19,logoWidth:168,logo:null as null|{base64:string}};
+const institutionalFonts=['system','arial','georgia','segoe','verdana','tahoma','trebuchet','times','courier'];
+const institutionalTextures=['none','dots','grid','linen','image'];
+const maxBackdropBase64=680000,maxIdentityBytes=1050000;
+export const identityDefaults={name:'',background:'#F2F7F7',accent:'#17615E',text:'#203638',font:'system',bodySize:13,headingSize:19,logoWidth:168,logo:null as null|{base64:string},texture:'none',backdropOpacity:10,backdrop:null as null|{base64:string}};
 const colorHex=(value:unknown)=>typeof value==='string'&&/^#[a-f0-9]{6}$/i.test(value);
 function luminance(value:string){
  const c=[1,3,5].map(i=>parseInt(value.slice(i,i+2),16)/255).map(x=>x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4));
  return c[0]*.2126+c[1]*.7152+c[2]*.0722;
 }
 function contrast(a:string,b:string){const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
+export function safeBackdropOpacity(background:string,text:string,accent:string,maximum=24){
+ for(let alpha=maximum;alpha>=0;alpha--){
+  const worst='#'+[1,3,5].map(i=>Math.floor(parseInt(background.slice(i,i+2),16)*(1-alpha/100)).toString(16).padStart(2,'0')).join('');
+  if(contrast(text,worst)>=4.5&&contrast(accent,worst)>=4.5&&luminance(worst)>luminance(text)&&luminance(worst)>luminance(accent))return alpha;
+ }
+ return 0;
+}
+function institutionalBackdrop(raw:any){
+ if(!raw||typeof raw.base64!=='string')return null;
+ const b64=raw.base64;
+ if(b64.length>maxBackdropBase64||b64.length%4||!/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(b64))return null;
+ const bytes=Buffer.from(b64,'base64');
+ if(bytes.toString('base64')!==b64||bytes.length<57||bytes.readUInt32BE(8)!==13||bytes.toString('ascii',12,16)!=='IHDR')return null;
+ const w=bytes.readUInt32BE(16),h=bytes.readUInt32BE(20);
+ if(!w||!h||w>1440||h>900||w*h>1296000)return null;
+ let pos=8,data=false;
+ while(pos+12<=bytes.length){
+  const n=bytes.readUInt32BE(pos),tag=bytes.toString('ascii',pos+4,pos+8);
+  if(n>bytes.length-pos-12||!['IHDR','IDAT','IEND','sRGB','pHYs','PLTE','tRNS','gAMA','cHRM','sBIT'].includes(tag)||(tag==='IHDR'&&pos!==8))return null;
+  pos+=n+12;
+  if(tag==='IDAT'&&n)data=true;
+  if(tag==='IEND')return n===0&&data&&pos===bytes.length?{base64:b64}:null;
+ }
+ return null;
+}
+async function boundedIdentityRequest(req:Request){
+ const len=Number(req.headers.get('content-length'));
+ if(len>maxIdentityBytes)return {tooLarge:true,input:null};
+ const reader=req.body?.getReader();if(!reader)return {input:null};
+ const chunks:Uint8Array[]=[];let total=0;
+ try{
+  for(;;){
+   const {done,value}=await reader.read();if(done)break;
+   total+=value.byteLength;
+   if(total>maxIdentityBytes){await reader.cancel().catch(()=>{});return {tooLarge:true,input:null};}
+   chunks.push(value);
+  }
+  return {input:JSON.parse(Buffer.concat(chunks,total).toString('utf8'))};
+ }catch{return {input:null};}finally{reader.releaseLock();}
+}
 export function normalizeProgrammingIdentity(raw:any){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
  const {background,accent,text}=raw;
  if(![background,accent,text].every(colorHex)||contrast(text,background)<4.5||contrast(text,'#FFFFFF')<4.5||contrast(accent,'#FFFFFF')<4.5||contrast(accent,background)<4.5||luminance(background)<.76)return null;
  const limited=(value:any,def:number,min:number,max:number)=>Number.isFinite(value)?Math.min(max,Math.max(min,Math.round(value))):def;
  const result={name:bounded(raw.name,100),background,accent,text,
-   font:['system','arial','georgia'].includes(raw.font)?raw.font:'system',
-   bodySize:limited(raw.bodySize,13,12,18),headingSize:limited(raw.headingSize,19,16,32),logoWidth:limited(raw.logoWidth,168,68,240),logo:null as null|{base64:string}};
+   font:institutionalFonts.includes(raw.font)?raw.font:'system',
+   bodySize:limited(raw.bodySize,13,12,18),headingSize:limited(raw.headingSize,19,16,32),logoWidth:limited(raw.logoWidth,168,68,240),logo:null as null|{base64:string},
+   texture:institutionalTextures.includes(raw.texture)?raw.texture:'none',
+   backdropOpacity:limited(raw.backdropOpacity,10,0,24),backdrop:null as null|{base64:string}};
+ result.backdropOpacity=Math.min(result.backdropOpacity,safeBackdropOpacity(background,text,accent));
+ if(raw.backdrop!=null){result.backdrop=institutionalBackdrop(raw.backdrop);if(!result.backdrop)return null;}
+ if(result.texture==='image'&&!result.backdrop)result.texture='none';
  if(raw.logo!==undefined&&raw.logo!==null){
    const b64=bounded(raw.logo?.base64,350001);
    if(!/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(b64)||b64.length%4||b64.length>350000)return null;
@@ -166,9 +214,10 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
 
   if(req.method!=='POST')return json({error:'Método no permitido.'},405);
   if(s.role!=='SUPERADMIN')return permissionDenied('SUPERADMIN');
-  if(Number(req.headers.get('content-length'))>375000)return json({error:'El logo excede el tamaño permitido.'},413);
-  const identity=normalizeProgrammingIdentity(await body(req));
-  if(!identity)return json({error:'Use un fondo claro y tonos oscuros para botones y textos. Revise también el tamaño del logo.'},400);
+  const parsed=await boundedIdentityRequest(req);
+  if(parsed.tooLarge)return json({error:'El logo y el fondo exceden el tamaño permitido.'},413);
+  const identity=normalizeProgrammingIdentity(parsed.input);
+  if(!identity)return json({error:'Revisa el contraste, el logo y la imagen de fondo.'},400);
   const stored={'PARÁMETRO':identityKey,'VALOR':JSON.stringify(identity),'ACTUALIZADO EN':nowBog(),'ACTUALIZADO POR':s.user||''};
   await sql.unsafe('insert into qx_system_config(param,payload) values($1,$2::jsonb) on conflict(param) do update set payload=excluded.payload,updated_at=now()',[identityKey,JSON.stringify(stored)]);
   await audit(s,'ACTUALIZAR IDENTIDAD','PROGRAMACIÓN','','Apariencia del espacio de trabajo');

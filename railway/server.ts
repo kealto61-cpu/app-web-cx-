@@ -1,7 +1,7 @@
 import {listTurnChiefs} from './turn-chief.ts';
 import {withDemoIdentity} from './demo-identity.ts';
 import {clinicalFileReviewSchema,enrichClinicalFileReviews} from "./clinical-file-review.ts";
-import {requiresProfessionalDocument,supportsProfileSignature,normalizeProfessionalDocument,validProfileSignature,specialistProfileSpecialty} from './user-profile-fields.ts';
+import {requiresProfessionalDocument,supportsProfileSignature,normalizeProfessionalDocument,normalizeDocumentType,validProfileSignature,specialistProfileSpecialty} from './user-profile-fields.ts';
 import {adminRailwayPage} from './admin-railway-page.ts';
 import {handleRailwayAdminAccess} from './admin-railway-access.ts';
 import {cancellationModulePage} from './cancellation-module-page.ts';
@@ -1013,7 +1013,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  }
  if(url.pathname==="/api/users"&&req.method==="GET"){if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede administrar la configuración y los accesos."},403);
    const r=await sql.unsafe("select user_id,payload from qx_users order by lower(coalesce(payload->>'NOMBRE',payload->>'USUARIO',''))");
-   return json({rows:r.map(x=>({id:x.payload["ID USUARIO"]||"",usuario:x.payload["USUARIO"]||"",nombre:x.payload["NOMBRE"]||"",cargo:x.payload["ROL"]==="ESPECIALISTA"?specialistProfileSpecialty(x.payload):x.payload["CARGO"]||"",servicio:"Cirugía",hasDocument:Boolean(x.payload["DOCUMENTO PERFIL CIFRADO"]),hasProfileSignature:supportsProfileSignature(x.payload["ROL"])&&Boolean(x.payload["FIRMA PERFIL CIFRADA"]),rol:x.payload["ROL"]||"",sites:siteGrants(x.payload),estado:x.payload["ESTADO"]||"",ultimoIngreso:x.payload["ÚLTIMO INGRESO"]||"",cambioPin:String(x.payload["CAMBIO PIN REQUERIDO"]||"").toUpperCase()==="SI"||String(x.payload["CAMBIO PIN REQUERIDO"]||"").toUpperCase()==="SÍ"}))});
+   return json({rows:r.map(x=>({id:x.payload["ID USUARIO"]||"",usuario:x.payload["USUARIO"]||"",nombre:x.payload["NOMBRE"]||"",cargo:x.payload["ROL"]==="ESPECIALISTA"?specialistProfileSpecialty(x.payload):x.payload["CARGO"]||"",servicio:"Cirugía",hasDocument:Boolean(x.payload["DOCUMENTO PERFIL CIFRADO"]),documentType:normalizeDocumentType(x.payload["TIPO DOCUMENTO PERFIL"]),hasProfileSignature:supportsProfileSignature(x.payload["ROL"])&&Boolean(x.payload["FIRMA PERFIL CIFRADA"]),rol:x.payload["ROL"]||"",sites:siteGrants(x.payload),estado:x.payload["ESTADO"]||"",ultimoIngreso:x.payload["ÚLTIMO INGRESO"]||"",cambioPin:String(x.payload["CAMBIO PIN REQUERIDO"]||"").toUpperCase()==="SI"||String(x.payload["CAMBIO PIN REQUERIDO"]||"").toUpperCase()==="SÍ"}))});
  }
  if(url.pathname==="/api/roles"&&req.method==="GET"){if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede administrar la configuración y los accesos."},403);
    const r=await sql.unsafe("select payload from qx_roles order by role_id");
@@ -1068,6 +1068,8 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    if(!nombre||nombre.length>160)return json({error:"Ingrese un nombre válido."},400);
    if(!firstAccess&&!validPin(pin))return json({error:"El PIN debe tener de 6 a 16 letras y números."},400);
    const document=normalizeProfessionalDocument(b.document);
+   const documentType=normalizeDocumentType(b.documentType);
+   if(b.documentType!==undefined&&(!requiresProfessionalDocument(rol)||!documentType||!document))return json({error:'Selecciona un tipo de documento válido.'},400);
    if(requiresProfessionalDocument(rol)&&!document)return json({error:'Digite un documento válido para este perfil.'},400);
    if(b.profileSignature!==undefined&&(!supportsProfileSignature(rol)||!validProfileSignature(b.profileSignature)))return json({error:'Firma de perfil no válida o no permitida.'},400);
    const dup=await sql.unsafe("select 1 from qx_users where username=$1 limit 1",[usuario]);if(dup.length)return json({error:"Ese usuario ya existe."},409);
@@ -1080,6 +1082,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    const u={"ID USUARIO":id,"USUARIO":usuario,"NOMBRE":nombre,"SEDES AUTORIZADAS":grants,"CARGO":String(b.cargo??(rol==="ESPECIALISTA"?specialty:"")).trim().slice(0,120),"SERVICIO":rol==="ESPECIALISTA"?specialty:"Cirugía","ROL":rol,"HASH PIN":issued?"":await hashRailwayPin(pin),"ESTADO":"ACTIVO","CREADO EN":created,"CREADO POR":s.user,"ÚLTIMO INGRESO":"","ACTUALIZADO EN":created,"CAMBIO PIN REQUERIDO":issued||b.forceChange||rol==="ESPECIALISTA"?"SI":"NO","SALT PIN":"","PIN ACTUALIZADO EN":created,"INTENTOS FALLIDOS":"0","BLOQUEADO HASTA":"","VERSIÓN SESIÓN":"1","ALGORITMO PIN":PIN_ALGORITHM};
    if(issued)u[FIRST_ACCESS_FIELD]=issued.record;
    if(document&&requiresProfessionalDocument(rol))u["DOCUMENTO PERFIL CIFRADO"]=sealSecret(document,AUTH_PEPPER_V2,id+'|PROFILE_DOCUMENT');
+   if(documentType)u["TIPO DOCUMENTO PERFIL"]=documentType;
    if(b.profileSignature)u["FIRMA PERFIL CIFRADA"]=sealSecret(b.profileSignature,AUTH_PEPPER_V2,id+'|PROFILE_SIGNATURE');
    await sql.unsafe("insert into qx_users(user_id,username,payload,updated_at) values($1,$2,$3::jsonb,now())",[id,usuario,JSON.stringify(u)]);await outbox("USUARIO",id,"CREAR",{"ID USUARIO":id,"USUARIO":usuario,"NOMBRE":nombre,"ROL":rol,"ESTADO":"ACTIVO"});await audit(s,"CREAR USUARIO","USUARIOS",id,usuario+" · "+rol);if(b.profileSignature)await audit(s,"REGISTRAR FIRMA DE PERFIL","USUARIOS",id,"Firma opcional registrada por el administrador");
    return json({ok:true,id,usuario,...(issued?{firstAccess:{temporary:issued.temporary,activation:issued.activation,expiresAt:issued.expiresAt}}:{})});
@@ -1100,13 +1103,17 @@ Bun.serve({port:PORT,async fetch(req,server){try{
     const specialty=String(b.cargo??b.servicio??specialistProfileSpecialty(u)).trim();
     if(rol==="ESPECIALISTA"&&(!specialty||specialty.length>120))return {error:"Ingrese la especialidad del profesional.",status:400};
     if(!["ACTIVO","INACTIVO"].includes(estado))return {error:"Estado inválido.",status:400};
+    if(hit.user_id===s.uid&&estado==="INACTIVO")return {error:"No puedes desactivar el perfil con el que iniciaste sesión.",status:409};
     const roleList=await db.unsafe("select payload from qx_roles where role_id=$1",[rol]);
     if(!roleList.some(x=>String(objectPayload(x.payload)["ESTADO"]||"ACTIVO").toUpperCase()==="ACTIVO"))return {error:"Perfil no válido o inactivo.",status:400};
     const oldRole=String(u["ROL"]||"").toUpperCase(),oldState=String(u["ESTADO"]||"").toUpperCase();
     const document=normalizeProfessionalDocument(b.document);
+    const documentType=normalizeDocumentType(b.documentType);
+    if(b.documentType!==undefined&&(!requiresProfessionalDocument(rol)||!documentType||(!document&&!u['DOCUMENTO PERFIL CIFRADO'])))return {error:'Selecciona un tipo y un número de documento válidos.',status:400};
     if(b.document!==undefined&&(!requiresProfessionalDocument(rol)||!document))return {error:'Documento de perfil no válido.',status:400};
     if(oldRole!==rol&&requiresProfessionalDocument(rol)&&!document&&!u["DOCUMENTO PERFIL CIFRADO"])return {error:'Digite un documento válido para este perfil.',status:400};
     if(b.profileSignature!==undefined&&b.profileSignature!==null&&(!supportsProfileSignature(rol)||!validProfileSignature(b.profileSignature)))return {error:'Firma de perfil no válida o no permitida.',status:400};
+    if(documentType)u["TIPO DOCUMENTO PERFIL"]=documentType;
     if(document)u["DOCUMENTO PERFIL CIFRADO"]=sealSecret(document,AUTH_PEPPER_V2,hit.user_id+'|PROFILE_DOCUMENT');
     if(b.profileSignature===null||!supportsProfileSignature(rol))delete u["FIRMA PERFIL CIFRADA"];
     else if(b.profileSignature)u["FIRMA PERFIL CIFRADA"]=sealSecret(b.profileSignature,AUTH_PEPPER_V2,hit.user_id+'|PROFILE_SIGNATURE');
@@ -1121,11 +1128,11 @@ Bun.serve({port:PORT,async fetch(req,server){try{
     if(grants)u["SEDES AUTORIZADAS"]=grants;
     u["ROL"]=rol;u["ESTADO"]=estado;u["ACTUALIZADO EN"]=nowBog();
     await patchUserRow(hit.user_id,u,db);
-    return {u,nombre,rol,estado,signatureUpdated:b.profileSignature!==undefined||(!supportsProfileSignature(rol)&&Boolean(hit.payload["FIRMA PERFIL CIFRADA"]))};
+    return {u,nombre,rol,estado,statusChanged:oldState!==estado,signatureUpdated:b.profileSignature!==undefined||(!supportsProfileSignature(rol)&&Boolean(hit.payload["FIRMA PERFIL CIFRADA"]))};
    });
    if(result.error)return json({error:result.error},result.status);
-   const {u,nombre,rol,estado,signatureUpdated}=result;
-   await outbox("USUARIO",String(u["ID USUARIO"]||""),"EDITAR",{"ID USUARIO":u["ID USUARIO"],"NOMBRE":nombre,"ROL":rol,"ESTADO":estado});await audit(s,"EDITAR USUARIO","USUARIOS",String(u["ID USUARIO"]||""),nombre+" · "+rol+" · "+estado);if(signatureUpdated)await audit(s,u["FIRMA PERFIL CIFRADA"]?"REGISTRAR FIRMA DE PERFIL":"RETIRAR FIRMA DE PERFIL","USUARIOS",String(u["ID USUARIO"]||""),"Actualización por el administrador");
+   const {u,nombre,rol,estado,statusChanged,signatureUpdated}=result;
+   await outbox("USUARIO",String(u["ID USUARIO"]||""),"EDITAR",{"ID USUARIO":u["ID USUARIO"],"NOMBRE":nombre,"ROL":rol,"ESTADO":estado});await audit(s,statusChanged?(estado==="INACTIVO"?"DESACTIVAR USUARIO":"REACTIVAR USUARIO"):"EDITAR USUARIO","USUARIOS",String(u["ID USUARIO"]||""),nombre+" · "+rol+" · "+estado);if(signatureUpdated)await audit(s,u["FIRMA PERFIL CIFRADA"]?"REGISTRAR FIRMA DE PERFIL":"RETIRAR FIRMA DE PERFIL","USUARIOS",String(u["ID USUARIO"]||""),"Actualización por el administrador");
    return json({ok:true});
  }
  if(url.pathname==="/api/users/reset-pin"&&req.method==="POST"){if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede administrar la configuración y los accesos."},403);

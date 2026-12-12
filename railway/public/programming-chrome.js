@@ -1,11 +1,11 @@
 (() => {
  "use strict";
- const fallback={name:'',background:'#F2F7F7',accent:'#17615E',text:'#203638',font:'system',bodySize:13,headingSize:19,logoWidth:168,logo:null};
- const fonts={system:'system-ui, sans-serif',arial:'Arial, sans-serif',georgia:'Georgia, serif'};
+ const fallback={name:'',background:'#F2F7F7',accent:'#17615E',text:'#203638',font:'system',bodySize:13,headingSize:19,logoWidth:168,logo:null,texture:'none',backdropOpacity:10,backdrop:null};
+ const fonts={system:'system-ui, sans-serif',arial:'Arial, sans-serif',georgia:'Georgia, serif',segoe:'Segoe UI, system-ui, sans-serif',verdana:'Verdana, Geneva, sans-serif',tahoma:'Tahoma, Arial, sans-serif',trebuchet:'Trebuchet MS, Arial, sans-serif',times:'Times New Roman, Times, serif',courier:'Courier New, Courier, monospace'};
  const labels=['Lu','Ma','Mi','Ju','Vi','Sá','Do'];
  const $=id=>document.getElementById(id);
  const dayText=x=>x?new Intl.DateTimeFormat('es-CO',{weekday:'short',day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(x+'T12:00:00Z')):'Elige la fecha';
- let api,canEdit,active=false,saved={...fallback},session=null,epoch=0,selectedMonth='',pendingLogo=null,published={...fallback},publicRead=0,logoRead=0;
+ let api,canEdit,active=false,saved={...fallback},session=null,epoch=0,selectedMonth='',pendingLogo=null,published={...fallback},publicRead=0,logoRead=0,backdropRead=0,pendingBackdrop=null;
  const platformName='QX360';
  const platformTitle='Sistema Integral de Gestión Quirúrgica';
  const modules=Object.freeze({operativo:'Access',programacion:'Planning',especialistas:'Staff',farmacia:'Resources',profilaxis:'Safety',postop:'PASP',indicadores:'Analytics',configuracion:'Admin'});
@@ -39,11 +39,34 @@
   logo.hidden=!source;
   name.textContent=f.name?.trim()||'Nombre de la clínica';
  }
+ function colorParts(hex){return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));}
+ function safeOpacity(f){
+  if(![f.background,f.text,f.accent].every(x=>/^#[0-9a-f]{6}$/i.test(x)))return 0;
+  const base=colorParts(f.background),foreground=[light(colorParts(f.text)),light(colorParts(f.accent))];
+  for(let i=24;i>=0;i--){
+   const shade=light(base.map(x=>Math.floor(x*(1-i/100))));
+   if(foreground.every(x=>shade>x&&(shade+.05)/(x+.05)>=4.5))return i;
+  }
+  return 0;
+ }
+ function backdropStyle(f,host){
+  const opacity=Math.min(safeOpacity(f),Math.max(0,Math.round(Number(f.backdropOpacity)||0))),a=opacity/100;
+  const ink='rgba(0,0,0,'+a+')';let image='none',size='auto',repeat='repeat';
+  if(opacity&&f.texture==='dots'){image='radial-gradient(circle at 2px 2px,'+ink+' 0 1px,transparent 1.3px)';size='16px 16px'}
+  if(opacity&&f.texture==='grid'){const thin='rgba(0,0,0,'+(a/2)+')';image='linear-gradient('+thin+' 1px,transparent 1px),linear-gradient(90deg,'+thin+' 1px,transparent 1px)';size='24px 24px'}
+  if(opacity&&f.texture==='linen'){image='repeating-linear-gradient(135deg,rgba(0,0,0,'+(a/2)+') 0 1px,transparent 1px 6px)'}
+  if(opacity&&f.texture==='image'&&f.backdrop?.base64?.length<=680000&&/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(f.backdrop.base64)){
+   const wash='rgba('+colorParts(f.background).join(',')+','+(1-a)+')';
+   image='linear-gradient('+wash+','+wash+'),url("data:image/png;base64,'+f.backdrop.base64+'")';size='cover';repeat='no-repeat';
+  }
+  for(const [name,value] of Object.entries({backdrop:image,'backdrop-size':size,'backdrop-repeat':repeat}))host.style.setProperty('--qx-ui-'+name,value);
+ }
  function css(data){
   const f={...fallback,...data},host=document.body,logo=$('programBrandLogo'),title=$('programInstitutionName');
   for(const [k,v] of Object.entries({background:f.background,accent:f.accent,text:f.text,font:fonts[f.font]||fonts.system,body:f.bodySize+'px',heading:f.headingSize+'px',logo:f.logoWidth+'px'})){
    host.style.setProperty('--qx-ui-'+k,v);
   }
+  backdropStyle(f,host);
   if(f.logo?.base64)logo.src='data:image/png;base64,'+f.logo.base64;
   else logo.removeAttribute('src');
   const clinic=String(f.name||'').trim();
@@ -135,7 +158,7 @@
    if(s&&s!==session){session=s;load(s)}
   }else{
    closeCalendar();
-   if(!s){session=null;saved=published;pendingLogo=null;epoch++;logoRead++;$('programIdentityDialog').close();css(published);void loadPublic()}
+   if(!s){session=null;saved=published;pendingLogo=null;pendingBackdrop=null;epoch++;logoRead++;backdropRead++;$('programIdentityDialog').close();css(published);void loadPublic()}
   }
  }
  const mix=(a,b,p)=>a.map((x,i)=>Math.round(x+(b[i]-x)*p));
@@ -176,16 +199,62 @@
    return {logo:{base64:b64},colors:palette(bitmap)};
   }finally{bitmap.close()}
  }
- const inputs={name:'qxIdentityName',background:'qxIdentityBackground',accent:'qxIdentityAccent',text:'qxIdentityText',font:'qxIdentityFont',bodySize:'qxIdentityBody',headingSize:'qxIdentityHeading',logoWidth:'qxIdentityLogoWidth'};
- function fields(f){for(const [k,id] of Object.entries(inputs))$(id).value=f[k];pendingLogo=f.logo;$('qxIdentityLogo').value=''}
+ async function makeBackdrop(file){
+  if(!file||file.size>6000000||!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('Selecciona un PNG, JPG o WebP de hasta 6 MB.');
+  const bitmap=await createImageBitmap(file);
+  try{
+   if(!bitmap.width||!bitmap.height||bitmap.width*bitmap.height>20000000)throw Error('La imagen es demasiado grande.');
+   const canvas=document.createElement('canvas');
+   let z=Math.min(1,1440/bitmap.width,900/bitmap.height);
+   for(let i=0;i<10;i++){
+    canvas.width=Math.max(1,Math.floor(bitmap.width*z));canvas.height=Math.max(1,Math.floor(bitmap.height*z));
+    canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
+    const base64=canvas.toDataURL('image/png').split(',')[1];
+    if(base64?.length<=680000)return {base64};
+    z*=.72;
+   }
+   throw Error('No se pudo reducir la imagen. Elige una más liviana.');
+  }finally{bitmap.close()}
+ }
+ function syncBackdrop(f){
+  const max=safeOpacity(f), slider=$('qxIdentityBackdropOpacity');
+  slider.max=String(max);slider.value=String(Math.min(max,Number(f.backdropOpacity)||0));
+  slider.disabled=f.texture==='none'||max===0;
+  $('qxIdentityBackdropValue').textContent=slider.value+' %';
+  $('qxIdentityBackdropRemove').disabled=!pendingBackdrop;
+ }
+ function mountBackdropFields(){
+  const presets=$('qxIdentityFont');
+  for(const [k,label] of [['segoe','Segoe UI'],['verdana','Verdana'],['tahoma','Tahoma'],['trebuchet','Trebuchet MS'],['times','Times New Roman'],['courier','Courier New']])
+   presets.add(new Option(label,k));
+  const area=document.createElement('fieldset');area.className='qx-backdrop-fields';
+  area.innerHTML='<legend>Fondo</legend><label class="field">Estilo<select id="qxIdentityTexture"><option value="none">Liso</option><option value="dots">Puntos suaves</option><option value="grid">Cuadrícula fina</option><option value="linen">Trama diagonal</option><option value="image">Imagen institucional</option></select></label><label class="field">Opacidad del fondo <output id="qxIdentityBackdropValue" for="qxIdentityBackdropOpacity">10 %</output><input type="range" id="qxIdentityBackdropOpacity" min="0" max="24" step="1"></label><label class="field">Imagen de fondo<input type="file" id="qxIdentityBackdropFile" accept="image/png,image/jpeg,image/webp"><small>Imagen pública de la clínica. No incluyas datos de pacientes.</small></label><button type="button" class="btn soft" id="qxIdentityBackdropRemove">Quitar imagen</button>';
+  $('qxIdentityFont').closest('.qx-identity-fields').append(area);
+  $('qxIdentityBackdropRemove').onclick=()=>{
+   backdropRead++;pendingBackdrop=null;$('qxIdentityBackdropFile').value='';
+   if($('qxIdentityTexture').value==='image')$('qxIdentityTexture').value='none';applyIdentityPreview();
+  };
+  $('qxIdentityBackdropFile').addEventListener('change',async e=>{
+   const file=e.target.files?.[0];if(!file)return;
+   const seq=epoch,request=++backdropRead;
+   try{
+    const backdrop=await makeBackdrop(file);
+    if(seq!==epoch||request!==backdropRead||!$('programIdentityDialog').open)return;
+    pendingBackdrop=backdrop;$('qxIdentityTexture').value='image';applyIdentityPreview();$('qxIdentityMessage').textContent='Imagen lista.';
+   }catch(error){if(request===backdropRead&&$('programIdentityDialog').open)$('qxIdentityMessage').textContent=error.message}
+  });
+ }
+ function applyIdentityPreview(){const f=read();syncBackdrop(f);css(f);}
+ const inputs={name:'qxIdentityName',background:'qxIdentityBackground',accent:'qxIdentityAccent',text:'qxIdentityText',font:'qxIdentityFont',bodySize:'qxIdentityBody',headingSize:'qxIdentityHeading',logoWidth:'qxIdentityLogoWidth',texture:'qxIdentityTexture',backdropOpacity:'qxIdentityBackdropOpacity'};
+ function fields(f){for(const [k,id] of Object.entries(inputs))$(id).value=f[k];pendingLogo=f.logo;pendingBackdrop=f.backdrop;$('qxIdentityLogo').value='';$('qxIdentityBackdropFile').value='';syncBackdrop(f)}
  function read(){
   const f=Object.fromEntries(Object.entries(inputs).map(([key,id])=>[key,$(id).value]));
   for(const k of ['bodySize','headingSize','logoWidth'])f[k]=Math.max(({bodySize:12,headingSize:16,logoWidth:68})[k],Math.min(({bodySize:18,headingSize:32,logoWidth:240})[k],Number(f[k])||fallback[k]));
-  f.logo=pendingLogo;return f;
+  f.logo=pendingLogo;f.backdrop=pendingBackdrop;f.backdropOpacity=Math.min(safeOpacity(f),Math.max(0,Number(f.backdropOpacity)||0));return f;
  }
  function mount(o){
   ({api,canEdit}=o);
-  mountBrand();
+  mountBrand();mountBackdropFields();
   const pane=$('login')?.querySelector('.auth-form-pane'),mobileLogo=pane?.querySelector('.auth-mini-logo');
   if(mobileLogo&&!pane.querySelector('.qx-login-name')){
    const name=document.createElement('strong');name.className='qx-login-name';name.hidden=true;mobileLogo.after(name);
@@ -223,11 +292,11 @@
   });
   $('date').addEventListener('change',syncDate);
   $('programIdentityBtn').onclick=()=>{if(!canEdit())return;fields(saved);css(saved);$('qxIdentityMessage').textContent='';$('programIdentityDialog').showModal()};
-  $('programIdentityDialog').addEventListener('close',()=>{logoRead++;if(active)css(saved)});
+  $('programIdentityDialog').addEventListener('close',()=>{logoRead++;backdropRead++;if(active)css(saved)});
   $('qxIdentityCancel').onclick=()=>$('programIdentityDialog').close();
-  $('qxIdentityReset').onclick=()=>{logoRead++;fields(fallback);css(read())};
+  $('qxIdentityReset').onclick=()=>{logoRead++;backdropRead++;fields(fallback);applyIdentityPreview()};
   $('qxIdentityRemove').onclick=()=>{logoRead++;pendingLogo=null;$('qxIdentityLogo').value='';css(read())};
-  for(const id of Object.values(inputs))$(id).addEventListener('input',()=>css(read()));
+  for(const id of Object.values(inputs))$(id).addEventListener('input',applyIdentityPreview);
   $('qxIdentityLogo').addEventListener('change',async e=>{
    if(!e.target.files?.[0])return;
    const seq=epoch,upload=++logoRead;
@@ -237,7 +306,7 @@
     pendingLogo=logo;
     if(Number($('qxIdentityLogoWidth').value)<148)$('qxIdentityLogoWidth').value=168;
     if(colors)for(const [key,value] of Object.entries(colors))$(inputs[key]).value=value;
-    css(read());$('qxIdentityMessage').textContent=colors?'Paleta sugerida. Puedes ajustar los colores antes de guardar.':'Logo listo. Se conservaron los colores actuales.';
+    applyIdentityPreview();$('qxIdentityMessage').textContent=colors?'Paleta sugerida. Puedes ajustar los colores antes de guardar.':'Logo listo. Se conservaron los colores actuales.';
    }catch(err){if(seq===epoch&&upload===logoRead&&$('programIdentityDialog').open)$('qxIdentityMessage').textContent=err.message}
   });
   $('qxIdentityForm').onsubmit=async e=>{

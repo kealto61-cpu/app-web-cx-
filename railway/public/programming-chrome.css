@@ -297,3 +297,24 @@
 @media(max-width:760px){
  .qx360-mobile-mark{display:block;align-self:flex-start;font-size:29px;color:var(--qx360-navy);padding-inline-start:9px;border-inline-start:3px solid var(--qx360-teal);margin-bottom:13px}
 }
+
+.qx-institution-ui,
+#programIdentityDialog .qx-identity-preview{
+ background-image:var(--qx-ui-backdrop,none);
+ background-size:var(--qx-ui-backdrop-size,auto);
+ background-repeat:var(--qx-ui-backdrop-repeat,repeat);
+ background-position:center top;
+}
+#login.qx-public-identity:has(.qx360-wordmark){
+ background-color:var(--qx-ui-background,#f1f5f9)!important;
+ background-image:var(--qx-ui-backdrop,none)!important;
+ background-size:var(--qx-ui-backdrop-size,auto)!important;
+ background-repeat:var(--qx-ui-backdrop-repeat,repeat)!important;
+ background-position:center!important;
+}
+#programIdentityDialog .qx-backdrop-fields{grid-column:1/-1;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:10px;border:1px solid var(--line);border-radius:9px;padding:12px}
+#programIdentityDialog .qx-backdrop-fields legend{padding-inline:5px;font-weight:700}
+#programIdentityDialog .qx-backdrop-fields small{display:block;color:var(--muted)}
+#programIdentityDialog .qx-backdrop-fields input[type=range]{accent-color:var(--qx-ui-accent)}
+#programIdentityDialog .qx-backdrop-fields output{font-variant-numeric:tabular-nums}
+@media(max-width:540px){#programIdentityDialog .qx-backdrop-fields{grid-template-columns:1fr}}
