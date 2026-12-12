@@ -6,6 +6,32 @@
  const $=id=>document.getElementById(id);
  const dayText=x=>x?new Intl.DateTimeFormat('es-CO',{weekday:'short',day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(x+'T12:00:00Z')):'Elige la fecha';
  let api,canEdit,active=false,saved={...fallback},session=null,epoch=0,selectedMonth='',pendingLogo=null,published={...fallback},publicRead=0,logoRead=0;
+ const platformName='QX360';
+ const platformTitle='Sistema Integral de Gestión Quirúrgica';
+ const modules=Object.freeze({operativo:'Access',programacion:'Planning',especialistas:'Staff',farmacia:'Resources',profilaxis:'Safety',postop:'PASP',indicadores:'Analytics',configuracion:'Admin'});
+ function mountBrand(){
+  document.title=platformName+' · '+platformTitle;
+  document.querySelectorAll('[data-qx-platform-brand]').forEach(node=>node.remove());
+  const make=(text,cls)=>{
+   const node=document.createElement('span');
+   node.textContent=text;node.className=cls;node.dataset.qxPlatformBrand='';
+   return node;
+  };
+  const pane=$('login')?.querySelector('.auth-brand-pane'),form=$('login')?.querySelector('.auth-form-pane'),brand=document.querySelector('header .head .brand');
+  const kicker=pane?.querySelector('.auth-kicker');
+  if(kicker){kicker.textContent=platformTitle;pane.prepend(make(platformName,'qx360-wordmark'))}
+  const slogan=pane?.querySelector('p');
+  if(slogan)slogan.textContent='Conectamos cada etapa de la cirugía.';
+  pane?.querySelector('.auth-brand-badges')?.remove();
+  form?.prepend(make(platformName,'qx360-mobile-mark'));
+  brand?.prepend(make(platformName,'qx360-app-mark'));
+  for(const [view,label] of Object.entries(modules)){
+   const button=$('qxMainNav')?.querySelector('button[data-view="'+view+'"]');
+   if(!button)continue;
+   button.dataset.qx360Module='QX360 '+label;
+   button.title='QX360 '+label;
+  }
+ }
  function css(data){
   const f={...fallback,...data},host=document.body,logo=$('programBrandLogo'),title=$('programInstitutionName');
   for(const [k,v] of Object.entries({background:f.background,accent:f.accent,text:f.text,font:fonts[f.font]||fonts.system,body:f.bodySize+'px',heading:f.headingSize+'px',logo:f.logoWidth+'px'})){
@@ -18,7 +44,9 @@
   const login=$('login');
   login?.classList.add('qx-public-identity');
   const heading=login?.querySelector('.auth-brand-pane h2'),mobile=login?.querySelector('.qx-login-name');
-  if(heading)heading.textContent=f.name||'Control de Pacientes Quirúrgicos';
+  if(heading)heading.textContent='Conectamos cada etapa de la cirugía.';
+  const slogan=login?.querySelector('.auth-brand-pane p');
+  if(slogan){slogan.textContent=f.name||'';slogan.hidden=!f.name;}
   if(mobile){mobile.textContent=f.name;mobile.hidden=!f.name}
   for(const holder of login?.querySelectorAll('.auth-brand-logo,.auth-mini-logo')||[]){
    const src=f.logo?.base64?'data:image/png;base64,'+f.logo.base64:'';
@@ -145,6 +173,7 @@
  }
  function mount(o){
   ({api,canEdit}=o);
+  mountBrand();
   const pane=$('login')?.querySelector('.auth-form-pane'),mobileLogo=pane?.querySelector('.auth-mini-logo');
   if(mobileLogo&&!pane.querySelector('.qx-login-name')){
    const name=document.createElement('strong');name.className='qx-login-name';name.hidden=true;mobileLogo.after(name);
