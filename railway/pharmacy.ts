@@ -127,13 +127,21 @@ export async function receiveSiteTransfer(db:any,id:string,prior:any,next:any,so
    eventType:'REPROGRAMADA',batch,actor:'Sistema',signature:null});
  }
 }
-async function planBatch(db:any,day:string,kind:Category,lock=false){
+async function planBatch(db:any,day:string,kind:Category,lock=false,publishedOnly=false){
+ const [publication]=publishedOnly?await db.unsafe('select revision,snapshot from qx_program_publication where day=$1 order by revision desc limit 1',[day]):[];
+ if(publishedOnly&&!publication)return {cases:[],token:hash([]),published:false};
+ const published=new Map((Array.isArray(publication?.snapshot?.rows)?publication.snapshot.rows:[]).map((c:any)=>[c.id,c]));
  const rows=await db.unsafe(`select q.case_id,q.payload,m.items from qx_cases q left join qx_program_material_request m on m.case_id=q.case_id
   where q.surgery_date=$1 and coalesce(q.payload->>'ESTADO ACTUAL','') not in ('CANCELADO','ALTA','HOSPITALIZACIÓN')
   order by q.surgery_time,q.case_id limit 251${lock?' for update of q':''}`,[day]);
  if(rows.length>250)return null;
- const cases=rows.map((r:any)=>({id:r.case_id,schedule:logisticsSnapshot(r.payload),items:kind==='CENTRAL'?logisticsItemsForCentral(r.payload,r.items):splitPharmacyRequest(r.items).get('COMPRAS')||[]})).filter((row:any)=>row.items.length);
- return {cases,token:hash(cases)};
+ const cases=rows.map((r:any)=>({id:r.case_id,schedule:logisticsSnapshot(r.payload),items:kind==='CENTRAL'?logisticsItemsForCentral(r.payload,r.items):splitPharmacyRequest(r.items).get(kind)||[]})).filter((row:any)=>{
+  if(!row.items.length)return false;
+  if(!publishedOnly)return true;
+  const c:any=published.get(row.id);
+  return c&&c.hora===row.schedule.hour&&c.qno===row.schedule.room&&c.procedimiento===row.schedule.procedure&&c.estado!=='CANCELADO';
+ });
+ return {cases,token:hash({day,kind,revision:publication?.revision??null,cases}),published:Boolean(publication)};
 }
 export function pharmacyProgram(snapshot:any){
  return (Array.isArray(snapshot?.rows)?snapshot.rows:[]).filter((r:any)=>r?.estado!=='CANCELADO').map((r:any)=>({
@@ -158,13 +166,15 @@ export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasP
   if(path==='batch'){
    if(method!=='GET'&&method!=='POST')return json({error:'Método no permitido.'},405);
    const b=method==='GET'?Object.fromEntries(url.searchParams):await body(req),day=labelText(b.day,10),kind=b.category as Category;
-   if(!isProgramDay(day)||!['CENTRAL','COMPRAS'].includes(kind))return json({error:'Seleccione fecha y destino.'},400);
+   const publishedOnly=b.publishedOnly==='true'||b.publishedOnly===true||kind==='INSUMOS';
+   if(!isProgramDay(day)||!['CENTRAL','COMPRAS','INSUMOS'].includes(kind))return json({error:'Seleccione fecha y destino.'},400);
    if(method==='GET'){
-    const plan=await planBatch(sql,day,kind);
+    const plan=await planBatch(sql,day,kind,false,publishedOnly);
     return plan?json(plan):json({error:'La agenda excede el límite de 250 casos por lote.'},400);
    }
    const result=await sql.begin(async(tx:any)=>{
-    const plan=await planBatch(tx,day,kind,true);
+    if(publishedOnly)await tx.unsafe('lock table qx_program_publication in share mode');
+    const plan=await planBatch(tx,day,kind,true,publishedOnly);
     if(!plan||plan.token!==b.token)return {error:'El programa cambió. Actualice la vista previa.',status:409};
     if(!plan.cases.length)return {error:'No hay requerimientos para este destino.',status:400};
     const signature=await signatureRef(tx,s.uid,signatureTable);

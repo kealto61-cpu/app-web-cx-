@@ -16,6 +16,7 @@ create table if not exists qx_program_slot(
  id text primary key, day text not null, room text not null, specialist text not null,
  specialty text not null default '', start_time text not null, end_time text not null
 );
+alter table qx_program_slot add column if not exists specialist_uid text;
 create index if not exists qx_program_slot_day_idx on qx_program_slot(day, room, start_time);
 ${specialistSchema}
 create table if not exists qx_program_pending(
@@ -89,6 +90,15 @@ export function normalizeProgramFormat(a: any) {
  }
  return clean;
 }
+export function admissionFields(day:string,time:string){
+ const minute=programMinute(time);
+ if(!isProgramDay(day)||!Number.isFinite(minute))return {};
+ const date=new Date(day+'T00:00:00Z');
+ const arrival=(minute+1440-120)%1440;
+ if(minute<120)date.setUTCDate(date.getUTCDate()-1);
+ const clock=String(Math.floor(arrival/60)).padStart(2,'0')+':'+String(arrival%60).padStart(2,'0');
+ return {'HORA INGRESO PROGRAMADO':clock,'FECHA INGRESO PROGRAMADO':date.toISOString().slice(0,10)};
+}
 const isAnesthesia=(s:unknown)=>['ANESTESIA','ANESTESIOLOGIA'].includes(insensitive(String(s??'').trim()));
 function surgeonFromSlots(rows:any[],item:any){
  const room=upper(String(item.qno||'').trim()),start=programMinute(String(item.hora||''));
@@ -147,6 +157,11 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
  const canEdit=hasPermission(permissions,EDIT_ROLE);
  if(!(canEdit||hasPermission(permissions,SESSION_ROLE)))return permissionDenied(SESSION_ROLE);
  if(!read&&!canEdit&&p!=='print')return permissionDenied(EDIT_ROLE);
+ if(p==='specialist-accounts'&&read){
+  if(!canEdit)return permissionDenied(EDIT_ROLE);
+  const rows=await sql.unsafe(`select user_id as id,payload->>'NOMBRE' as name,payload->>'SERVICIO' as specialty,payload->>'USUARIO' as username,payload->'SEDES AUTORIZADAS' as grants from ${d.userTable||'qx_users'} where payload->>'ROL'='ESPECIALISTA' and payload->>'ESTADO'='ACTIVO' order by name,id`);
+  return json({rows:rows.filter((r:any)=>!d.site||((Array.isArray(r.grants)?r.grants:['principal']).includes(d.site.id))).map(({grants,...r}:any)=>r)});
+ }
  if(p==='identity'){
 
   if(req.method!=='POST')return json({error:'Método no permitido.'},405);
@@ -212,7 +227,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
    if(!cases.length)return {status:400,error:'No hay casos para publicar en esa fecha.'};
    const revision=expected+1;
    // Keep only the print view and stable routing information; never snapshot tracking tokens or attachments.
-   const keys=[...new Set(['id','fecha','hora','paciente','procedimiento','especialista','qno','estado','equipos','instrumental','casaComercial','cups','edad','horaIngreso','anestesia','anestesiologo','asegurador','lateralidad','insumos','procedimientosAdicionales','especialidad','tiempoQx','observaciones',...print.columns])];
+   const keys=[...new Set(['id','fecha','hora','paciente','procedimiento','especialista','qno','estado','equipos','instrumental','casaComercial','cups','edad','horaIngreso','horaIngresoFecha','telefono','anestesia','anestesiologo','asegurador','lateralidad','insumos','procedimientosAdicionales','especialidad','tiempoQx','observaciones',...print.columns])];
    const rows=cases.map((c:any)=>Object.fromEntries(keys.map(k=>[k,c[k]??''])));
    const approvedDocuments=Object.fromEntries(cases.map(c=>[c.id,c.documento||'']));
    const snapshot={approvedDocuments,site:d.site?.name||'',date:day,rooms,format:{...print,site:d.site?.name||'',issueLabel:'Rev. '+revision+' · Emitido '+issuedAt},rows};
@@ -256,7 +271,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
  if(p==='grid'&&read){
   const month=url.searchParams.get('month')||'';
   if(!isProgramDay(month+'-01'))return json({error:'Seleccione un mes válido.'},400);
-  const data=await sql.unsafe('select id,day as date,room,specialist,specialty,start_time as start,end_time as end from qx_program_slot where day like $1 order by day,start_time,room',[month+'-%']);
+  const data=await sql.unsafe('select id,day as date,room,specialist,specialty,specialist_uid as "specialistUid",start_time as start,end_time as end from qx_program_slot where day like $1 order by day,start_time,room',[month+'-%']);
   return json({rows:data,qnos:(await operationalConfig()).qnos});
  }
  if(p==='grid'&&req.method==='POST'){
@@ -275,7 +290,12 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
    if(!deleted.length)return json({error:'El bloque no existe.'},404);
    await audit(s,'ELIMINAR BLOQUE','PROGRAMACIÓN',id,'Malla de especialistas');return json({ok:true});
   }
-  const day=bounded(b.date,16),room=upper(bounded(b.room,40)),specialist=upper(bounded(b.specialist,120)),specialty=upper(bounded(b.specialty,100)),start=bounded(b.start,8),end=bounded(b.end,8);
+  const day=bounded(b.date,16),room=upper(bounded(b.room,40));let specialist=upper(bounded(b.specialist,120)),specialty=upper(bounded(b.specialty,100));const start=bounded(b.start,8),end=bounded(b.end,8),uid=bounded(b.specialistUid,128)||null;
+  if(uid){
+   const list=await sql.unsafe(`select payload from ${d.userTable||'qx_users'} where user_id=$1 and payload->>'ROL'='ESPECIALISTA' and payload->>'ESTADO'='ACTIVO'`,[uid]);
+   if(!list.length||d.site&&!(Array.isArray(list[0].payload['SEDES AUTORIZADAS'])?list[0].payload['SEDES AUTORIZADAS']:['principal']).includes(d.site.id))return json({error:'Seleccione una cuenta activa de especialista autorizada para esta sede.'},400);
+   specialist=upper(bounded(list[0].payload.NOMBRE,120));specialty=upper(bounded(list[0].payload.SERVICIO,100));
+  }
   if(!isProgramDay(day)||!room||!specialist||!(programMinute(start)<programMinute(end)))return json({error:'Complete fecha, sala, especialista y un rango de horas válido.'},400);
   if(!(await operationalConfig()).qnos.includes(room))return json({error:'El quirófano no está habilitado.'},400);
   const checkAcross=d.across;
@@ -296,7 +316,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
     const cross=await checkAcross?.(tx,{fecha:d,hora:start,end,especialista:specialist});if(cross)return d+': '+cross;
    }
    for(const [i,d] of days.entries())
-    await tx.unsafe('insert into qx_program_slot(id,day,room,specialist,specialty,start_time,end_time) values($1,$2,$3,$4,$5,$6,$7) on conflict(id) do update set day=excluded.day,room=excluded.room,specialist=excluded.specialist,specialty=excluded.specialty,start_time=excluded.start_time,end_time=excluded.end_time',[i?randomUUID():key,d,room,specialist,specialty,start,end]);
+    await tx.unsafe('insert into qx_program_slot(id,day,room,specialist,specialty,start_time,end_time,specialist_uid) values($1,$2,$3,$4,$5,$6,$7,$8) on conflict(id) do update set day=excluded.day,room=excluded.room,specialist=excluded.specialist,specialty=excluded.specialty,start_time=excluded.start_time,end_time=excluded.end_time,specialist_uid=excluded.specialist_uid',[i?randomUUID():key,d,room,specialist,specialty,start,end,uid]);
    return null;
   });
   if(error)return json({error},409);
@@ -365,7 +385,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
    const payload=rows[0].payload,c=mapCase(payload);
    if(c.estado!==gridState||c.operado)return {status:409,error:'Solo se puede retirar un caso que aún esté programado.'};
    if(c.fecha!==b.originalDate||c.hora!==b.originalTime||c.qno!==b.originalRoom)return {status:409,error:'El caso cambió. Actualice antes de retirarlo.'};
-   const stamp=nowBog(),next={...payload,'FECHA CIRUGÍA':'','HORA PROGRAMADA':'','SALA / QNO':'','ESTADO ACTUAL':pendingState,'ÚLTIMA ACTUALIZACIÓN WEB':stamp,'USUARIO ÚLTIMO MOVIMIENTO':s.user};
+   const stamp=nowBog(),next={...payload,'FECHA CIRUGÍA':'','HORA PROGRAMADA':'','SALA / QNO':'','HORA INGRESO PROGRAMADO':'','FECHA INGRESO PROGRAMADO':'','ESTADO ACTUAL':pendingState,'ÚLTIMA ACTUALIZACIÓN WEB':stamp,'USUARIO ÚLTIMO MOVIMIENTO':s.user};
    await tx.unsafe('insert into qx_program_pending(case_id,prior_day,prior_time,prior_room,reason,pending_at) values($1,$2,$3,$4,$5,$6)',[id,c.fecha,c.hora,c.qno,reason,stamp]);
    await tx.unsafe("update qx_cases set surgery_date='',surgery_time='',payload=$2::jsonb,updated_at=now() where case_id=$1",[id,JSON.stringify(next)]);
    await d.notifyLogisticsChange?.(tx,id,payload,next,'SIN_FECHA');
@@ -392,7 +412,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
      if(!pending.length||pending[0].pending_at!==b.pendingAt)return {status:409,error:'El pendiente cambió. Actualice la lista.'};
     }else if(current.fecha!==b.originalDate||current.hora!==b.originalTime||current.qno!==b.originalRoom)return {status:409,error:'El caso cambió. Actualice la agenda y vuelva a intentar.'};
     const changed={...current,fecha:day,hora:time,qno:room};
-    if(restoring){
+    {
      await tx.unsafe('lock table qx_program_slot in share mode');
      const assignment=await resolveScheduledSurgeon(tx,changed);
      if(assignment.error)return {status:409,error:assignment.error};
@@ -400,7 +420,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
     }
     const conflict=await schedulingConflict(tx,mapCase,changed,id)||await d.across?.(tx,changed);
     if(conflict)return {status:409,error:conflict};
-    const next={...payload,'FECHA CIRUGÍA':day,'HORA PROGRAMADA':time,'SALA / QNO':room,'ESPECIALISTA':changed.especialista,'ESPECIALIDAD':changed.especialidad,'ESTADO ACTUAL':gridState,'ÚLTIMA ACTUALIZACIÓN WEB':nowBog(),'USUARIO ÚLTIMO MOVIMIENTO':s.user};
+    const next={...payload,...admissionFields(day,time),'FECHA CIRUGÍA':day,'HORA PROGRAMADA':time,'SALA / QNO':room,'ESPECIALISTA':changed.especialista,'ESPECIALIDAD':changed.especialidad,'ESTADO ACTUAL':gridState,'ÚLTIMA ACTUALIZACIÓN WEB':nowBog(),'USUARIO ÚLTIMO MOVIMIENTO':s.user};
     await tx.unsafe('update qx_cases set surgery_date=$2,surgery_time=$3,payload=$4::jsonb,updated_at=now() where case_id=$1',[id,day,time,JSON.stringify(next)]);
     if(restoring)await tx.unsafe('delete from qx_program_pending where case_id=$1',[id]);
    await d.notifyLogisticsChange?.(tx,id,payload,next,'REPROGRAMADA');

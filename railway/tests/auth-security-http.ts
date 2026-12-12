@@ -45,7 +45,7 @@ try {
  assert.equal(uploaded.status,200);assert.equal(uploaded.body.total,2);
  assert.equal((await api('programming/cups?q=ficticio')).body.rows[0].code,'123456');
  assert.equal((await api('programming/cups?q=012')).body.rows[0].code,'012345');
- const pending=await api('patient',{pending:true,documento:'SINT-01',paciente:'Paciente ficticio CUPS',cups:'12.34.56',procedimiento:'Procedimiento fictício A',lateralidad:'IZQUIERDA',procedimientosAdicionales:[{cups:'012345',procedimiento:'Segundo ficticio',lateralidad:'DERECHA'}]});
+ const pending=await api('patient',{pending:true,documento:'SINT-01',paciente:'Paciente ficticio CUPS',telefono:'3000000000 / 6010000000',cups:'12.34.56',procedimiento:'Procedimiento fictício A',lateralidad:'IZQUIERDA',procedimientosAdicionales:[{cups:'012345',procedimiento:'Segundo ficticio',lateralidad:'DERECHA'}]});
  assert.equal(pending.status,201);assert.equal(pending.body.case.fecha,'');assert.equal(pending.body.case.codigo,'');
  const rows=(await api('programming/pending?cups=123456')).body.rows;
  assert.equal(rows.find(x=>x.id===pending.body.id)?.priorTime,'');
@@ -55,6 +55,35 @@ try {
  assert.equal(wrong.status,400);
  const restored=await api('programming/restore',{id:pending.body.id,pendingAt:rows[0].pendingAt,date:'2027-01-20',time:'08:30',room:'QNO 1'});
  assert.equal(restored.status,200,JSON.stringify(restored.body));assert.equal(restored.body.case.fecha,'2027-01-20');assert.equal(restored.body.case.lateralidad,'IZQUIERDA');
+ assert.equal(restored.body.case.horaIngreso,'06:30');
+ assert.equal(restored.body.case.horaIngresoFecha,'2027-01-20');
+ const caseId=pending.body.id,day='2027-01-20';
+ const operation=await api('programming/materials',{id:caseId,expectedVersion:0,items:[
+   {type:'Insumo',description:'Gasa ficticia',quantity:1,unit:'unidad',destination:'Farmacia'},
+   {type:'Material',description:'Compra ficticia',quantity:1,unit:'unidad',destination:'Compras'},
+   {type:'Instrumental',description:'Pinza ficticia',quantity:1,unit:'unidad',destination:'Central de Esterilización'}
+ ]});
+ assert.equal(operation.status,200,JSON.stringify(operation.body));
+ const batch=category=>api('pharmacy/batch?day='+day+'&category='+category+'&publishedOnly=true');
+ assert.equal((await batch('INSUMOS')).body.cases.length,0);
+ assert.equal((await api('programming/publication',{date:day,expectedRevision:0})).status,201);
+ const signed=await api('logistics-signature',{name:'Firma Demo',document:'FICTICIO',job:'Programación',png:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR2sAAAAASUVORK5CYII='});
+ assert.equal(signed.status,200,JSON.stringify(signed.body));
+ for(const category of ['INSUMOS','COMPRAS','CENTRAL']){
+   const {status,body}=await batch(category);
+   assert.equal(status,200);assert.equal(body.cases.length,1,JSON.stringify(body));
+   assert.ok(!JSON.stringify(body).includes('Paciente ficticio CUPS'));
+   const sent=await api('pharmacy/batch',{day,category,publishedOnly:true,token:body.token});
+   assert.equal(sent.status,200,JSON.stringify(sent.body));assert.equal(sent.body.sent,1);
+ }
+ const inc=(await api('programming/publication?date='+day+'&format=FR-CE-002')).body.publication.rows[0];
+ assert.equal(inc.telefono,'3000000000 / 6010000000');
+ const forward=await api('programming/move',{id:caseId,originalDate:day,originalTime:'08:30',originalRoom:'QNO 1',date:day,time:'01:15',room:'QNO 1'});
+ assert.equal(forward.status,200,JSON.stringify(forward.body));
+ assert.equal(forward.body.case.horaIngreso,'23:15');
+ assert.equal(forward.body.case.horaIngresoFecha,'2027-01-19');
+ assert.equal((await batch('INSUMOS')).body.cases.length,0);
+
  const page=await (await fetch('http://127.0.0.1:18827/')).text();
  assert.ok(page.endsWith('<script src="/cups-catalog.js"></script></body></html>'));
  assert.equal(page.indexOf('/cups-catalog.js'),page.lastIndexOf('/cups-catalog.js'));

@@ -46,10 +46,10 @@ test('review does not modify form until apply, preserves manually selected date 
     await show('PACIENTE: PACIENTE FICTICIO\nDOCUMENTO: 1234567\nPROCEDIMIENTO: PRUEBA UNO\nFECHA DE CIRUGÍA: 2026-12-19\nHORA CIRUGÍA: 14:15');
     assert.equal(fields.fDoc.value,'');assert.equal(fields.fProc.value,'');
     const dateLabel=modal.host.children.find(el=>el.children?.[1]?.includes('Fecha quirúrgica'));
-    assert.equal(dateLabel.children[0].checked,false);
+    assert.equal(dateLabel,undefined);
     modal.host.children.find(el=>el.textContent==='Aplicar campos seleccionados').click();
     assert.equal(fields.fDoc.value,'1234567');assert.equal(fields.fProc.value,'PRUEBA UNO');
-    assert.equal(fields.fHora.value,'14:15');assert.equal(fields.fFecha.value,'2026-12-12');
+    assert.equal(fields.fHora.value,'');assert.equal(fields.fFecha.value,'2026-12-12');
     await show('PACIENTE: PERSONA DIFERENTE\nDOCUMENTO: 7654321\nPROCEDIMIENTO: PRUEBA DOS');
     assert.match(status.textContent,/no coincide/);assert.equal(fields.fProc.value,'PRUEBA UNO');
     fields.fDoc.value='';fields.fPaciente.value='';fields.fProc.value='';

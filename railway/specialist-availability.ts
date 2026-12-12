@@ -1,3 +1,4 @@
+import {handleSpecialistCases} from './specialist-cases.ts';
 import {randomUUID} from 'node:crypto';
 import {isProgramDay,programMinute} from './programming-workspace.ts';
 
@@ -44,6 +45,11 @@ export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
  const specialist=s.role==='ESPECIALISTA',admin=!specialist&&hasPermission(permissions,'PROGRAMACION_EDITAR');
  const path=url.pathname.split('/').at(-1);
  if(!(specialist||admin))return json({error:'No tiene permiso para esta acción.'},403);
+ if(path==='assigned-cases'||path==='case-attachment'){
+  if(!specialist)return json({error:'Esta vista corresponde al especialista.'},403);
+  if(req.method!=='GET')return json({error:'Método no permitido.'},405);
+  return await handleSpecialistCases(url,d);
+ }
  const [today,local]=nowBog().split(' '),now=local.slice(0,5);
  const cfg=await operationalConfig(),rooms:string[]=cfg.qnos;
  const accountName=String(d.account?.payload?.['NOMBRE']||'').trim(),isAnesthetist=anesthesia(d.account?.payload?.['SERVICIO']);

@@ -31,8 +31,9 @@
   setText(status,'Cargando…');
   try{
    const suffix='?month='+encodeURIComponent(month);
-   const [result,program]=await Promise.all([h.api(endpoint+'availability'+suffix),
-    mode==='self'?h.api(endpoint+'program'+suffix).catch(error=>({error:error.message})):null]);
+   const [result,program,assigned]=await Promise.all([h.api(endpoint+'availability'+suffix),
+    mode==='self'?h.api(endpoint+'program'+suffix).catch(error=>({error:error.message})):null,
+    mode==='self'?h.api(endpoint+'assigned-cases'+suffix).catch(error=>({error:error.message})):null]);
    if(key!==serial||mode!==section)return;
    if(mode==='manage'){
     if(!Array.isArray(result.rooms))throw Error('Solo Programación puede abrir esta bandeja.');
@@ -54,6 +55,7 @@
     await notifications();
    }else{
     $('qxSpecProgramRows').innerHTML=program?.program?.map(r=>'<tr><td>'+h.esc(date(r.date))+'</td><td>'+safe(r,'time')+'</td><td>'+safe(r,'room')+'</td><td>'+safe(r,'patient')+'</td><td>'+safe(r,'procedure')+'</td></tr>').join('')||empty(5,program?.error?h.esc(program.error):'No tienes casos en el programa publicado de este mes.');
+    renderAssigned(assigned);
     slots=result.slots;
     $('qxSpecAvailable').innerHTML=slots.map((r,i)=>'<tr><td>'+h.esc(date(r.date))+'</td><td>'+period(r)+'</td><td><button type="button" class="btn sm" data-bid="'+i+'">Postularme</button></td></tr>').join('')||empty(3,'No hay horarios disponibles para este mes.');
     $('qxSpecMine').innerHTML=result.requests.map(r=>'<tr><td>'+h.esc(date(r.date))+'</td><td>'+safe(r,'room')+'</td><td>'+period(r)+'</td><td>'+pill(r.status) +cancellation(r)+(r.reason?'<small>'+safe(r,'reason')+'</small>':'')+(r.cancelResponse?'<small>'+safe(r,'cancelResponse')+'</small>':'')+
@@ -74,21 +76,43 @@
    setText(status,error.message);
   }finally{button.disabled=false;if(current===sendSerial)busy=false}
  }
+ function renderAssigned(result){
+  const container=$('qxSpecAssigned');container.replaceChildren();
+  const el=(tag,msg)=>{const e=document.createElement(tag);if(msg)e.textContent=msg;return e};
+  if(!result?.cases?.length){container.append(el('p',result?.error||'No tienes pacientes asignados en este mes.'));return}
+  for(const c of result.cases){
+   const detail=el('details'),label=[date(c.date),c.time,c.room,c.patient].filter(Boolean).join(' · ');
+   detail.append(el('summary',label),el('p',[c.document&&'Documento: '+c.document,c.age&&'Edad: '+c.age,c.phone&&'Contacto: '+c.phone].filter(Boolean).join(' · ')));
+   for(const p of [c,...(c.extra||[])])detail.append(el('p',[p.cups,p.procedure,p.laterality].filter(Boolean).join(' · ')));
+   if(c.attachments?.length){
+    const files=el('ul');
+    for(const f of c.attachments){
+     const li=el('li'),a=el('a',f.name);
+     a.href=window.QxSites.requestUrl(endpoint+'case-attachment?id='+encodeURIComponent(f.id));a.download='';
+     li.append(a);files.append(li);
+    }
+    detail.append(el('strong','Archivos del caso'),files);
+   }
+   container.append(detail);
+  }
+ }
  function enter(){if(section!=='self'){$('qxSpecMonth').value=monthNow();section='self'}load()}
  async function manage(){
-  section='manage';$('qxSpecManageMonth').value=$('programMonth').value||monthNow();
+  section='manage';$('qxSpecManageMonth').value=$('programMonth').value||$('date').value.slice(0,7)||monthNow();
   $('qxSpecManage').showModal();await notifications({jump:true});load();
  }
  function clear(){
   section=null;serial++;sendSerial++;badgeSequence++;busy=false;slots=[];
-  ['qxSpecAvailable','qxSpecMine','qxSpecOffers','qxSpecInbox','qxSpecProgramRows'].forEach(id=>{if($(id))$(id).textContent=''});
+  ['qxSpecAvailable','qxSpecMine','qxSpecOffers','qxSpecInbox','qxSpecProgramRows','qxSpecAssigned'].forEach(id=>{if($(id))$(id).textContent=''});
   ['qxSpecManage','qxSpecBid'].forEach(id=>{if($(id)?.open)$(id).close()});
  }
  function mount(hooks){
   h=hooks;
   const section=document.createElement('section');section.className='panel qx-specialist-pane';
   section.innerHTML='<h3>Mi programa publicado</h3><div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Hora</th><th>Quirófano</th><th>Paciente</th><th>Procedimiento</th></tr></thead><tbody id="qxSpecProgramRows"></tbody></table></div>';
-  $('view-especialistas').append(section);
+  const assigned=document.createElement('section');assigned.className='panel qx-specialist-pane';
+  assigned.innerHTML='<h3>Mis pacientes asignados</h3><div id="qxSpecAssigned"></div>';
+  $('view-especialistas').append(assigned,section);
   $('qxSpecAvailable').closest('table').tHead.rows[0].deleteCell(1);
   const months=document.createElement('select');months.id='qxSpecPendingMonths';months.setAttribute('aria-label','Meses con pendientes');
   months.onchange=()=>{if(months.value){$('qxSpecManageMonth').value=months.value;load();}};
@@ -96,12 +120,12 @@
   $('qxSpecManageOpen').textContent='Notificaciones de turnos';
   let timer;const watch=()=>{
    clearTimeout(timer);
-   if(document.hidden||$('programGrid').hidden)return;
+   if(document.hidden||!$('view-programacion').classList.contains('active'))return;
    notifications();
    timer=setTimeout(watch,30000);
   };
-  new MutationObserver(watch).observe($('programGrid'),{attributes:true,attributeFilter:['hidden']});
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('programGrid').hidden)watch();});
+  new MutationObserver(watch).observe($('view-programacion'),{attributes:true,attributeFilter:['class']});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('view-programacion').classList.contains('active'))watch();});
 
   const userModal=$('userModal'),roleField=$('uRole');
   if(userModal&&roleField){

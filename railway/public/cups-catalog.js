@@ -46,10 +46,20 @@
    label.textContent=name;label.htmlFor=id;field.maxLength=max;wrap.classList.remove('span2');first.append(wrap);
   }
   extras.before(first);
-  for(const id of ['fFecha','fHora','fHoraIngreso','fQno']){
+  for(const id of ['fFecha','fHora','fQno']){
    $(id)?.closest('.field')?.classList.add('qx-intake-schedule');
   }
-  $('programSurgeonLookup')?.classList.add('qx-intake-schedule');
+  const files=$('patientFiles'),order=$('qxOrderFile'),read=$('qxReadChosenOrder');
+  const clearOrder=()=>{order.replaceChildren();order.hidden=true;read.hidden=true;};
+  files.addEventListener('change',()=>{
+   clearOrder();
+   if(state.editPatientId)return;
+   const choices=state.patientFiles.map((file,i)=>({file,i})).filter(x=>isPatientReadableFile(x.file));
+   for(const x of choices)order.append(new Option(x.file.name,String(x.i)));
+   order.hidden=choices.length<2;read.hidden=!choices.length;
+  });
+  read.onclick=()=>{const file=state.patientFiles[Number(order.value)];if(file&&!state.editPatientId)readPatientFileIntoForm(file);};
+  new MutationObserver(()=>{if(!$('patientModal').classList.contains('show')||!files.value)clearOrder();}).observe($('patientModal'),{attributes:true,attributeFilter:['class']});
   const list=newEl('datalist','',{id:'qxCupsResults'});section.append(list);
   const auto=new WeakMap(),primary=$('fCups');
   const labels=new Map();

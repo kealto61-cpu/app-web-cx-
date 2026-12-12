@@ -32,7 +32,7 @@
    const d=await hooks.api('/api/programming/grid?month='+encodeURIComponent(month));
    if(current!==sequence||month!==$('programMonth').value)return;
    grid=d.rows||[];const s=$('programGridSpecialty'),selected=s.value;
-   s.replaceChildren(new Option('Todas',''),...[...new Set(grid.map(x=>x.specialty||'Sin especialidad'))].sort().map(x=>new Option(x,x)));
+   s.replaceChildren(new Option('Consolidado',''),...[...new Set(grid.map(x=>x.specialty||'Sin especialidad'))].sort().map(x=>new Option(x,x)));
    if([...s.options].some(x=>x.value===selected))s.value=selected;
    renderGrid();$('programGridStatus').textContent=grid.length+' bloques en el mes';
   }catch(e){if(current===sequence){grid=[];renderGrid();$('programGridStatus').textContent=e.message}}
@@ -42,7 +42,31 @@
   return grid.filter(r=>(!specialty||(r.specialty||'Sin especialidad')===specialty)&&(!room||r.room===room)&&(!sp||r.specialist.toLocaleUpperCase('es-CO').includes(sp)));
  }
  function renderGrid(){
-  const e=hooks.esc;
+  const e=hooks.esc,roster=$('qxMonthlyRoster'),month=$('programMonth').value,selection=$('programGridSpecialty').value;
+  roster.replaceChildren();
+  if(/^\d{4}-\d{2}$/.test(month)&&grid.length){
+   const view=!selection?'consolidated':window.QxApprovedFormats.isAnesthesia(selection)?'anesthesia':'specialty';
+   const model=window.QxApprovedFormats.malla({rows:grid,month,format,rooms:hooks.rooms(),view,specialty:selection});
+   const node=(tag,value='')=>{const n=document.createElement(tag);n.textContent=value;return n;};
+   for(const section of model.sections){
+    const table=node('table'),head=table.createTHead().insertRow(),body=table.createTBody();
+    table.className='qx-screen-roster';
+    for(const label of [...model.head,...model.days.filter(d=>d.valid).map(d=>d.label+' '+d.number)])head.append(node('th',label));
+    for(const row of section.rows){
+     const line=body.insertRow();for(const label of row.labels)line.append(node('th',label));
+     for(const cell of row.cells.filter(c=>c!==null)){
+      const td=line.insertCell();
+      for(const x of cell){
+       if(x.heading)td.append(node('strong',x.heading),node('small',[x.specialty,x.range].filter(Boolean).join(' · ')));
+       for(const a of x.anesthesia||[])td.append(node('small','Anestesia: '+a.name+' · '+a.range));
+       if(x.pending)td.append(node('small','Sin anestesia asignada'));
+       if(!x.anesthesia&&x.detail)td.append(node('small',x.detail));
+      }
+     }
+    }
+    roster.append(table);
+   }
+  }else roster.textContent='Sin bloques registrados.';
   $('programGridBody').innerHTML=gridVisible().map(r=>'<tr><td>'+e(r.date)+'</td><td>'+e(r.room)+'</td><td>'+e(r.start)+' a '+e(r.end)+'</td><td>'+e(r.specialist)+'</td><td>'+e(r.specialty)+'</td><td>'+(canEdit()?'<button class="btn soft sm" data-block-edit="'+e(r.id)+'">Editar</button> <button class="btn soft sm" data-block-use="'+e(r.id)+'">Programar</button>':'—')+'</td></tr>').join('')||'<tr><td colspan="6">Sin bloques registrados.</td></tr>';
  }
  async function loadPublished(revision){
@@ -96,12 +120,24 @@
    loadGrid();
   }
  }
- function openGrid(r){
+ let accountRequest=0;
+ async function openGrid(r){
+  const request=++accountRequest,site=window.QxSites?.siteId();
+  const accounts=$('blockSpecialistAccount');
+  accounts.replaceChildren(new Option('Sin cuenta vinculada',''));accounts.disabled=true;
+  if(r?.specialistUid)accounts.append(new Option(r.specialist,r.specialistUid,true,true));
   $('programBlockModal').dataset.id=r?.id||'';
   set('blockDate',r?.date||($('date').value.startsWith($('programMonth').value)?$('date').value:$('programMonth').value+'-01'));
   $('blockRoom').innerHTML=select('Seleccione quirófano',hooks.rooms(),r?.room||'');
   for(const [k,v] of Object.entries({blockStart:r?.start,blockEnd:r?.end,blockSpecialist:r?.specialist,blockSpecialty:r?.specialty}))set(k,v);
   $('programBlockDelete').hidden=!r;$('blockRepeatField').hidden=Boolean(r);$('blockRepeat').checked=false;hooks.open('programBlockModal');
+  try{
+   const {rows}=await hooks.api('/api/programming/specialist-accounts');
+   if(request!==accountRequest||site!==window.QxSites?.siteId()||!$('programBlockModal').classList.contains('show'))return;
+   accounts.replaceChildren(new Option('Sin cuenta vinculada',''),...rows.map(r=>{const o=new Option(r.name+' · '+(r.specialty||'Sin especialidad')+' ('+r.username+')',r.id);o.dataset.name=r.name;o.dataset.specialty=r.specialty||'';return o;}));
+   if(r?.specialistUid&&!rows.some(x=>x.id===r.specialistUid))accounts.append(new Option(r.specialist+' · Cuenta no disponible',r.specialistUid));
+   accounts.value=r?.specialistUid||'';accounts.disabled=false;
+  }catch(e){if(request===accountRequest)status(e.message,'error');}
  }
  function openRegistry(){
   for(const k of ['registryDocument','registryName','registryPhone','registrySex'])set(k,'');
@@ -167,8 +203,7 @@
   document.querySelectorAll('[data-program-tab]').forEach(b=>b.onclick=()=>switchPanel(b.dataset.programTab));
   $('pendingSearch').onsubmit=e=>{e.preventDefault();loadPending()};
   $('pendingBody').onclick=e=>{const b=e.target.closest('[data-program-restore]');if(b)openMove(b.dataset.programRestore)};
-  $('programToolsMenu').addEventListener('click',e=>{if(e.target.closest('button'))$('programToolsMenu').open=false});
-  document.addEventListener('pointerdown',e=>{for(const id of ['programToolsMenu','programPrintMenu'])if(!$(id).contains(e.target))$(id).open=false});
+  document.addEventListener('pointerdown',e=>{const menu=$('programPrintMenu');if(!menu.contains(e.target))menu.open=false});
   $('publishedRevision').onchange=()=>loadPublished($('publishedRevision').value);
   $('programPublish').onclick=confirmWorking('programPublish',async()=>{
    const date=$('date').value;
@@ -202,26 +237,16 @@
    hooks.close('programPatientModal');hooks.newPatient();
    for(const [k,v] of Object.entries({fDoc:p.document,fPaciente:p.name,fTel:p.phone,fSexo:p.sex}))set(k,v);
   };
-  const surgeonInput=$('fMed'),surgeonLookup=document.createElement('button'),surgeonStatus=document.createElement('small');
-  const assignmentFields=['fFecha','fHora','fQno','fTiempo'];
-  surgeonLookup.id='programSurgeonLookup';surgeonLookup.type='button';surgeonLookup.className='btn soft sm';surgeonLookup.textContent='Tomar cirujano de la malla';surgeonStatus.setAttribute('role','status');
-  surgeonInput.after(surgeonLookup,surgeonStatus);
-  surgeonLookup.onclick=confirmWorking(surgeonLookup.id,async()=>{
-   const fingerprint=()=>JSON.stringify(assignmentFields.map(id=>$(id).value).concat(surgeonInput.value,$('fDoc').value,$('fPaciente').value,window.QxSites?.siteId()));
-   const current=fingerprint(),[date,time,room,duration]=assignmentFields.map(id=>$(id).value);
-   const r=await hooks.api('/api/programming/surgeon?'+new URLSearchParams({date,time,room,duration}));
-   if(!$('patientModal').classList.contains('show')||current!==fingerprint())return;
-   surgeonStatus.textContent=r.surgeon?'Tomado de la malla.':'No hay un bloque quirúrgico para ese horario.';
-   if(r.surgeon){set('fMed',r.surgeon.name);if(r.surgeon.specialty)set('fEsp',r.surgeon.specialty);}
-  });
-  for(const id of assignmentFields)$(id).addEventListener('input',()=>{surgeonStatus.textContent=''});
-  $('programFindPatient').onclick=confirmWorking('programFindPatient',async()=>{
-   const doc=$('fDoc').value.trim(),r=await hooks.api('/api/programming/patient?document='+encodeURIComponent(doc));
-   if($('fDoc').value.trim()!==doc||!$('patientModal').classList.contains('show'))return;
-   if(!r.patient)return status('No hay ficha para ese documento.','error');
-   for(const [k,v] of Object.entries({fPaciente:r.patient.name,fTel:r.patient.phone,fSexo:r.patient.sex}))if(!$(k).value)set(k,v);
-   status('Datos de la ficha cargados.');
-  });
+  const accountSelect=document.createElement('select');accountSelect.id='blockSpecialistAccount';
+  const accountLabel=document.createElement('label');accountLabel.className='field';accountLabel.textContent='Cuenta del especialista';accountLabel.append(accountSelect);
+  $('blockSpecialist').closest('.field').after(accountLabel);
+  accountSelect.onchange=()=>{const option=accountSelect.selectedOptions[0];if(option?.value){set('blockSpecialist',option.dataset.name);set('blockSpecialty',option.dataset.specialty)}};
+  const manage=$('qxManageBlocks'),gridPanel=$('programGrid'),filters=$('programGridBody').closest('.table-wrap');
+  manage.append($('programAddBlock'),filters);
+  for(const id of ['programGridRoom','programGridSpecialist','programPrintGrid','programPrintAnesthesia','programPrintConsolidated','programTemplateGrid']){
+   const control=$(id);if(control.closest('label'))control.closest('label').hidden=true;else control.hidden=true;
+  }
+  const style=document.createElement('style');style.textContent='.qx-screen-roster{min-width:100%;width:max-content}.qx-screen-roster thead th{position:sticky;top:0;background:var(--surface,#fff);z-index:1}.qx-screen-roster td{min-width:7rem;vertical-align:top}.qx-screen-roster td small{display:block;white-space:normal;margin:2px 0}.qx-screen-roster tbody th{position:sticky;left:0;background:var(--surface,#fff)}#qxMonthlyRoster{max-height:65vh;overflow:auto}#qxManageBlocks{margin-top:.6rem}#qxManageBlocks>summary{cursor:pointer}#programTemplateGrid{display:none}';document.head.append(style);
   $('programMonth').onchange=loadGrid;
   $('programGridRoom').onchange=renderGrid;
   $('programGridSpecialty').onchange=renderGrid;
@@ -253,7 +278,7 @@
   });
   $('programBlockSave').onclick=confirmWorking('programBlockSave',async()=>{
    const date=$('blockDate').value;
-   await post('grid',{id:$('programBlockModal').dataset.id,date,room:$('blockRoom').value,start:$('blockStart').value,end:$('blockEnd').value,specialist:$('blockSpecialist').value,specialty:$('blockSpecialty').value,repeatWeekly:$('blockRepeat').checked});
+   await post('grid',{id:$('programBlockModal').dataset.id,date,room:$('blockRoom').value,start:$('blockStart').value,end:$('blockEnd').value,specialist:$('blockSpecialist').value,specialistUid:$('blockSpecialistAccount').value,specialty:$('blockSpecialty').value,repeatWeekly:$('blockRepeat').checked});
    hooks.close('programBlockModal');set('programMonth',date.slice(0,7));await loadGrid();status('Bloque guardado.');
   });
   $('programBlockDelete').onclick=confirmWorking('programBlockDelete',async()=>{

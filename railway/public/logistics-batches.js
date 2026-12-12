@@ -1,17 +1,17 @@
 (() => {
  'use strict';
  const $=id=>document.getElementById(id);
- const titles={COMPRAS:'Órdenes de compra',CENTRAL:'Equipos para Central de Esterilización'};
+ const titles={COMPRAS:'Solicitudes de compra',CENTRAL:'Solicitudes de instrumental y equipos',INSUMOS:'Solicitudes de insumos'};
  let request,dialog,category='',plan=null,seq=0,saving=false;
  const el=(tag,value)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=value??'';return n};
  async function load(){
   const n=++seq,day=$('date').value,kind=category;
   plan=null;$('qxBatchStatus').textContent='Cargando…';$('qxBatchRows').replaceChildren();$('qxBatchSend').disabled=true;
   try{
-   const reply=await request('/api/pharmacy/batch?'+new URLSearchParams({day,category:kind}));
+   const reply=await request('/api/pharmacy/batch?'+new URLSearchParams({day,category:kind,publishedOnly:'true'}));
    if(n!==seq||!dialog.open)return;
    plan={...reply,day,category:kind};
-   $('qxBatchStatus').textContent=reply.cases.length?reply.cases.length+' casos con requerimientos · '+day:'No hay requerimientos para este destino el '+day+'.';
+   $('qxBatchStatus').textContent=reply.cases.length?reply.cases.length+' casos con requerimientos · '+day:(reply.published?'No hay requerimientos para este destino el '+day+'.':'Publica el programa de esta fecha primero.');
    for(const row of reply.cases){
     const card=el('li'),head=el('strong',[row.schedule.hour,row.schedule.room,row.schedule.procedure].filter(Boolean).join(' · ')),list=el('ul');
     for(const item of row.items)list.append(el('li',[item.description,item.specification,item.quantity?item.quantity+' '+item.unit:''].filter(Boolean).join(' · ')));
@@ -33,12 +33,13 @@
   document.body.append(dialog);$('qxBatchClose').onclick=()=>dialog.close();$('qxBatchReload').onclick=()=>{if(!saving)void load()};
   dialog.addEventListener('close',()=>{if(!dialog.open)clear()});
   $('qxBatchPurchases').onclick=()=>open('COMPRAS');$('qxBatchCentral').onclick=()=>open('CENTRAL');
+  $('qxBatchSupplies').onclick=()=>open('INSUMOS');
   $('qxBatchSignature').onclick=()=>window.QxLogisticsSignature.open();
   $('qxBatchSend').onclick=async()=>{
    const ref=plan,n=seq;if(!ref||saving||ref.day!==$('date').value){void load();return;}
    saving=true;$('qxBatchSend').disabled=true;
    try{
-    const res=await request('/api/pharmacy/batch',{method:'POST',body:JSON.stringify({day:ref.day,category:ref.category,token:ref.token})});
+    const res=await request('/api/pharmacy/batch',{method:'POST',body:JSON.stringify({day:ref.day,category:ref.category,publishedOnly:true,token:ref.token})});
     if(n!==seq||!dialog.open)return;
     $('qxBatchStatus').textContent=res.sent?'Lote firmado y enviado: '+res.sent+' casos.':'No hay cambios nuevos para enviar.';
     plan=null;

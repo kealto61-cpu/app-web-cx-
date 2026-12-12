@@ -22,9 +22,9 @@
    map.get(key).push(r);
   }
   return {layout:'approved-program',title:'Programa quirúrgico del día: '+when(date),code:format.code||'FR-CE-002',version:format.version||'05',publishedDate:when(format.publishedDate),date:when(date),issueLabel:[format.site&&'Sede: '+format.site,format.issueLabel].filter(Boolean).join(' · '),institution:format.institution,orientation:'landscape',paper:'letter',confidential:true,head:['N.º','Ingreso / inicio','Nombre del paciente','CUPS','Procedimiento / lateralidad','Anest.','Horas'],sections:[...map].map(([name,list])=>({name,patients:list.map((r,i)=>({
-   first:[i+1,join(r.horaIngreso,r.hora),r.paciente,r.cups,join(r.procedimiento,r.lateralidad),anesthesia(r.anestesia),hours(r.tiempoQx)],
+   first:[i+1,join((r.horaIngreso||'')+(r.horaIngreso&&r.horaIngresoFecha&&r.horaIngresoFecha<r.fecha?' (día anterior)':''),r.hora),r.paciente,r.cups,join(r.procedimiento,r.lateralidad),anesthesia(r.anestesia),hours(r.tiempoQx)],
    extra:(Array.isArray(r.procedimientosAdicionales)?r.procedimientosAdicionales:[]).map(p=>[p.cups,join(p.procedimiento,p.lateralidad)]),
-   info:[['Edad',r.edad],['Cédula',r.documento],['Especialidad / cirujano',join(r.especialidad,r.especialista)],['Anestesiólogo',r.anestesiologo],['Asegurador',r.asegurador],['Estado',r.estado]],
+   info:[['Edad',r.edad],['Cédula',r.documento],['Contacto',r.telefono],['Especialidad / cirujano',join(r.especialidad,r.especialista)],['Anestesiólogo',r.anestesiologo],['Asegurador',r.asegurador],['Estado',r.estado]],
    requirements:[['Instrumental',join(r.instrumental,r.casaComercial)],['Insumos',r.insumos],['Equipos',r.equipos]],
    observations:r.observaciones
   }))}))};
@@ -178,7 +178,7 @@
   tbl.append(thead,body);page.append(tbl);
   if(!section.rows.length)page.append(e('p','Sin asignaciones para este mes.'));
  }
- const fields={horaIngreso:'fHoraIngreso',anestesia:'fAnestesia',anestesiologo:'fAnestesiologo',asegurador:'fAsegurador',lateralidad:'fLateralidad',insumos:'fInsumos',ordenante:'fOrdenante'};
+ const fields={horaIngreso:'fHoraIngreso',anestesia:'fAnestesia',anestesiologo:'fAnestesiologo',asegurador:'fAsegurador',lateralidad:'fLateralidad',insumos:'fInsumos'};
  const el=id=>document.getElementById(id);
  function extraField(initial={}){
   const list=el('fProcedimientosAdicionales');if(list.children.length>=15)return;
@@ -200,10 +200,6 @@
  }
  function mountFields(){
   el('fAddProcedimiento').onclick=()=>extraField();
-  const operator=el('fMed'),field=operator.closest('.field'),operatorLabel=field.querySelector('label');
-  operatorLabel.textContent='Cirujano programado';operatorLabel.htmlFor=operator.id;
-  const source=e('div','','field'),label=e('label','Médico ordenante'),name=e('input');
-  name.id='fOrdenante';name.maxLength=120;label.htmlFor=name.id;source.append(label,name);field.after(source);
  }
 
  globalThis.QxApprovedFormats={program,malla,isAnesthesia,programPages,renderProgram,renderRoster,readFields,fillFields,mountFields};

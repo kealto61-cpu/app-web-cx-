@@ -22,6 +22,11 @@ test('la vista añade el ingreso sin agenda y no modifica los scripts PDF embebi
  expect(page.indexOf('/cups-catalog.js')).toBe(page.lastIndexOf('/cups-catalog.js'));
  expect(page.endsWith('<script src="/cups-catalog.js"></script></body></html>')).toBe(true);
  expect(page.includes('payload.pending=true')).toBe(true);
- const boundary=source.indexOf('function savePatient()');
+ const boundary=source.indexOf('<div class="program-tools">');
+ expect(boundary).toBeGreaterThan(200000);
  expect(page.slice(0,boundary)).toBe(source.slice(0,boundary));
+ expect(page).not.toContain('Buscar ficha');
+ expect(page).not.toContain('id="programToolsMenu"');
+ expect(page.indexOf('>Malla</button>')).toBeLessThan(page.indexOf('id="qxSpecManageOpen"'));
+ expect(page).toContain('id="patientFiles" type="file" multiple');
 });

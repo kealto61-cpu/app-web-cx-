@@ -130,11 +130,12 @@
       );
       if(mismatched()){err('La identidad de la orden no coincide con el formulario. No se aplicó ningún dato.');return;}
       const fields=Object.entries(r).flatMap(([key,value])=>{
+        if(['ordenante','fecha','hora','qno'].includes(key))return [];
         const [id,label]=keys[key],target=modal.querySelector('#'+id);
         if(!target || (target.tagName==='SELECT' && !Array.from(target.options).some(o=>o.value===value)))return [];
         return [{value,target,label,original:target.value}];
       });
-      const missing=['paciente','documento','procedimiento','fecha','hora'].filter(key=>!r[key]).map(key=>keys[key][1]);
+      const missing=['paciente','documento','procedimiento'].filter(key=>!r[key]).map(key=>keys[key][1]);
       if(!fields.length){err('No se detectaron campos verificables. Completa el formulario manualmente.');return;}
       err('Orden leída. Selecciona los datos que quieres aplicar.');
       const summary=document.createElement('p');summary.role='status';
