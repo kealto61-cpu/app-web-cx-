@@ -1,5 +1,7 @@
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {isProgramDay} from './programming-workspace.ts';
+import {requireLogisticsSignature} from './logistics-signature.ts';
+import {supportColumns} from './programming.ts';
 
 export const pharmacySchema=`
 create table if not exists qx_pharmacy_request (
@@ -9,18 +11,34 @@ create table if not exists qx_pharmacy_request (
   status text not null default 'NUEVA',
   handled_by text not null default '', handled_at timestamptz,
   unique(case_id,category,fingerprint),
-  check(category in ('MATERIALES','INSUMOS','MEDICAMENTOS','COMPRAS')),
+  check(category in ('MATERIALES','INSUMOS','MEDICAMENTOS','COMPRAS','CENTRAL')),
   check(status in ('NUEVA','EN_GESTION','ATENDIDA'))
 );
+alter table qx_pharmacy_request drop constraint if exists qx_pharmacy_request_category_check;
+alter table qx_pharmacy_request add constraint qx_pharmacy_request_category_check check(category in ('MATERIALES','INSUMOS','MEDICAMENTOS','COMPRAS','CENTRAL'));
+alter table qx_pharmacy_request add column if not exists event_type text not null default 'ENVIADA';
+alter table qx_pharmacy_request add column if not exists batch_id text not null default '';
+alter table qx_pharmacy_request add column if not exists schedule_day text;
+alter table qx_pharmacy_request add column if not exists schedule_hour text;
+alter table qx_pharmacy_request add column if not exists schedule_room text;
+alter table qx_pharmacy_request add column if not exists procedure_snapshot text;
+alter table qx_pharmacy_request add column if not exists before_day text not null default '';
+alter table qx_pharmacy_request add column if not exists before_hour text not null default '';
+alter table qx_pharmacy_request add column if not exists before_room text not null default '';
+alter table qx_pharmacy_request add column if not exists sent_signature text references qx_logistics_signature_snapshot(id);
+alter table qx_pharmacy_request add column if not exists receipt_signature text references qx_logistics_signature_snapshot(id);
+alter table qx_pharmacy_request add column if not exists received_at timestamptz;
+alter table qx_pharmacy_request add column if not exists superseded_at timestamptz;
 create index if not exists qx_pharmacy_request_inbox on qx_pharmacy_request(category,status,id desc);
+create index if not exists qx_pharmacy_request_case on qx_pharmacy_request(case_id,category,id desc) where superseded_at is null;
 `;
-export const pharmacyCategories=['MATERIALES','INSUMOS','MEDICAMENTOS','COMPRAS'] as const;
+export const pharmacyCategories=['MATERIALES','INSUMOS','MEDICAMENTOS','COMPRAS','CENTRAL'] as const;
 type Category=typeof pharmacyCategories[number];
 const statusList=['NUEVA','EN_GESTION','ATENDIDA'];
 const labelText=(raw:unknown,n=180)=>typeof raw==='string'?raw.trim().slice(0,n):'';
 const editableStatus:Record<string,string>={NUEVA:'EN_GESTION',EN_GESTION:'ATENDIDA'};
 export const pharmacyRole={ 'ID ROL':'COMPRAS','NOMBRE':'Compras','DESCRIPCIÓN':'Bandejas de Farmacia y consulta del programa publicado.','ESTADO':'ACTIVO','PERMISOS JSON':'[]','SISTEMA':'SI' };
-export function canUsePharmacy(role:unknown){return typeof role==='string'&&role.trim().toUpperCase()==='COMPRAS'}
+export function canUsePharmacy(role:unknown){return typeof role==='string'&&['COMPRAS','FARMACIA','CENTRAL_ESTERILIZACION'].includes(role.trim().toUpperCase())}
 export function splitPharmacyRequest(items:unknown){
  const groups=new Map<Category,any[]>();
  for(const row of Array.isArray(items)?items:[]){
@@ -39,9 +57,74 @@ export function splitPharmacyRequest(items:unknown){
  }
  return groups;
 }
-function fingerprint(items:unknown[]){
- const lines=items.map(item=>JSON.stringify(item)).sort();
- return createHash('sha256').update(JSON.stringify(lines)).digest('hex');
+const hash=(payload:unknown)=>createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+const signatureNeeded='Registre Mi firma de logística antes de enviar o marcar recibido.';
+const pharmacyOnly=['MATERIALES','INSUMOS','MEDICAMENTOS'] as Category[];
+const roleCategories=(s:any,has:any,p:any):Category[]=>{
+ if(s.role==='CENTRAL_ESTERILIZACION'&&has(p,'CENTRAL_GESTIONAR'))return ['CENTRAL'];
+ if(!has(p,'FARMACIA_GESTIONAR'))return [];
+ if(s.role==='FARMACIA')return pharmacyOnly;
+ if(s.role==='COMPRAS')return [...pharmacyOnly,'COMPRAS'];
+ return [];
+};
+const categoryOwner=(role:string,category:Category)=>role==='FARMACIA'?pharmacyOnly.includes(category):role==='CENTRAL_ESTERILIZACION'?category==='CENTRAL':role==='COMPRAS'&&category==='COMPRAS';
+export const logisticsRoles=[
+ pharmacyRole,
+ {'ID ROL':'FARMACIA','NOMBRE':'Farmacia','DESCRIPCIÓN':'Recibe materiales, insumos y medicamentos.','ESTADO':'ACTIVO','PERMISOS JSON':'[]','SISTEMA':'SI'},
+ {'ID ROL':'CENTRAL_ESTERILIZACION','NOMBRE':'Central de Esterilización','DESCRIPCIÓN':'Recibe los requerimientos de equipos e instrumental.','ESTADO':'ACTIVO','PERMISOS JSON':'[]','SISTEMA':'SI'},
+ {'ID ROL':'PROGRAMACION','NOMBRE':'Programación','DESCRIPCIÓN':'Gestiona la agenda y envía requerimientos.','ESTADO':'ACTIVO','PERMISOS JSON':'["PROGRAMACION_VER","PROGRAMACION_EDITAR"]','SISTEMA':'SI'},
+];
+const logisticsSnapshot=(p:any)=>({day:labelText(p?.['FECHA CIRUGÍA'],10),hour:labelText(p?.['HORA PROGRAMADA'],5),room:labelText(p?.['SALA / QNO'],40),procedure:labelText(p?.PROCEDIMIENTO,240)});
+type LogisticsSchedule=ReturnType<typeof logisticsSnapshot>;
+const freshBatch=()=>randomUUID();
+async function signatureRef(tx:any,uid:string){
+ const signatory=await requireLogisticsSignature(tx,uid);if(!signatory)return null;
+ const key=hash([uid,signatory.name,signatory.document,signatory.job,signatory.png]);
+ await tx.unsafe('insert into qx_logistics_signature_snapshot(id,user_id,signatory) values($1,$2,$3::jsonb) on conflict do nothing',[key,uid,JSON.stringify(signatory)]);
+ return key;
+}
+function logisticsItemsForCentral(p:any,items:unknown){
+ const list=(Array.isArray(items)?items:[]).filter(x=>x?.destination==='Central de Esterilización');
+ const equipment=labelText(p?.[supportColumns.equipos],300),instrumental=labelText(p?.[supportColumns.instrumental],300),provider=labelText(p?.[supportColumns.casaComercial],300);
+ const result=list.map(x=>({type:labelText(x.type,30),description:labelText(x.description),specification:labelText(x.specification,220),quantity:x.quantity,unit:labelText(x.unit,30)}));
+ if(equipment&&!result.some(x=>x.description.toLowerCase()===equipment.toLowerCase()))result.push({type:'Equipo',description:equipment,specification:'',quantity:'',unit:''});
+ if(instrumental&&!result.some(x=>x.description.toLowerCase()===instrumental.toLowerCase()))result.push({type:'Instrumental',description:instrumental,specification:provider,quantity:'',unit:''});
+ return result;
+}
+async function insertEvent(tx:any,{id,category,items,schedule,before,eventType='ENVIADA',batch,actor,signature}:{
+ id:string;category:Category;items:any[];schedule:LogisticsSchedule;before?:LogisticsSchedule;eventType?:string;batch:string;actor:string;signature:string|null;
+}){
+ const active=await tx.unsafe(`select id::text as id,event_type,items,schedule_day,schedule_hour,schedule_room from qx_pharmacy_request
+  where case_id=$1 and category=$2 and superseded_at is null order by id desc limit 1 for update`,[id,category]);
+ if(eventType==='ENVIADA'&&active[0]?.event_type!=='CANCELADA'&&active[0]?.event_type!=='SIN_FECHA'){
+  const state=active[0];
+  const norm=(list:any[])=>list.map(x=>JSON.stringify(Object.entries(x).sort())).sort().join('\n');
+  if(state&&state.schedule_day===schedule.day&&state.schedule_hour===schedule.hour&&state.schedule_room===schedule.room&&norm(state.items||[])===norm(items))return false;
+ }
+ await tx.unsafe('update qx_pharmacy_request set superseded_at=now() where case_id=$1 and category=$2 and superseded_at is null',[id,category]);
+ await tx.unsafe(`insert into qx_pharmacy_request(case_id,category,fingerprint,items,requested_by,event_type,batch_id,schedule_day,schedule_hour,schedule_room,procedure_snapshot,before_day,before_hour,before_room,sent_signature)
+  values($1,$2,$3,$4::jsonb,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,[id,category,freshBatch(),JSON.stringify(items),actor,eventType,batch,schedule.day,schedule.hour,schedule.room,schedule.procedure,before?.day||'',before?.hour||'',before?.room||'',signature]);
+ return true;
+}
+export async function notifyLogisticsChange(tx:any,id:string,prior:any,next:any,eventType:'REPROGRAMADA'|'CANCELADA'|'SIN_FECHA'){
+ const before=logisticsSnapshot(prior),after=logisticsSnapshot(next);
+ if(eventType==='REPROGRAMADA'&&before.day===after.day&&before.hour===after.hour&&before.room===after.room)return;
+ if(prior?.['ESTADO ACTUAL']==='CANCELADO')return;
+ const records=await tx.unsafe(`select distinct on(category) category,items,schedule_day,schedule_hour,schedule_room,before_day,before_hour,before_room from qx_pharmacy_request
+  where case_id=$1 and superseded_at is null order by category,id desc`,[id]);
+ const recordedBatch=freshBatch(),notified=eventType==='CANCELADA'?{...after,day:'',hour:'',room:''}:after;
+ for(const r of records){
+  const priorSchedule=before.day?before:{...before,day:r.schedule_day||r.before_day||'',hour:r.schedule_hour||r.before_hour||'',room:r.schedule_room||r.before_room||''};
+  await insertEvent(tx,{id,category:r.category,items:r.items,schedule:notified,before:priorSchedule,eventType,batch:recordedBatch,actor:'Sistema',signature:null});
+ }
+}
+async function planBatch(db:any,day:string,kind:Category,lock=false){
+ const rows=await db.unsafe(`select q.case_id,q.payload,m.items from qx_cases q left join qx_program_material_request m on m.case_id=q.case_id
+  where q.surgery_date=$1 and coalesce(q.payload->>'ESTADO ACTUAL','') not in ('CANCELADO','ALTA','HOSPITALIZACIÓN')
+  order by q.surgery_time,q.case_id limit 251${lock?' for update of q':''}`,[day]);
+ if(rows.length>250)return null;
+ const cases=rows.map((r:any)=>({id:r.case_id,schedule:logisticsSnapshot(r.payload),items:kind==='CENTRAL'?logisticsItemsForCentral(r.payload,r.items):splitPharmacyRequest(r.items).get('COMPRAS')||[]})).filter((row:any)=>row.items.length);
+ return {cases,token:hash(cases)};
 }
 export function pharmacyProgram(snapshot:any){
  return (Array.isArray(snapshot?.rows)?snapshot.rows:[]).filter((r:any)=>r?.estado!=='CANCELADO').map((r:any)=>({
@@ -50,16 +133,41 @@ export function pharmacyProgram(snapshot:any){
   equipment:labelText(r.equipos,300),instrumental:labelText(r.instrumental,300),supplier:labelText(r.casaComercial,300)
  }));
 }
+const requestSelect=`select r.id::text as id,r.case_id as "caseId",r.category,r.items,r.status,r.created_at as "createdAt",r.event_type as "eventType",r.batch_id as "batchId",
+ r.requested_by as "requestedBy",r.handled_by as "handledBy",r.handled_at as "handledAt",r.received_at as "receivedAt",
+ r.before_day as "fromDay",r.before_hour as "fromHour",r.before_room as "fromRoom",
+ (r.superseded_at is not null) as superseded,(r.receipt_signature is not null) as received,
+ coalesce(r.schedule_day,q.surgery_date) as day,coalesce(r.schedule_hour,q.surgery_time) as hour,
+ coalesce(r.schedule_room,q.payload->>'SALA / QNO') as room,
+ coalesce(r.procedure_snapshot,q.procedure_name) as procedure`;
 export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasPermission,json,body,audit}:any){
- const path=url.pathname.slice('/api/pharmacy/'.length),method=req.method;
- const origin=req.headers.get('origin');
- if(method!=='GET'&&origin){
-  let allowed=false;
-  try{const target=new URL(origin);allowed=['http:','https:'].includes(target.protocol)&&target.host===url.host}catch{}
-  if(!allowed)return json({error:'Origen no autorizado.'},403);
- }
- if(path==='send'){
-  if(!hasPermission(permissions,'PROGRAMACION_EDITAR'))return json({error:'Solo Programación puede enviar requerimientos.'},403);
+ const path=url.pathname.slice('/api/pharmacy/'.length),method=req.method,origin=req.headers.get('origin');
+ if(method!=='GET'&&origin){let allowed=false;try{const target=new URL(origin);allowed=['http:','https:'].includes(target.protocol)&&target.host===url.host}catch{}if(!allowed)return json({error:'Origen no autorizado.'},403)}
+ const sender=hasPermission(permissions,'PROGRAMACION_EDITAR'),categories=roleCategories(s,hasPermission,permissions);
+ if(path==='send'||path==='batch'){
+  if(!sender)return json({error:'Solo Programación puede enviar requerimientos.'},403);
+  if(path==='batch'){
+   if(method!=='GET'&&method!=='POST')return json({error:'Método no permitido.'},405);
+   const b=method==='GET'?Object.fromEntries(url.searchParams):await body(req),day=labelText(b.day,10),kind=b.category as Category;
+   if(!isProgramDay(day)||!['CENTRAL','COMPRAS'].includes(kind))return json({error:'Seleccione fecha y destino.'},400);
+   if(method==='GET'){
+    const plan=await planBatch(sql,day,kind);
+    return plan?json(plan):json({error:'La agenda excede el límite de 250 casos por lote.'},400);
+   }
+   const result=await sql.begin(async(tx:any)=>{
+    const plan=await planBatch(tx,day,kind,true);
+    if(!plan||plan.token!==b.token)return {error:'El programa cambió. Actualice la vista previa.',status:409};
+    if(!plan.cases.length)return {error:'No hay requerimientos para este destino.',status:400};
+    const signature=await signatureRef(tx,s.uid);
+    if(!signature)return {error:signatureNeeded,status:409};
+    const batch=freshBatch();let sent=0;
+    for(const c of plan.cases)if(await insertEvent(tx,{...c,category:kind,batch,actor:s.user,signature}))sent++;
+    return {batch,sent};
+   });
+   if(result.error)return json({error:result.error},result.status);
+   if(result.sent)await audit(s,'ENVIAR LOTE FIRMADO','FARMACIA','',kind+' · '+day+' · '+result.batch);
+   return json({ok:true,...result});
+  }
   if(method!=='POST')return json({error:'Método no permitido.'},405);
   const b=await body(req),id=labelText(b.id,128),version=b.version;
   if(!id||!Number.isSafeInteger(version)||version<1)return json({error:'Guarde los requerimientos antes de enviar.'},400);
@@ -67,54 +175,66 @@ export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasP
    const cases=await tx.unsafe('select surgery_date,payload from qx_cases where case_id=$1 for update',[id]);
    if(!cases.length)return {error:'Caso no encontrado.',status:404};
    if(!isProgramDay(cases[0].surgery_date)||cases[0].payload?.['ESTADO ACTUAL']==='CANCELADO')return {error:'El caso debe estar programado y no cancelado.',status:409};
-   const rows=await tx.unsafe('select version,items from qx_program_material_request where case_id=$1',[id]);
-   if(rows[0]?.version!==version)return {error:'Los requerimientos cambiaron. Vuelva a abrir el caso.',status:409};
-   const groups=splitPharmacyRequest(rows[0].items);
+   const [record]=await tx.unsafe('select version,items from qx_program_material_request where case_id=$1',[id]);
+   if(record?.version!==version)return {error:'Los requerimientos cambiaron. Vuelva a abrir el caso.',status:409};
+   const groups=splitPharmacyRequest(record.items);
    if(!groups.size)return {error:'No hay líneas con destino Farmacia o Compras.',status:400};
-   const sent:Category[]=[];
-   for(const [category,items] of groups){
-    const insert=await tx.unsafe(`insert into qx_pharmacy_request(case_id,category,fingerprint,items,requested_by)
-      values($1,$2,$3,$4::jsonb,$5) on conflict (case_id,category,fingerprint) do nothing returning id`,[id,category,fingerprint(items),JSON.stringify(items),s.user||'']);
-    if(insert.length)sent.push(category);
-   }
+   const signature=await signatureRef(tx,s.uid);
+   if(!signature)return {error:signatureNeeded,status:409};
+   const sent:Category[]=[],batch=freshBatch(),schedule=logisticsSnapshot(cases[0].payload);
+   for(const [category,items] of groups){if(await insertEvent(tx,{id,category,items,schedule,batch,actor:s.user,signature}))sent.push(category)}
    return {sent};
   });
   if(result.error)return json({error:result.error},result.status);
   if(result.sent.length)await audit(s,'ENVIAR A FARMACIA','FARMACIA',id,result.sent.join(', '));
   return json({ok:true,sent:result.sent});
  }
- if(!canUsePharmacy(s.role)||!hasPermission(permissions,'FARMACIA_GESTIONAR'))return json({error:'El módulo de Farmacia es exclusivo del perfil Compras.'},403);
+ if(path==='document'&&method==='GET'&&(categories.length||sender)){
+  const id=labelText(url.searchParams.get('id'),18);if(!/^\d{1,18}$/.test(id))return json({error:'Solicitud no válida.'},400);
+  const [row]=await sql.unsafe(requestSelect+`,ss.signatory as "sentSignature",rs.signatory as "receiptSignature"
+   from qx_pharmacy_request r join qx_cases q on q.case_id=r.case_id
+   left join qx_logistics_signature_snapshot ss on ss.id=r.sent_signature left join qx_logistics_signature_snapshot rs on rs.id=r.receipt_signature
+   where r.id=$1::bigint and ($2 or r.category=any($3::text[]))`,[id,sender,categories]);
+  return row?json({row}):json({error:'Solicitud no disponible.'},404);
+ }
+ if(!categories.length)return json({error:'No tiene acceso a las bandejas de logística.'},403);
  if(path==='notifications'&&method==='GET'){
   const [counts]=await sql.unsafe(`select coalesce(max(id),0)::text as latest,
-    count(*) filter(where status='NUEVA')::int as unread from qx_pharmacy_request`);
+    count(*) filter(where status='NUEVA' and superseded_at is null)::int as unread from qx_pharmacy_request where category=any($1::text[])`,[categories]);
   return json({latest:counts.latest,unread:counts.unread});
  }
  if(path==='inbox'&&method==='GET'){
   const category=url.searchParams.get('category') as Category,status=url.searchParams.get('status')||'';
   const page=Math.min(10000,Math.max(0,parseInt(url.searchParams.get('page')||'0',10)||0));
-  if(!pharmacyCategories.includes(category)||(status&&!statusList.includes(status)))return json({error:'Bandeja o estado no válido.'},400);
-  const rows=await sql.unsafe(`select r.id::text as id,r.case_id as "caseId",r.items,r.status,r.created_at as "createdAt",
-     r.requested_by as "requestedBy",r.handled_by as "handledBy",r.handled_at as "handledAt",q.surgery_date as day,q.surgery_time as hour,
-     q.payload->>'SALA / QNO' as room, q.procedure_name as procedure,q.payload->>'ESTADO ACTUAL' as "caseStatus"
-    from qx_pharmacy_request r join qx_cases q on q.case_id=r.case_id where r.category=$1 and ($2='' or r.status=$2)
-    order by r.id desc limit 31 offset $3`,[category,status,page*30]);
-  return json({rows:rows.slice(0,30),more:rows.length>30,page});
+  if(!categories.includes(category))return json({error:'No puede consultar esta bandeja.'},403);
+  if(status&&!statusList.includes(status))return json({error:'Estado no válido.'},400);
+  const rows=await sql.unsafe(requestSelect+` from qx_pharmacy_request r join qx_cases q on q.case_id=r.case_id
+   where r.category=$1 and ($2='' or (r.status=$2 and r.superseded_at is null)) order by r.id desc limit 31 offset $3`,[category,status,page*30]);
+  const own=categoryOwner(s.role,category);
+  return json({rows:rows.slice(0,30).map((x:any)=>({...x,canReceive:own&&!x.superseded&&x.status==='NUEVA',canManage:own&&!x.superseded&&x.status==='EN_GESTION'})),more:rows.length>30,page});
  }
  if(path==='status'&&method==='POST'){
   const b=await body(req),id=labelText(b.id,18),previous=labelText(b.previous,18);
   if(!/^\d{1,18}$/.test(id)||!Object.hasOwn(editableStatus,previous))return json({error:'Solicitud o estado no válido.'},400);
   const next=editableStatus[previous];
-  const changed=await sql.unsafe(`update qx_pharmacy_request set status=$1,handled_by=$2,handled_at=now()
-    where id=$3::bigint and status=$4 returning case_id`,[next,s.user||'',id,previous]);
-  if(!changed.length)return json({error:'La solicitud cambió. Actualice la bandeja.'},409);
-  await audit(s,next,'FARMACIA',changed[0].case_id,'Solicitud '+id);
+  const changed=await sql.begin(async(tx:any)=>{
+   const [row]=await tx.unsafe('select case_id,category,status,superseded_at from qx_pharmacy_request where id=$1::bigint for update',[id]);
+   if(!row||!categories.includes(row.category)||!categoryOwner(s.role,row.category))return {error:'Solo el área destinataria puede firmar el recibido.',status:403};
+   if(row.status!==previous||row.superseded_at)return {error:'La solicitud cambió. Actualice la bandeja.',status:409};
+   const signature=previous==='NUEVA'?await signatureRef(tx,s.uid):null;
+   if(previous==='NUEVA'&&!signature)return {error:signatureNeeded,status:409};
+   await tx.unsafe(`update qx_pharmacy_request set status=$1,handled_by=$2,handled_at=now(),
+    receipt_signature=coalesce($3,receipt_signature),received_at=case when $3::text is null then received_at else now() end where id=$4::bigint`,[next,s.user||'',signature,id]);
+   return row;
+  });
+  if(changed.error)return json({error:changed.error},changed.status);
+  await audit(s,previous==='NUEVA'?'RECIBIDO FIRMADO':next,'FARMACIA',changed.case_id,'Solicitud '+id);
   return json({ok:true,status:next});
  }
  if(path==='program'&&method==='GET'){
-  const day=url.searchParams.get('day')||'';
-  if(!isProgramDay(day))return json({error:'Fecha no válida.'},400);
+  const day=url.searchParams.get('day')||'';if(!isProgramDay(day))return json({error:'Fecha no válida.'},400);
   const [record]=await sql.unsafe('select revision,issued_at,snapshot from qx_program_publication where day=$1 order by revision desc limit 1',[day]);
   return json({revision:record?.revision??null,issuedAt:record?.issued_at??null,rows:pharmacyProgram(record?.snapshot)});
  }
- return json({error:'Acción de Farmacia no disponible.'},404);
+ return json({error:'Acción de logística no disponible.'},404);
 }

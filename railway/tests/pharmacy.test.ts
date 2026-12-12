@@ -26,3 +26,9 @@ describe('Farmacia',()=>{
   }
  });
 });
+
+test('admite los perfiles logísticos previstos y no expone configuración a roles ajenos',()=>{
+ expect(canUsePharmacy('FARMACIA')).toBe(true);
+ expect(canUsePharmacy('CENTRAL_ESTERILIZACION')).toBe(true);
+ expect(canUsePharmacy('PROGRAMACION')).toBe(false);
+});

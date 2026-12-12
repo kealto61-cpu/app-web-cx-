@@ -36,3 +36,12 @@ La agenda se construye en la aplicación, caso por caso. No está disponible la 
 - **Configuración → Usuarios.** Asigne el perfil Compras a una cuenta autorizada. Solo ese rol lee las bandejas y el programa desde Farmacia; las solicitudes se consultan y gestionan como Nueva, En gestión o Atendida.
 - **Farmacia → Activar sonido.** Se habilita con un clic por sesión. Con la página abierta, las solicitudes entrantes actualizan el contador y se anuncian con un tono cuando el navegador permite reproducirlo.
 - La consulta de programa muestra exclusivamente la última revisión publicada para la fecha, sin modificarla ni incluir identificadores del paciente. Las fechas de los casos en las bandejas reflejan la agenda actual. No se envían correos ni se realizan compras automáticamente.
+
+### Lotes, avisos y firmas de logística
+
+- **Programación → Más → Órdenes de compra / Equipos para Central.** Seleccione el día en el calendario. La vista previa reúne los requerimientos guardados con destino Compras, o los equipos e instrumental marcados para Central y consignados en la ficha. **Firmar y enviar lote** envía los casos sin duplicar lo que ya llegó sin cambios.
+- El administrador asigna cuentas individuales a **Programación**, **Farmacia**, **Compras** o **Central de Esterilización**. Cada área firma únicamente el recibido de sus propias bandejas. Compras conserva la consulta de las bandejas de Farmacia sin firmar en su nombre.
+- **Mi firma** guarda una imagen asociada al usuario autenticado, con nombre, documento y cargo. Enviar y marcar recibido conservan una copia inmutable en el comprobante; editar la firma no cambia envíos anteriores.
+- Una cancelación, reprogramación, cambio de sala o retiro a pendientes avisa a las áreas que recibieron requerimientos del caso. El aviso genera una nueva entrada con horario anterior y, cuando aplica, horario nuevo. Las entradas anteriores no se borran y no requieren un nuevo acuse si ya fueron sustituidas.
+- **Ver / imprimir** abre el comprobante de la entrada seleccionada. Una notificación automática se identifica como del sistema; no se le asigna firma manuscrita de envío. El envío es interno y no ejecuta una compra.
+- **Configuración → Identidad.** Cargar el logo propone colores legibles. El fondo y la paleta quedan editables; guardar aplica la identidad al ingreso y a los módulos internos.

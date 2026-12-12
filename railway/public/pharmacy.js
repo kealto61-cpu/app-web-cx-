@@ -1,8 +1,10 @@
 (() => {
  "use strict";
  const $=id=>document.getElementById(id);
- const names={MATERIALES:'Materiales',INSUMOS:'Insumos',MEDICAMENTOS:'Medicamentos',COMPRAS:'Compras'};
- const states={NUEVA:'Nueva',EN_GESTION:'En gestión',ATENDIDA:'Atendida'};
+ const names={MATERIALES:'Materiales',INSUMOS:'Insumos',MEDICAMENTOS:'Medicamentos',COMPRAS:'Compras',CENTRAL:'Equipos de esterilización'};
+ const queues={COMPRAS:['MATERIALES','INSUMOS','MEDICAMENTOS','COMPRAS'],FARMACIA:['MATERIALES','INSUMOS','MEDICAMENTOS'],CENTRAL_ESTERILIZACION:['CENTRAL']};
+ const events={ENVIADA:'Enviada',REPROGRAMADA:'Reprogramación',CANCELADA:'Cancelación',SIN_FECHA:'Retirada de la agenda'};
+ const states={NUEVA:'Nueva',EN_GESTION:'Recibida',ATENDIDA:'Atendida'};
  let request,session=null,display='MATERIALES',page=0,viewRead=0,timer=null,latest=null,context=null,polling=null;
  const guard=s=>s&&s===session;
  const make=(type,value,cls)=>{const e=document.createElement(type);if(value!==undefined)e.textContent=value??'';if(cls)e.className=cls;return e};
@@ -37,7 +39,7 @@
    if(!guard(token))return;
    const changed=latest!==null&&latest!==data.latest;
    latest=data.latest;updateBadge(data.unread);
-   if(changed&&data.unread){$('qxPharmacyNotify').textContent='Llegaron solicitudes nuevas a Farmacia.';beep();if(display!=='PROGRAM'&&page===0)void load()}
+   if(changed&&data.unread){$('qxPharmacyNotify').textContent='Hay nuevas solicitudes o cambios en tus bandejas.';beep();if(display!=='PROGRAM'&&page===0)void load()}
   }catch{}finally{if(polling===token)polling=null}
  }
  function table(head,rows){
@@ -50,11 +52,35 @@
  function items(row){
   const list=make('ul',undefined,'qx-pharmacy-items');
   for(const item of row.items||[]){
-   const li=make('li');li.append(make('strong',item.description),' · '+item.quantity+' '+item.unit);
+   const li=make('li');li.append(make('strong',item.description));if(item.quantity)li.append(' · '+item.quantity+' '+item.unit);
    if(item.specification)li.append(make('small',item.specification));
    list.append(li);
   }
   return list;
+ }
+ const schedule=(d,h,r)=>[d,h,r].filter(Boolean).join(' · ')||'Sin fecha';
+ function scheduleLines(row){
+  const current=schedule(row.day,row.hour,row.room),before=schedule(row.fromDay,row.fromHour,row.fromRoom);
+  if(row.eventType==='CANCELADA')return ['Procedimiento cancelado','Horario anterior: '+(row.fromDay?before:current)];
+  if(row.eventType==='SIN_FECHA')return ['Retirada de la agenda','Horario anterior: '+before];
+  if(row.eventType==='REPROGRAMADA')return ['Anterior: '+before,'Nuevo: '+current];
+  return [current];
+ }
+ async function printDocument(id,button){
+  const token=session;if(!token||button.disabled)return;button.disabled=true;
+  try{
+   const {row}=await request('/api/pharmacy/document?'+new URLSearchParams({id}));if(!guard(token)||!row)return;
+   const title=({REPROGRAMADA:'Aviso de reprogramación',CANCELADA:'Aviso de cancelación',SIN_FECHA:'Aviso de retiro'})[row.eventType]||'Solicitud de '+(names[row.category]||'requerimientos').toLowerCase();
+   const confirmations=[row.sentSignature?{...row.sentSignature,label:'Enviado por',at:time(row.createdAt)}:null,row.receiptSignature?{...row.receiptSignature,label:'Recibido por',at:time(row.receivedAt)}:null].filter(Boolean);
+   const notes=[];
+   if(!row.sentSignature)notes.push(row.requestedBy==='Sistema'?'Aviso automático del sistema.':'El envío no tiene una firma registrada.');
+   if(!row.receiptSignature)notes.push('Recibido: sin firma registrada.');
+   await window.QxProgramPrint.printReport({title,institution:$('programInstitutionName')?.textContent||'',color:'#293b55',paper:'letter',orientation:'portrait',meta:'Solicitud #'+row.id,date:time(row.createdAt),confidential:true,
+    intro:[...(row.batchId?['Lote: '+row.batchId]:[]),'Caso: '+label(row.caseId),'Procedimiento: '+label(row.procedure),'Bandeja: '+label(names[row.category]),...scheduleLines(row)],
+    head:['Tipo','Requerimiento','Especificación','Cantidad','Unidad'],sections:[{name:'Requerimientos asociados',rows:(row.items||[]).map(i=>[i.type,i.description,i.specification,i.quantity,i.unit])}],
+    emptyMessage:'No hay líneas de requerimientos.',notes,signatures:confirmations});
+  }catch(error){if(guard(token))$('qxPharmacyStatus').textContent=error.message}
+  finally{button.disabled=false}
  }
  async function setStatus(row,button){
   const token=session;if(!token||button.disabled)return;button.disabled=true;
@@ -82,11 +108,11 @@
    const r=await request('/api/pharmacy/inbox?'+new URLSearchParams({category:selected,status:$('qxPharmacyFilter').value,page:String(page)}));if(!current())return;
    content.replaceChildren();status.textContent=r.rows.length?'':'No hay solicitudes en esta bandeja.';
    if(r.rows.length)content.append(table(['Solicitud','Caso y cirugía actual','Requerimientos','Estado','Gestión'],r.rows.map(row=>{
-    const record=make('div','#'+row.id);record.append(make('small',time(row.createdAt)),make('small',row.requestedBy));
-    const surgery=make('div',row.caseId);surgery.append(make('small',[row.day,row.hour,row.room].filter(Boolean).join(' · ')||'Sin fecha actual'),make('small',row.procedure),make('small',row.caseStatus));
-    const statusEl=make('div',states[row.status]||row.status);if(row.handledBy)statusEl.append(make('small',row.handledBy+' · '+time(row.handledAt)));
-    let action='—';
-    if(row.status!=='ATENDIDA'){action=make('button',row.status==='NUEVA'?'Tomar en gestión':'Marcar atendida','btn soft');action.type='button';action.onclick=()=>setStatus(row,action);}
+    const record=make('div','#'+row.id);record.append(make('small',events[row.eventType]||'Enviada'),make('small',time(row.createdAt)),make('small',row.requestedBy));if(row.batchId)record.append(make('small','Lote: '+row.batchId.slice(0,8)));
+    const surgery=make('div',row.caseId);surgery.append(...scheduleLines(row).map(x=>make('small',x)),make('small',row.procedure));
+    const statusEl=make('div',row.superseded?'Sustituida':states[row.status]||row.status);if(row.received)statusEl.append(make('small','Recibido firmado'));
+    const action=make('div',undefined,'actions'),print=make('button','Ver / imprimir','btn soft');print.type='button';print.onclick=()=>printDocument(row.id,print);action.append(print);
+    if(!row.superseded&&(row.canReceive||row.canManage)){const accept=make('button',row.status==='NUEVA'?'Marcar recibido':'Marcar atendida','btn soft');accept.type='button';accept.onclick=()=>setStatus(row,accept);action.append(accept);}
     return [record,surgery,items(row),statusEl,action];
    })));
    $('qxPharmacyPager').hidden=page===0&&!r.more;$('qxPharmacyPrev').disabled=page===0;$('qxPharmacyNext').disabled=!r.more;
@@ -106,8 +132,8 @@
   $('qxPharmacyContent').replaceChildren();$('qxPharmacyStatus').textContent='';$('qxPharmacyFilter').value='';updateBadge(0);
  }
  function enter(token){
-  if(token?.role!=='COMPRAS'){clear();return;}
-  if(session!==token){clear();session=token;select('MATERIALES');timer=setInterval(poll,8000);void poll();}
+  const allowed=queues[token?.role];if(!allowed){clear();return;}
+  if(session!==token){clear();session=token;$('qxPharmacyTitle').textContent=token.role==='CENTRAL_ESTERILIZACION'?'Central de Esterilización':token.role==='COMPRAS'?'Compras':'Farmacia';for(const tab of $('qxPharmacyTabs').querySelectorAll('button'))tab.hidden=tab.dataset.queue!=='PROGRAM'&&!allowed.includes(tab.dataset.queue);select(allowed[0]);timer=setInterval(poll,8000);void poll();}
   else void load();
  }
  function mount(options){
@@ -116,6 +142,7 @@
   for(const [key,name] of [...Object.entries(names),['PROGRAM','Programa publicado']]){
    const button=make('button',name,'btn soft');button.type='button';button.dataset.queue=key;button.setAttribute('aria-pressed','false');button.onclick=()=>select(key);tabs.append(button);
   }
+  $('qxPharmacySignature').onclick=()=>window.QxLogisticsSignature.open();
   $('qxPharmacySound').onclick=sound;$('qxPharmacyRefresh').onclick=()=>{void load();void poll()};
   $('qxPharmacyFilter').onchange=()=>{page=0;void load()};
   $('qxPharmacyPrev').onclick=()=>{page=Math.max(0,page-1);void load()};

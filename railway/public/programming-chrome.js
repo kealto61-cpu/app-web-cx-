@@ -5,7 +5,7 @@
  const labels=['Lu','Ma','Mi','Ju','Vi','Sá','Do'];
  const $=id=>document.getElementById(id);
  const dayText=x=>x?new Intl.DateTimeFormat('es-CO',{weekday:'short',day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(x+'T12:00:00Z')):'Elige la fecha';
- let api,canEdit,active=false,saved={...fallback},session=null,epoch=0,selectedMonth='',pendingLogo=null;
+ let api,canEdit,active=false,saved={...fallback},session=null,epoch=0,selectedMonth='',pendingLogo=null,published={...fallback},publicRead=0,logoRead=0;
  function css(data){
   const f={...fallback,...data},host=document.body,logo=$('programBrandLogo'),title=$('programInstitutionName');
   for(const [k,v] of Object.entries({background:f.background,accent:f.accent,text:f.text,font:fonts[f.font]||fonts.system,body:f.bodySize+'px',heading:f.headingSize+'px',logo:f.logoWidth+'px'})){
@@ -15,11 +15,37 @@
   else logo.removeAttribute('src');
   logo.hidden=!f.logo?.base64;title.textContent=f.name||'Cirugía';
   title.setAttribute('aria-label',f.name||'Cirugía');
+  const login=$('login');
+  login?.classList.add('qx-public-identity');
+  const heading=login?.querySelector('.auth-brand-pane h2'),mobile=login?.querySelector('.qx-login-name');
+  if(heading)heading.textContent=f.name||'Control de Pacientes Quirúrgicos';
+  if(mobile){mobile.textContent=f.name;mobile.hidden=!f.name}
+  for(const holder of login?.querySelectorAll('.auth-brand-logo,.auth-mini-logo')||[]){
+   const src=f.logo?.base64?'data:image/png;base64,'+f.logo.base64:'';
+   holder.hidden=!src;
+   holder.removeAttribute('aria-label');
+   let image=holder.firstElementChild;
+   if(src){
+    if(!image){image=document.createElement('img');image.alt='';holder.replaceChildren(image)}
+    if(image.getAttribute('src')!==src)image.src=src;
+   }else holder.replaceChildren();
+  }
  }
  async function load(s){
   const token=++epoch;
-  try{const r=await api('/api/programming/identity');if(token!==epoch||session!==s)return;saved={...fallback,...r.identity};if(active)css(saved)}
+  try{const r=await api('/api/programming/identity');if(token!==epoch||session!==s)return;saved={...fallback,...r.identity};published=saved;if(active&&!$('programIdentityDialog').open)css(saved)}
   catch{}
+ }
+ async function loadPublic(){
+  const id=++publicRead;
+  try{
+   const r=await fetch('/api/programming/identity-public',{cache:'no-store',credentials:'omit'});
+   if(!r.ok)return;
+   const payload=await r.json();
+   if(id!==publicRead||!payload.identity)return;
+   published={...fallback,...payload.identity};
+   if(!active){saved=published;css(published)}
+  }catch{}
  }
  function closeCalendar(focus=false){
   $('programCalendar').hidden=true;$('programCalendarButton').setAttribute('aria-expanded','false');
@@ -69,8 +95,32 @@
    if(s&&s!==session){session=s;load(s)}
   }else{
    closeCalendar();
-   if(!s){session=null;saved={...fallback};pendingLogo=null;epoch++;$('programIdentityDialog').close()}
+   if(!s){session=null;saved=published;pendingLogo=null;epoch++;logoRead++;$('programIdentityDialog').close();css(published);void loadPublic()}
   }
+ }
+ const mix=(a,b,p)=>a.map((x,i)=>Math.round(x+(b[i]-x)*p));
+ const asHex=rgb=>'#'+rgb.map(n=>n.toString(16).padStart(2,'0')).join('');
+ function light(rgb){
+  return rgb.map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((t,x,i)=>t+x*[.2126,.7152,.0722][i],0);
+ }
+ function palette(bitmap){
+  const sample=document.createElement('canvas'),scale=Math.min(1,72/Math.max(bitmap.width,bitmap.height));
+  sample.width=Math.max(1,Math.round(bitmap.width*scale));sample.height=Math.max(1,Math.round(bitmap.height*scale));
+  const ctx=sample.getContext('2d',{willReadFrequently:true});ctx.drawImage(bitmap,0,0,sample.width,sample.height);
+  const data=ctx.getImageData(0,0,sample.width,sample.height).data,colors=new Map();
+  for(let i=0;i<data.length;i+=4){
+   const [r,g,b,alpha]=data.subarray(i,i+4),hi=Math.max(r,g,b),lo=Math.min(r,g,b),chroma=hi-lo;
+   if(alpha<190||hi>246&&chroma<18)continue;
+   const key=[r,g,b].map(n=>Math.floor(n/28)).join(':'),row=colors.get(key)||{rgb:[0,0,0],pixels:0,score:0};
+   row.score+=chroma<18?.12:Math.min(1,chroma/90);row.pixels++;row.rgb[0]+=r;row.rgb[1]+=g;row.rgb[2]+=b;colors.set(key,row);
+  }
+  const winner=[...colors.values()].sort((a,b)=>b.score-a.score)[0];
+  if(!winner||winner.pixels<3)return null;
+  const origin=winner.rgb.map(v=>Math.round(v/winner.pixels)),white=[255,255,255],ink=[20,28,31];
+  const background=mix(white,origin,.075),text=mix(ink,origin,.15);
+  let accent=origin;
+  for(let i=0;i<24&&(light(background)+.05)/(light(accent)+.05)<5;i++)accent=mix(accent,[0,0,0],.14);
+  return {background:asHex(background),accent:asHex(accent),text:asHex(text)};
  }
  async function makeLogo(file){
   if(!file||file.size>4000000||!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('Elige PNG, JPG o WebP de hasta 4 MB.');
@@ -83,7 +133,7 @@
    let b64=cvs.toDataURL('image/png').split(',')[1];
    if(b64.length>350000){const smaller=document.createElement('canvas');smaller.width=Math.max(1,Math.floor(cvs.width*0.62));smaller.height=Math.max(1,Math.floor(cvs.height*0.62));smaller.getContext('2d').drawImage(cvs,0,0,smaller.width,smaller.height);b64=smaller.toDataURL('image/png').split(',')[1]}
    if(b64.length>350000)throw Error('El logo es demasiado pesado. Usa una imagen más sencilla.');
-   return {base64:b64};
+   return {logo:{base64:b64},colors:palette(bitmap)};
   }finally{bitmap.close()}
  }
  const inputs={name:'qxIdentityName',background:'qxIdentityBackground',accent:'qxIdentityAccent',text:'qxIdentityText',font:'qxIdentityFont',bodySize:'qxIdentityBody',headingSize:'qxIdentityHeading',logoWidth:'qxIdentityLogoWidth'};
@@ -95,6 +145,11 @@
  }
  function mount(o){
   ({api,canEdit}=o);
+  const pane=$('login')?.querySelector('.auth-form-pane'),mobileLogo=pane?.querySelector('.auth-mini-logo');
+  if(mobileLogo&&!pane.querySelector('.qx-login-name')){
+   const name=document.createElement('strong');name.className='qx-login-name';name.hidden=true;mobileLogo.after(name);
+  }
+  css(published);void loadPublic();
   const toggle=$('qxNavToggle'),compact=window.matchMedia('(max-width:1023px)'),columns=$('qxAgendaColumns');
   toggle.onclick=()=>setNav(toggle.getAttribute('aria-expanded')!=='true');
   compact.addEventListener('change',()=>setNav(false));
@@ -127,23 +182,28 @@
   });
   $('date').addEventListener('change',syncDate);
   $('programIdentityBtn').onclick=()=>{if(!canEdit())return;fields(saved);$('qxIdentityMessage').textContent='';$('programIdentityDialog').showModal()};
-  $('programIdentityDialog').addEventListener('close',()=>{if(active)css(saved)});
+  $('programIdentityDialog').addEventListener('close',()=>{logoRead++;if(active)css(saved)});
   $('qxIdentityCancel').onclick=()=>$('programIdentityDialog').close();
-  $('qxIdentityReset').onclick=()=>{fields(fallback);css(read())};
-  $('qxIdentityRemove').onclick=()=>{pendingLogo=null;$('qxIdentityLogo').value='';css(read())};
+  $('qxIdentityReset').onclick=()=>{logoRead++;fields(fallback);css(read())};
+  $('qxIdentityRemove').onclick=()=>{logoRead++;pendingLogo=null;$('qxIdentityLogo').value='';css(read())};
   for(const id of Object.values(inputs))$(id).addEventListener('input',()=>css(read()));
   $('qxIdentityLogo').addEventListener('change',async e=>{
    if(!e.target.files?.[0])return;
-   const seq=epoch;
-   try{const logo=await makeLogo(e.target.files[0]);if(seq===epoch&&$('programIdentityDialog').open){pendingLogo=logo;css(read());$('qxIdentityMessage').textContent='Logo listo para guardar.'}}
-   catch(err){if(seq===epoch)$('qxIdentityMessage').textContent=err.message}
+   const seq=epoch,upload=++logoRead;
+   try{
+    const {logo,colors}=await makeLogo(e.target.files[0]);
+    if(seq!==epoch||upload!==logoRead||!$('programIdentityDialog').open)return;
+    pendingLogo=logo;
+    if(colors)for(const [key,value] of Object.entries(colors))$(inputs[key]).value=value;
+    css(read());$('qxIdentityMessage').textContent=colors?'Paleta sugerida. Puedes ajustar los colores antes de guardar.':'Logo listo. Se conservaron los colores actuales.';
+   }catch(err){if(seq===epoch&&upload===logoRead&&$('programIdentityDialog').open)$('qxIdentityMessage').textContent=err.message}
   });
   $('qxIdentityForm').onsubmit=async e=>{
    e.preventDefault();const btn=$('qxIdentitySave'),on=session;
    if(btn.disabled||!canEdit())return;btn.disabled=true;$('qxIdentityMessage').textContent='Guardando…';
    try{
     const r=await api('/api/programming/identity',{method:'POST',body:JSON.stringify(read())});
-    if(session===on){saved=r.identity;if(active)css(saved);$('programIdentityDialog').close()}
+    if(session===on){saved={...fallback,...r.identity};published=saved;publicRead++;if(active)css(saved);$('programIdentityDialog').close()}
    }catch(err){if(session===on)$('qxIdentityMessage').textContent=err.message}
    finally{btn.disabled=false}
   };

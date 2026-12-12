@@ -314,6 +314,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
    const stamp=nowBog(),next={...payload,'FECHA CIRUGÍA':'','HORA PROGRAMADA':'','SALA / QNO':'','ESTADO ACTUAL':pendingState,'ÚLTIMA ACTUALIZACIÓN WEB':stamp,'USUARIO ÚLTIMO MOVIMIENTO':s.user};
    await tx.unsafe('insert into qx_program_pending(case_id,prior_day,prior_time,prior_room,reason,pending_at) values($1,$2,$3,$4,$5,$6)',[id,c.fecha,c.hora,c.qno,reason,stamp]);
    await tx.unsafe("update qx_cases set surgery_date='',surgery_time='',payload=$2::jsonb,updated_at=now() where case_id=$1",[id,JSON.stringify(next)]);
+   await d.notifyLogisticsChange?.(tx,id,payload,next,'SIN_FECHA');
    return {next,c};
   });
   if(result.error)return json({error:result.error},result.status);
@@ -341,6 +342,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
     const next={...payload,'FECHA CIRUGÍA':day,'HORA PROGRAMADA':time,'SALA / QNO':room,'ESTADO ACTUAL':gridState,'ÚLTIMA ACTUALIZACIÓN WEB':nowBog(),'USUARIO ÚLTIMO MOVIMIENTO':s.user};
     await tx.unsafe('update qx_cases set surgery_date=$2,surgery_time=$3,payload=$4::jsonb,updated_at=now() where case_id=$1',[id,day,time,JSON.stringify(next)]);
     if(restoring)await tx.unsafe('delete from qx_program_pending where case_id=$1',[id]);
+   await d.notifyLogisticsChange?.(tx,id,payload,next,'REPROGRAMADA');
     return {next,current};
   });
   if(result.error)return json({error:result.error},result.status);

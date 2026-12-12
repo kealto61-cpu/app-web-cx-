@@ -229,3 +229,40 @@
 #view-farmacia .qx-pharmacy-notify:not(:empty){background:var(--qx-active);border:1px solid var(--line);border-radius:6px;padding:8px;margin-bottom:7px}
 #view-farmacia [hidden],#qxPharmacyBadge[hidden],#materialSendPharmacy[hidden]{display:none!important}
 .qx-pharm-badge{margin-left:auto;border-radius:10px;background:var(--navy);color:white;padding:1px 6px;font-weight:750;font-size:11px}
+
+/* Identidad publicada, también en el acceso institucional. */
+#login.qx-public-identity{
+ background:radial-gradient(circle at 18% 18%,color-mix(in srgb,var(--qx-ui-accent) 12%,transparent),transparent 46%),var(--qx-ui-background)!important;
+ color:var(--qx-ui-text);font-family:var(--qx-ui-font);
+}
+#login.qx-public-identity .loginbox{box-shadow:0 26px 65px color-mix(in srgb,var(--qx-ui-accent) 16%,transparent)!important}
+#login.qx-public-identity .auth-brand-pane{background:linear-gradient(145deg,#fff,var(--qx-ui-background))}
+#login.qx-public-identity .auth-brand-pane:before,#login.qx-public-identity .auth-brand-pane:after{background:color-mix(in srgb,var(--qx-ui-accent) 8%,transparent)}
+#login.qx-public-identity .auth-brand-logo,#login.qx-public-identity .auth-mini-logo{background:none;width:var(--qx-ui-logo);height:62px;max-width:100%}
+#login.qx-public-identity .auth-brand-logo[hidden],#login.qx-public-identity .auth-mini-logo[hidden],#login.qx-public-identity .qx-login-name{display:none}
+#login.qx-public-identity :is(.auth-brand-logo,.auth-mini-logo) img{width:100%;height:100%;object-fit:contain;object-position:left center}
+#login.qx-public-identity .auth-brand-pane h2{font-size:calc(var(--qx-ui-heading) + 10px);color:var(--qx-ui-text);overflow-wrap:anywhere}
+#login.qx-public-identity .auth-form-pane h3{font-size:var(--qx-ui-heading);color:var(--qx-ui-text)}
+#login.qx-public-identity :is(.auth-kicker,.auth-secure-note b,.qx-login-name){color:var(--qx-ui-accent)}
+#login.qx-public-identity :is(.auth-brand-pane p,.auth-help,.auth-secure-note,.auth-form-pane .field label,.auth-form-pane .field input){
+ color:var(--qx-ui-text);font-size:var(--qx-ui-body)
+}
+#login.qx-public-identity :is(.auth-brand-badges span,.auth-secure-note,#companionLogin){
+ color:var(--qx-ui-text);background:var(--qx-ui-background);border-color:color-mix(in srgb,var(--qx-ui-accent) 23%,white)
+}
+#login.qx-public-identity .auth-form-pane .field input:focus{
+ border-color:var(--qx-ui-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--qx-ui-accent) 12%,transparent)
+}
+#login.qx-public-identity #lb{background:var(--qx-ui-accent)}
+@media(max-width:760px){
+ #login.qx-public-identity .auth-form-pane .qx-login-name:not([hidden]){display:block;margin-bottom:8px;overflow-wrap:anywhere}
+ #login.qx-public-identity .auth-mini-logo:not([hidden]){margin-bottom:8px;height:48px}
+}
+
+#qxSignatureDialog,#qxBatchDialog{width:min(680px,calc(100vw - 22px));max-height:86dvh;box-sizing:border-box;padding:16px;border:1px solid var(--line);border-radius:9px;color:var(--text)}
+#qxSignatureDialog::backdrop,#qxBatchDialog::backdrop{background:#14252b88}
+#qxSignPad{display:block;box-sizing:border-box;width:100%;height:auto;margin-top:6px;border:1px solid var(--line);border-radius:5px;background:#fff;touch-action:none}
+#qxBatchRows{padding:0;margin:8px 0;list-style:none}
+#qxBatchRows>li{padding:8px 0;border-bottom:1px solid var(--line)}
+#qxBatchRows small{display:block;color:var(--muted)}
+#qxBatchRows ul{margin:4px 0;padding-left:18px}

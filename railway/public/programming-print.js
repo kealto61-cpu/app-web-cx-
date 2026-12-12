@@ -24,12 +24,15 @@
       #qx-print-report h1{font:700 19pt/1.1 Arial,sans-serif;margin:2pt 0 4pt;color:#172338}
       #qx-print-report h2{font:700 12pt/1.2 Arial,sans-serif;margin:9pt 0 6pt;break-after:avoid;color:#172338}
       #qx-print-report p{margin:2pt 0}
-      #qx-print-report table{width:100%;border-collapse:collapse;table-layout:auto}
+      #qx-print-report table{min-width:0;width:100%;border-collapse:collapse;table-layout:auto}
       #qx-print-report thead{display:table-header-group}
       #qx-print-report th,#qx-print-report td{border:.5pt solid #bbc5d3;padding:4pt 5pt;vertical-align:top;overflow-wrap:anywhere;font-size:9pt;line-height:1.3;position:static;text-align:left;color:#172338;white-space:normal}
       #qx-print-report th{font-weight:700;background:#ebeff4}
       #qx-print-report tr{break-inside:avoid}
       #qx-print-report .qx-print-page+.qx-print-page{break-before:page}
+      #qx-print-report .qx-print-signatures{display:flex;gap:14pt;margin:10pt 0;break-inside:avoid}
+      #qx-print-report .qx-print-signer{flex:1;padding:7pt;border:.5pt solid #aab3b9;overflow-wrap:anywhere}
+      #qx-print-report .qx-print-signer img{display:block;width:auto;max-width:120pt;height:auto;max-height:42pt;margin:5pt 0 0;object-fit:contain}
       #qx-print-report .qx-print-confidential{font-size:8pt;margin-top:6pt;color:#394964}
       #qx-print-report .qx-supply{--form-accent:#293b55;color:#1e2831}
       #qx-print-report .qx-supply header{display:grid;grid-template-columns:minmax(0,1fr) 106pt;gap:14pt;align-items:center;padding:0 0 10pt;margin:0 0 12pt;border-bottom:1.6pt solid var(--form-accent)}
@@ -198,6 +201,17 @@
     page.append(grid,elem("footer","Uso interno · Información confidencial · No enviar a proveedores","qx-supply-foot"));
     return page;
   }
+  function signerBlock(signatures){
+    const host=elem('aside',undefined,'qx-print-signatures');
+    for(const signer of signatures){
+      const card=elem('section',undefined,'qx-print-signer');
+      card.append(elem('b',signer.label));
+      for(const line of [signer.name,signer.document?'Documento: '+signer.document:'',signer.job,signer.at])if(line)card.append(elem('p',line));
+      if(typeof signer.png==='string'&&/^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(signer.png)&&signer.png.length<=350000){const img=elem('img');img.src='data:image/png;base64,'+signer.png;img.alt='Firma registrada';card.append(img);}
+      host.append(card);
+    }
+    return host;
+  }
   function printDoc(model){
     stopPrint();
     const report=elem("main"); report.id="qx-print-report"; report.setAttribute("aria-hidden","true");
@@ -229,7 +243,8 @@
         }
         table.append(thead,tbody);
         page.append(table);
-      }else page.append(elem("p",model.confidential?"Sin pacientes programados.":"Sin bloques registrados."));
+      }else page.append(elem("p",model.emptyMessage||(model.confidential?"Sin pacientes programados.":"Sin bloques registrados.")));
+      if(model.signatures?.length)page.append(signerBlock(model.signatures));
       for(const note of model.notes||[])page.append(elem("p",note,"qx-print-confidential"));
       if(model.confidential)page.append(elem("p","Documentación confidencial · Uso interno","qx-print-confidential"));
       report.append(page);
@@ -241,9 +256,10 @@
     window.addEventListener("afterprint",stopPrint,{once:true});
     window.addEventListener("pagehide",stopPrint,{once:true});
     document.title=model.title||"Programación quirúrgica";
-    try{window.print()}catch(error){stopPrint();throw error}
     const current=printing;
-    if(current)setTimeout(()=>{if(printing===current)stopPrint()},180000);
+    const start=()=>{if(printing!==current)return;try{window.print()}catch(error){stopPrint();throw error}if(printing===current)setTimeout(()=>{if(printing===current)stopPrint()},180000);};
+    if(model.signatures?.length)return Promise.allSettled([...report.querySelectorAll('.qx-print-signer img')].map(img=>img.decode())).then(start);
+    start();
   }
   const printSchedule=(options)=>printDoc(buildSchedule(options));
   const printGrid=(options)=>printDoc(buildGrid(options));
