@@ -3,6 +3,7 @@ import {PGlite} from '@electric-sql/pglite';
 import {pgliteAdapter} from './pglite-adapter.ts';
 import {cancellationModuleSummary,handleCancellationModule} from '../cancellation-module.ts';
 import {cancellationModulePage} from '../cancellation-module-page.ts';
+import {analyticsPage} from '../analytics-page.ts';
 test('las tasas se calculan con el total planificado de cada especialidad y conservan los casos sin clasificación',()=>{
  const cases=[{id:'1',especialidad:'Urología',estado:'CANCELADO',motivoSeleccionadoCancelacion:'Paciente'},{id:'2',especialidad:'UROLOGIA',estado:'ALTA'},
   {id:'3',especialidad:'Ortopedia',estado:'CANCELADO'},{id:'4',especialidad:'UROLOGÍA',estado:'PENDIENTE PROGRAMACIÓN'}];
@@ -36,12 +37,14 @@ test('la ruta proyecta datos agregados sin notas o identificación, toma el últ
   expect(JSON.stringify(body)).not.toMatch(/privad[oa]|primera causa/);
  }finally{await engine.close();}
 });
-test('la vista, navegación y permisos se integran sin reemplazar indicadores o coordinación',async()=>{
- const html=await Bun.file('./public/index.html').text(),page=cancellationModulePage(html);
- expect(page).toContain('data-view="cancelaciones"');
- expect(page).toContain('id="qxCancelDashboard"');
- expect(page).toContain('cancelaciones:"INDICADORES_VER"');
- expect(page).toContain('data-view="coordinacion"');
- expect(page).toContain('data-view="indicadores"');
- expect(page.endsWith('<script src="/cancellation-module.js"></script></body></html>')).toBe(true);
+test('Cancelaciones tiene un único panel inicialmente oculto, dentro de Indicadores y sin menú lateral propio',async()=>{
+ const html=await Bun.file('./public/index.html').text(),page=analyticsPage(cancellationModulePage(html));
+ expect(page).not.toContain('data-view="cancelaciones"');
+ const indicators=page.split('id="view-indicadores"')[1].split('id="view-coordinacion"')[0];
+ expect(indicators).toContain('data-qx-analytics="cancelaciones"');
+ expect(indicators).toContain('id="qxAnalyticsCancel" data-qx-panel="cancelaciones" hidden');
+ expect(indicators).toContain('id="qxCancelDashboard"');
+ expect(indicators).toContain('id="qxCancelPeriod"');
+ expect(indicators).toContain('id="qxCancelSpecialty"');
+ expect(page.split('src="/cancellation-module.js"')).toHaveLength(2);
 });

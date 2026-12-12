@@ -6,7 +6,7 @@
  const percent=v=>v==null?'—':num.format(v)+' %';
  const isoDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)?value.split('-').reverse().join('/'):'';
  let session=null,seq=0,result=null;
- const visible=()=>Boolean(session&&$('view-cancelaciones')?.classList.contains('active'));
+ const visible=()=>Boolean(session&&$('view-indicadores')?.classList.contains('active')&&!$('qxAnalyticsCancel')?.hidden&&hasUiPermission('INDICADORES_VER'));
  const context=()=>window.QxSites?.siteId()||'';
  function filterMode(){
   const mode=$('qxCancelPeriod').value;
@@ -76,7 +76,7 @@
  }
  function clear(){
   session=null;seq++;result=null;
-  if($('qxCancelRank'))$('qxCancelRank').replaceChildren();
+  for(const id of ['qxCancelRank','qxCancelBreakdowns','qxCancelMetrics'])$(id)?.replaceChildren();
   if($('qxCancelDashboard'))$('qxCancelDashboard').hidden=true;
   for(const key of ['Scope','Status'])if($('qxCancel'+key))$('qxCancel'+key).textContent='';
   if($('qxCancelPeriod'))$('qxCancelPeriod').value='MES';

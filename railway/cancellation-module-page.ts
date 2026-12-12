@@ -1,15 +1,5 @@
-export function cancellationModulePage(source:string){
- let page=source;
- function insert(needle:string,replacement:string){
-  const at=page.indexOf(needle);
-  if(at<0||page.indexOf(needle,at+needle.length)>=0)throw Error('No coincide el ancla de Cancelaciones.');
-  page=page.slice(0,at)+replacement+page.slice(at+needle.length);
- }
- const nav='<button data-view="coordinacion">';
- insert(nav,`<button type="button" data-view="cancelaciones" class="hidden"><svg class="qx-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="m9 9 6 6m0-6-6 6"/></svg><b>Cancelaciones</b></button>`+nav);
- const next='<section class="view" id="view-configuracion">';
- insert(next,`<section class="view" id="view-cancelaciones">
- <div class="hero"><div><h2>Cancelaciones quirúrgicas</h2><p id="qxCancelScope"></p></div></div>
+export const cancellationPanelHtml=`<section id="qxAnalyticsCancel" data-qx-panel="cancelaciones" hidden aria-labelledby="qxAnalyticsTitle">
+ <p id="qxCancelScope" class="muted"></p>
  <form id="qxCancelFilters" class="panel">
   <div class="toolbar" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))">
    <label class="field"><span>Periodo</span><select id="qxCancelPeriod"><option value="MES">Mensual</option><option value="DIA">Día seleccionado</option><option value="RANGO">Rango de fechas</option></select></label>
@@ -30,10 +20,8 @@ export function cancellationModulePage(source:string){
   </div>
   <div id="qxCancelBreakdowns" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:12px;margin-top:12px"></div>
  </div>
- </section>`+next);
- insert('  const viewPerm={','  const viewPerm={cancelaciones:"INDICADORES_VER",');
- insert('if(v==="farmacia"&&!canSeeLogistics())return;', 'if(v==="cancelaciones"&&!hasUiPermission("INDICADORES_VER"))return;if(v==="farmacia"&&!canSeeLogistics())return;');
- insert('if(v==="farmacia")QxPharmacy.enter(state.session);', 'if(v==="farmacia")QxPharmacy.enter(state.session);if(v==="cancelaciones")await window.QxCancellationModule.enter(state.session);');
- insert('function returnToLogin(message){','function returnToLogin(message){window.QxCancellationModule?.clear();');
- return page.replace(/<\/body>\s*<\/html>\s*$/i,'<script src="/cancellation-module.js"></script></body></html>');
+ </section>`;
+
+export function cancellationModulePage(source:string){
+ return source.replace(/<\/body>\s*<\/html>\s*$/i,'<script src="/cancellation-module.js"></script></body></html>');
 }

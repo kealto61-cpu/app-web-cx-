@@ -45,7 +45,7 @@ try {
  assert.equal(overview.body.desde,'2027-01-01');
  assert.ok(Array.isArray(overview.body.especialidades));
  const liveRoot=await (await fetch('http://127.0.0.1:18827/')).text();
- assert.ok(liveRoot.includes('id="qxAnalyticsTabs"') && liveRoot.includes('id="qxOpsAnalytics"') && liveRoot.includes('id="view-cancelaciones"'));
+ assert.ok(liveRoot.includes('id="qxAnalyticsTabs"') && liveRoot.includes('id="qxOpsAnalytics"') && liveRoot.includes('id="qxAnalyticsCancel"'));
  for(const s of ['analytics-tabs.js','cancellation-module.js'])assert.equal((await fetch('http://127.0.0.1:18827/'+s)).status,200);
 
  const prophylaxis={'CUPS / GRUPO':'01.23.45',ESPECIALIDAD:'DEMOSTRACIÓN',PROCEDIMIENTO:'Procedimiento ficticio QA','FUENTE DOCUMENTAL':'Protocolo ficticio QA','VERSIÓN':'1',ESTADO:'ACTIVO',APROBACION:'REVISADO'};

@@ -5,7 +5,8 @@
  const session=()=>state.sessionToken;
  const date=()=>$('date')?.value||'';
  const readPasp=()=>['CUIDADOS_POSTOP','COORDINACION_VER','PASP_COORDINACION_GESTIONAR','PASP_SEGURIDAD_GESTIONAR'].some(can);
- const canTab=tab=>tab==='pasp'?readPasp():can('INDICADORES_VER');
+ const panels={pasp:'Seguimiento postoperatorio',mci:'MCI',kpi:'KPI',specialty:'Por especialidad',cancelaciones:'Cancelaciones'};
+ const canTab=tab=>Object.hasOwn(panels,tab)&&(tab==='pasp'?readPasp():can('INDICADORES_VER'));
  const activeView=id=>$('view-'+id)?.classList.contains('active');
  const validDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v);
  const fold=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -13,7 +14,7 @@
  const nf=new Intl.NumberFormat('es-CO',{maximumFractionDigits:2});
  const display=x=>numeric(x)===null?'—':nf.format(Number(x));
  const ratio=(value,denominator)=>Number(denominator)>0&&numeric(value)!==null?nf.format(Number(value))+' %':'—';
- let tab='',rows=[],likeSeq=0,opSeq=0,opStamp=null,opLoading=false,tabSession;
+ let tab='',rows=[],likeSeq=0,opSeq=0,opStamp=null,opLoading=false,tabSession,shortcut='';
  function hideDuplicatedCollapse(){
   for(const id of ['indicatorKpiDetails','indicatorMciDetails']){
    const d=$(id);if(!d)continue;
@@ -46,34 +47,48 @@
    rows=specialtySort(r.especialidades);status.textContent=(period==='MES'?day.slice(0,7):day)+' · '+rows.length+' especialidades';renderSpecialty();
   }catch(e){if(stamp===likeSeq&&token===session())status.textContent=e.message;}
  }
- async function select(next,{reload=true}={}){
-  if(!canTab(next))return;
-  tab=next;
-  for(const e of document.querySelectorAll('[data-qx-analytics]')){
-   const chosen=e.dataset.qxAnalytics===tab;e.setAttribute('aria-pressed',String(chosen));e.classList.toggle('active',chosen);e.hidden=!canTab(e.dataset.qxAnalytics);
+ function menu({restoreFocus=false}={}){
+  const previous=tab;tab='';likeSeq++;
+  $('qxAnalyticsTitle').textContent='Indicadores';$('qxAnalyticsHome').hidden=false;$('qxAnalyticsBack').hidden=true;
+  for(const b of document.querySelectorAll('[data-qx-analytics]')){
+   b.hidden=!canTab(b.dataset.qxAnalytics);b.setAttribute('aria-expanded','false');
   }
-  for(const panel of document.querySelectorAll('[data-qx-panel]'))panel.hidden=panel.dataset.qxPanel!==tab;
-  if(!reload)return;
+  for(const p of document.querySelectorAll('[data-qx-panel]'))p.hidden=true;
+  $('qxIndicatorExecutive').hidden=!can('DESCARGAS')||!(readPasp()||can('INDICADORES_VER'));
+  if(restoreFocus&&previous)document.querySelector('[data-qx-analytics="'+previous+'"]:not([hidden])')?.focus();
+ }
+ async function select(next,{focus=false}={}){
+  if(!canTab(next)||!activeView('indicadores'))return;
+  tab=next;likeSeq++;
+  $('qxAnalyticsHome').hidden=true;$('qxAnalyticsBack').hidden=false;$('qxIndicatorExecutive').open=false;
+  $('qxAnalyticsTitle').textContent=panels[next];
+  for(const e of document.querySelectorAll('[data-qx-analytics]'))e.setAttribute('aria-expanded',String(e.dataset.qxAnalytics===next));
+  for(const panel of document.querySelectorAll('[data-qx-panel]'))panel.hidden=panel.dataset.qxPanel!==next;
+  if(focus)$('qxAnalyticsTitle').focus();
   try{
-   if(tab==='pasp'){await window.PaspUI?.activateIndicators();}
-   if(tab==='mci'){await loadMci();}
-   if(tab==='kpi'){await loadKpi();}
-   if(tab==='specialty'){await loadSpecialty();}
-  }catch(e){if(activeView('indicadores'))appAlert(e.message,'error');}
+   if(next==='pasp'){await window.PaspUI?.activateIndicators();}
+   if(next==='mci'){await loadMci();}
+   if(next==='kpi'){await loadKpi();}
+   if(next==='specialty'){await loadSpecialty();}
+   if(next==='cancelaciones'){await window.QxCancellationModule.enter(state.session);}
+  }catch(e){if(activeView('indicadores')&&tab===next)appAlert(e.message,'error');}
  }
  async function enter(){
   if(!session())return;
   if(tabSession!==session()){tabSession=session();tab='';rows=[];likeSeq++;}
-  hideDuplicatedCollapse();
-  const buttons=[...document.querySelectorAll('[data-qx-analytics]')];
-  for(const b of buttons)b.hidden=!canTab(b.dataset.qxAnalytics);
-  $('qxIndicatorExecutive').hidden=!can('DESCARGAS')||!(readPasp()||can('INDICADORES_VER'));
-  const first=buttons.find(b=>!b.hidden);
-  if(first)await select(tab&&canTab(tab)?tab:first.dataset.qxAnalytics);
+  let next=shortcut;shortcut='';
+  const currentUrl=new URL(location.href);
+  if(currentUrl.searchParams.get('view')==='cancelaciones'){
+   currentUrl.searchParams.set('view','indicadores');
+   history.replaceState(history.state,'',currentUrl);
+   if(!next)next='cancelaciones';
+  }
+  if(next&&canTab(next))return select(next,{focus:true});
+  menu();
  }
  function appendSummary(host,title,list,target){
   const card=el('article');card.className='qx-ind-group';
-  const btn=el('button',title);btn.type='button';btn.className='btn soft sm';btn.onclick=async()=>{await showView('indicadores');await select(target)};
+  const btn=el('button',title);btn.type='button';btn.className='btn soft sm';btn.onclick=async()=>{if(!canTab(target))return;shortcut=target;try{await showView('indicadores')}finally{if(shortcut===target)shortcut=''}};
   card.append(btn);
   const dl=el('dl');dl.className='qx-ind-grid';
   for(const m of list){
@@ -108,23 +123,28 @@
   }
  }
  function clear(){
-  tab='';rows=[];tabSession=null;opStamp=null;opLoading=false;opSeq++;likeSeq++;
+  tab='';shortcut='';rows=[];tabSession=null;opStamp=null;opLoading=false;opSeq++;likeSeq++;
   for(const id of ['qxOpsAnalytics','qxSpecialtyRows','qxSpecialtyStatus','paspIndicatorChart','paspIndicatorList','paspNursingProductivity','paspIndicatorStatus']){
    $(id)?.replaceChildren();
   }
   if($('qxOpsAnalytics'))$('qxOpsAnalytics').hidden=true;
   if($('qxIndicatorExecutive'))$('qxIndicatorExecutive').open=false;
+  window.QxCancellationModule?.clear();
+  if($('qxAnalyticsHome'))$('qxAnalyticsHome').hidden=false;
+  if($('qxAnalyticsBack'))$('qxAnalyticsBack').hidden=true;
   for(const panel of document.querySelectorAll('[data-qx-panel]'))panel.hidden=true;
  }
  function mount(){
   if(!$('qxAnalyticsTabs'))return;
+  hideDuplicatedCollapse();
   // The existing PASP module mounts its full detail after the page is parsed.
   const pasp=$('paspIndicators');if(pasp)$('qxAnalyticsPasp').append(pasp);
-  $('qxAnalyticsTabs').onclick=e=>{const b=e.target.closest('[data-qx-analytics]');if(b)select(b.dataset.qxAnalytics)};
+  $('qxAnalyticsTabs').onclick=e=>{const b=e.target.closest('[data-qx-analytics]');if(b)select(b.dataset.qxAnalytics,{focus:true})};
+  $('qxAnalyticsBack').onclick=()=>menu({restoreFocus:true});
   $('qxSpecialtyRefresh').onclick=loadSpecialty;$('qxSpecialtyPeriod').onchange=loadSpecialty;$('qxSpecialtyFilter').oninput=renderSpecialty;
   $('qxIndicatorExecutive').addEventListener('toggle',()=>{if($('qxIndicatorExecutive').open)indicatorsUi.refresh().catch(()=>{})});
-  $('date').addEventListener('change',()=>{if(activeView('indicadores'))select(tab)});
-  const style=el('style');style.textContent='#qxIndicatorExecutive .qx-ind-cards,#qxIndicatorExecutive .qx-ind-toolbar h3{display:none}#qxOpsAnalytics{margin:.65rem 0;padding:.65rem}#qxOpsAnalytics h3{margin:0 0 .45rem}#qxOpsAnalytics .qx-ind-group{box-shadow:none}#qxAnalyticsTabs button.active{background:var(--primary);color:white}';document.head.append(style);
+  $('date').addEventListener('change',()=>{if(activeView('indicadores')&&tab&&tab!=='cancelaciones')select(tab)});
+  const style=el('style');style.textContent='#qxIndicatorExecutive .qx-ind-cards,#qxIndicatorExecutive .qx-ind-toolbar h3{display:none}#qxOpsAnalytics{margin:.65rem 0;padding:.65rem}#qxOpsAnalytics h3{margin:0 0 .45rem}#qxOpsAnalytics .qx-ind-group{box-shadow:none}#view-indicadores [hidden]{display:none!important}.qx-analytics-heading{align-items:center}.qx-analytics-menu{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:.8rem;margin:.8rem 0}.qx-analytics-card{display:flex;flex-direction:column;align-items:flex-start;gap:.4rem;padding:1rem;text-align:left;cursor:pointer;font:inherit;color:inherit;min-height:5.5rem}.qx-analytics-card b{font-size:1.02rem}.qx-analytics-card small{color:var(--muted);line-height:1.3}.qx-analytics-card:hover{border-color:var(--primary)}.qx-analytics-card:focus-visible,#qxAnalyticsBack:focus-visible{outline:2px solid var(--primary);outline-offset:3px}';document.head.append(style);
   $('refreshOp')?.addEventListener('click',()=>refreshOperational(true));
  }
  window.QxAnalyticsTabs={enter,refreshOperational,clear,specialtySort,ratio};
