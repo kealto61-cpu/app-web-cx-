@@ -171,7 +171,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
    if(!cases.length)return {status:400,error:'No hay casos para publicar en esa fecha.'};
    const revision=expected+1;
    // Keep only the print view and stable routing information; never snapshot tracking tokens or attachments.
-   const keys=[...new Set(['fecha','hora','paciente','procedimiento','especialista','qno','estado',...print.columns])];
+   const keys=[...new Set(['id','fecha','hora','paciente','procedimiento','especialista','qno','estado','equipos','instrumental','casaComercial',...print.columns])];
    const rows=cases.map((c:any)=>Object.fromEntries(keys.map(k=>[k,c[k]??''])));
    const snapshot={date:day,rooms,format:{...print,issueLabel:'Rev. '+revision+' · Emitido '+issuedAt},rows};
    const templateJson=template?JSON.stringify(template):null;
@@ -272,7 +272,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
    type:bounded(r?.type,30),description:bounded(r?.description,180),specification:bounded(r?.specification,220),
    quantity:Number(r?.quantity),unit:bounded(r?.unit,30),destination:bounded(r?.destination,40)
   }));
-  if(items.some((r:any)=>!['Instrumental','Material','Insumo','Soporte'].includes(r.type)||!r.description||!r.unit||!['Farmacia','Compras','Central de Esterilización'].includes(r.destination)||!Number.isFinite(r.quantity)||r.quantity<=0||r.quantity>100000))return json({error:'Complete tipo, descripción, cantidad, unidad y destino en cada fila.'},400);
+  if(items.some((r:any)=>!['Instrumental','Material','Insumo','Medicamento','Soporte'].includes(r.type)||!r.description||!r.unit||!['Farmacia','Compras','Central de Esterilización'].includes(r.destination)||!Number.isFinite(r.quantity)||r.quantity<=0||r.quantity>100000))return json({error:'Complete tipo, descripción, cantidad, unidad y destino en cada fila.'},400);
   const result:any=await sql.begin(async(tx:any)=>{
    // Lock the referenced case so two edits, or an edit and a withdrawal, serialize.
    const c=await tx.unsafe('select case_id from qx_cases where case_id=$1 for update',[id]);

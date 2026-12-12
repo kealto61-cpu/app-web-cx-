@@ -1,3 +1,4 @@
+import {handlePharmacy,pharmacySchema,pharmacyRole} from './pharmacy.ts';
 import {GRANTABLE_PERMISSIONS,grantable,activeSuperadmins} from './access-admin.ts';
 import {normalizeIntraoperativeCard,intraoperativePatch,requiredIntraoperativeError} from './intraoperative.ts';
 import {resolveReportRange} from './report-range.ts';
@@ -276,7 +277,9 @@ async function getRolePermissions(roleCode){
   const r=await sql.unsafe("select payload from qx_roles");
   const found=r.map(x=>objectPayload(x.payload)).find(p=>String(p["ID ROL"]||"").toUpperCase()===role&&String(p["ESTADO"]||"ACTIVO").toUpperCase()==="ACTIVO");
   if(!found)return [];
-  try{const p=JSON.parse(String(found["PERMISOS JSON"]||"[]"));return Array.isArray(p)?p.filter(x=>x!=="*"):[]}catch{return []}
+  let permissions=[];try{const p=JSON.parse(String(found["PERMISOS JSON"]||"[]"));if(Array.isArray(p))permissions=p.filter(x=>x!=="*"&&x!=="FARMACIA_GESTIONAR")}catch{}
+  if(role==="COMPRAS")permissions.push("FARMACIA_GESTIONAR");
+  return permissions;
 }
 function hasPermission(perms,permission){return Array.isArray(perms)&&(perms.includes("*")||perms.includes(permission))}
 function canMoveCases(perms){return hasPermission(perms,"OPERACION_FLUJO")||hasPermission(perms,"OPERACION_GESTIONAR")}
@@ -469,6 +472,7 @@ async function bootstrapStandalone(){
   const superRole={'ID ROL':'SUPERADMIN','NOMBRE':'Superadministrador','ESTADO':'ACTIVO','PERMISOS JSON':'["*"]','SISTEMA':'SI'};
   await sql.unsafe("insert into qx_roles(role_id,payload) values('SUPERADMIN',$1::jsonb) on conflict(role_id) do update set payload=excluded.payload,updated_at=now()",[JSON.stringify(superRole)]);
 
+  await sql.unsafe("insert into qx_roles(role_id,payload) values('COMPRAS',$1::jsonb) on conflict(role_id) do nothing",[JSON.stringify(pharmacyRole)]);
   const userCount=await sql.unsafe('select count(*)::int as n from qx_users');
   if(userCount[0].n===0){
     const username=String(Bun.env.BOOTSTRAP_ADMIN_USER||(DATA_MODE==='SIMULATED'?'demo':'')).trim().toLowerCase();
@@ -549,11 +553,12 @@ async function rotateWeakTrackingTokensAtStartup(){
     await saveCasePayload(p);
   }
 }
+await sql.unsafe(pharmacySchema);
 await bootstrapStandalone();
 await rotateWeakTrackingTokensAtStartup();
 Bun.serve({port:PORT,async fetch(req,server){try{
  const url=new URL(req.url);if(url.pathname==="/health"){await sql.unsafe('select 1');const count=await sql.unsafe('select count(*)::int as n from qx_pasp_care_catalog');return json({ok:true,version:'6.0.0-standalone',dataMode:DATA_MODE,schema:DB_SCHEMA,push:false,educationalCards:count[0].n});}if(url.pathname==="/")return html(PAGE);
- if(['/postop.js','/postop.css','/settings.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
+ if(['/postop.js','/postop.css','/settings.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
  if(url.pathname==='/api/care-guides-public'&&req.method==='GET'){const catalog=await sql.unsafe('select payload from qx_pasp_care_catalog'),dictionary=await sql.unsafe('select payload from qx_pasp_dictionary');return json(searchCare(catalog.map(r=>r.payload),dictionary.map(r=>r.payload),Object.fromEntries(url.searchParams),true));}
  if(url.pathname==='/api/application-settings/public'){const response=await handleApplicationSettings(req,url,{sql,session:null,json});if(response)return response;}
  if(url.pathname==="/sw.js")return textResponse(SW,"application/javascript; charset=utf-8");
@@ -666,6 +671,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   }
   return json({error:"Método no permitido."},405);
  }
+ if(url.pathname.startsWith('/api/pharmacy/'))return await handlePharmacy(req,url,{sql,s,permissions,hasPermission,json,body,audit});
  if(url.pathname.startsWith('/api/programming/'))return await handleProgrammingWorkspace(req,url,{sql,s,permissions,hasPermission,permissionDenied,json,body,readSystemConfig,writeSystemConfig,operationalConfig,mapCase,outbox,audit,nowBog,randomUUID});
  if(url.pathname==='/api/pasp/operated-cases'&&req.method==='GET'){if(DATA_MODE!=='SIMULATED')return json({error:'El módulo PASP está disponible solo con datos SIMULADOS en esta fase.'},503);if(!hasPermission(permissions,'CUIDADOS_POSTOP')&&!hasPermission(permissions,'PASP_LLAMADAS_REGISTRAR'))return permissionDenied('CUIDADOS_POSTOP');const rows=(await casesFor(url.searchParams.get('date')||'')).filter(p=>p.operado);return json({ok:true,rows,sourceKind:'SIMULADO'});}
  if(url.pathname==='/api/prophylaxis-rules'){const response=await handleProphylaxisConfiguration(req,url,{sql,session:s,json});if(response)return response;}

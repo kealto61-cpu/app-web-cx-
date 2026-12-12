@@ -29,3 +29,10 @@ La agenda se construye en la aplicación, caso por caso. No está disponible la 
 - Preview en PostgreSQL en memoria: `tests/preview-server.ts`, con secretos sintéticos de sesión en el entorno. Nunca usar una base real para este preview.
 - Las tablas nuevas son aditivas: `qx_program_patient` y `qx_program_slot`; se crean en el esquema de la app. El formato institucional reutiliza la configuración interna. No se modifica la máquina de estados de preparación, cirugía, recuperación, alta o acompañantes.
 - La rama de producción se despliega automáticamente. Dejar los cambios en una rama de revisión hasta autorización explícita; validar primero con datos sintéticos. Para revertir código, volver al despliegue anterior; conservar las tablas nuevas hasta verificar el impacto de cualquier intervención de datos.
+
+## Farmacia y Compras
+
+- **Programación → Agenda → Insumos → Guardar y enviar a Farmacia.** Guardar sin enviar no genera una solicitud. Los requerimientos con destino Compras van a esa bandeja, independientemente del tipo. Central de Esterilización no se reenvía.
+- **Configuración → Usuarios.** Asigne el perfil Compras a una cuenta autorizada. Solo ese rol lee las bandejas y el programa desde Farmacia; las solicitudes se consultan y gestionan como Nueva, En gestión o Atendida.
+- **Farmacia → Activar sonido.** Se habilita con un clic por sesión. Con la página abierta, las solicitudes entrantes actualizan el contador y se anuncian con un tono cuando el navegador permite reproducirlo.
+- La consulta de programa muestra exclusivamente la última revisión publicada para la fecha, sin modificarla ni incluir identificadores del paciente. Las fechas de los casos en las bandejas reflejan la agenda actual. No se envían correos ni se realizan compras automáticamente.

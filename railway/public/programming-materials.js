@@ -22,7 +22,7 @@
    if(name==='quantity'){el.type='number';el.min='0.01';el.max='100000';el.step='any'}
    el.value=item[name]??values?.[0]??'';wrap.append(el);row.append(wrap);
   }
-  input('type','Tipo',['Instrumental','Material','Insumo','Soporte']);
+  input('type','Tipo',['Instrumental','Material','Insumo','Medicamento','Soporte']);
   input('description','Descripción',null,180);
   input('specification','Especificación o referencia',null,220);
   input('quantity','Cantidad');
@@ -35,7 +35,7 @@
  async function edit(id,caseRow){
   const n=++epoch;record=null;
   $('materialItems').replaceChildren();$('materialCase').textContent=caseRow?.procedimiento||'Caso quirúrgico';
-  $('materialSave').hidden=!canEdit();$('materialAdd').hidden=!canEdit();
+  $('materialSave').hidden=!canEdit();$('materialSendPharmacy').hidden=!canEdit();$('materialSendPharmacy').disabled=true;$('materialAdd').hidden=!canEdit();
   $('materialSave').disabled=true;$('materialAdd').disabled=true;$('materialState').textContent='Cargando…';
   open('programMaterialModal');
   try{
@@ -44,13 +44,19 @@
    record={id,version:r.version,date:caseRow?.fecha,caseRow,items:r.items};$('materialState').textContent=r.items.length?'':'No hay requerimientos registrados.';
    r.items.forEach(addItem);
   }catch(e){if(n===epoch)$('materialState').textContent=e.message}
-  finally{if(n===epoch){$('materialSave').disabled=!record;$('materialAdd').disabled=!record}}
+  finally{if(n===epoch){$('materialSave').disabled=!record;$('materialSendPharmacy').disabled=!record;$('materialAdd').disabled=!record}}
  }
- async function save(){
+ async function save(send=false){
   if(!record||!canEdit())return;
   const source=record,items=[...$('materialItems').children].map(row=>Object.fromEntries([...row.querySelectorAll('[data-material]')].map(el=>[el.dataset.material,el.value])));
   const r=await post('materials',{id:source.id,expectedVersion:source.version,items});
-  if(record===source){record.version=r.version;record.items=r.items;close('programMaterialModal');alert('Requerimientos guardados.','success')}
+  if(record!==source)return;
+  record.version=r.version;record.items=r.items;
+  if(send){
+   const delivery=await api('/api/pharmacy/send',{method:'POST',body:JSON.stringify({id:source.id,version:r.version})});
+   if(record!==source)return;
+   close('programMaterialModal');alert(delivery.sent.length?'Solicitud enviada a Farmacia.':'Estos requerimientos ya se habían enviado.','success');
+  }else{close('programMaterialModal');alert('Requerimientos guardados.','success');}
  }
  function clear(){epoch++;record=null;$('materialItems').replaceChildren();$('materialCase').textContent='';$('materialState').textContent='';$('materialReportPreview').replaceChildren();$('materialReportState').textContent=''}
  function reportModel(data,kind,destination,f){
@@ -129,6 +135,7 @@
   ({api,alert,open,close,format,canEdit}=o);
   $('materialAdd').onclick=()=>addItem();
   $('materialSave').onclick=e=>on(e.currentTarget,save);
+  $('materialSendPharmacy').onclick=e=>on(e.currentTarget,()=>save(true));
   $('materialFormA').onclick=()=>internalForm('insumos');$('materialFormB').onclick=()=>internalForm('instrumental');
   const showReport=(day,caseId='')=>{
    selectedCase=caseId;

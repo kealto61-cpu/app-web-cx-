@@ -214,3 +214,18 @@
  .qx-institution-ui #programAgenda:not(.qx-show-columns) #progBody .qx-agenda-support{grid-area:5/1/6/5}
  .qx-institution-ui #programAgenda:not(.qx-show-columns) #progBody .qx-agenda-no-support{display:none}
 }
+
+#view-farmacia .qx-pharmacy-actions{display:flex;flex-wrap:wrap;gap:6px}
+#view-farmacia #qxPharmacyTabs [aria-pressed=true]{background:var(--navy);color:white}
+#view-farmacia #qxPharmacyContent{padding:0;box-shadow:none}
+#view-farmacia #qxPharmacyContent:empty{display:none}
+#view-farmacia table{min-width:770px}
+#view-farmacia th{text-align:left}
+#view-farmacia td{padding:9px 8px;vertical-align:top}
+#view-farmacia td small{display:block;font-size:.85em;color:var(--muted);padding-top:3px}
+#view-farmacia .qx-pharmacy-items{margin:0;padding-left:16px}
+#view-farmacia .qx-pharmacy-items li+li{margin-top:6px}
+#view-farmacia #qxPharmacyFilter{padding:5px 8px;font:inherit;border:1px solid var(--line);border-radius:5px;background:#fff}
+#view-farmacia .qx-pharmacy-notify:not(:empty){background:var(--qx-active);border:1px solid var(--line);border-radius:6px;padding:8px;margin-bottom:7px}
+#view-farmacia [hidden],#qxPharmacyBadge[hidden],#materialSendPharmacy[hidden]{display:none!important}
+.qx-pharm-badge{margin-left:auto;border-radius:10px;background:var(--navy);color:white;padding:1px 6px;font-weight:750;font-size:11px}
