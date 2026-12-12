@@ -96,6 +96,7 @@
     q('paspCareTab').hidden=!canCare;
     if(!canCare&&P.submodule==='care')await switchSubmodule('calls');
     q('paspIndicators').hidden=!canReadIndicators();
+    q('paspWorkspace').querySelector('[data-pasp="export"]').hidden=!canDownload();
     if(!canCare&&can('PASP_LLAMADAS_REGISTRAR'))q('view-postop').querySelector('.hero p').textContent='';
     q('paspLoading').textContent = 'Cargando episodios de prueba…';
     try {
@@ -215,6 +216,14 @@
   }
   function updateCallConditional() {
     const form = q('paspCallForm'); if (!form) return;updateThirdPlan(form);
+    const day=form.elements.realDate, reason=form.elements.realDateReason;
+    if(day&&reason){
+      const today=nowParts().date;day.max=today;
+      if(P.detail?.surgeryDate)day.min=P.detail.surgeryDate;
+      const otherDay=Boolean(day.value&&day.value!==today);
+      reason.required=otherDay;reason.disabled=!otherDay;
+      reason.closest('label').hidden=!otherDay;
+    }
     const effective = form.elements.contactResult?.value === 'Sí' && form.elements['extra.identityVerified']?.checked && form.elements['extra.authorizationConfirmed']?.checked;
     q('paspClinicalFields').disabled = !effective;
     q('paspContactNote').innerHTML = effective ? notice('Contacto efectivo verificado: capture lo referido, sin sugerir respuestas.') : notice('La valoración clínica está desactivada hasta confirmar contacto, identidad y autorización. El intento y sus observaciones pueden registrarse sin inventar respuestas.');
@@ -281,22 +290,24 @@
     const canWrite = safety ? canSafety() : canCoordinate();
     const actions = { NUEVO: ['RECIBIR', 'ANALIZAR', 'GESTIONAR', 'REESCALAR'], RECIBIDO: ['ANALIZAR', 'GESTIONAR', 'REESCALAR'], EN_ANALISIS: ['GESTIONAR', 'REESCALAR', 'RESOLVER'], EN_GESTION: ['ANALIZAR', 'REESCALAR', 'RESOLVER'], REESCALADO: ['RECIBIR', 'ANALIZAR', 'GESTIONAR', 'RESOLVER'], RESUELTO: ['CERRAR', 'ANALIZAR', 'GESTIONAR', 'REESCALAR'], CERRADO: ['REABRIR', 'GESTIONAR'] };
     const safetyFields = safety && canWrite ? input('eventClassification', 'Conclusión del análisis de Seguridad del Paciente', event.eventClassification || 'POR_ANALIZAR', 'select', ['POR_ANALIZAR', 'INCIDENTE_SIN_DANO', 'EVENTO_ADVERSO', 'COMPLICACION', 'RIESGO', 'DESCARTADO', 'INDETERMINADO']) + input('causality', 'Conclusión de causalidad documentada', event.causality || 'NO_DETERMINADA', 'select', ['NO_DETERMINADA', 'ASOCIADA_ATENCION', 'ENFERMEDAD_BASE', 'OTRA']) : '';
-    const form = canWrite ? '<form id="paspEscalationForm" data-id="' + safe(id) + '"><div class="pasp-grid">' + input('action', 'Actuación efectivamente realizada', '', 'select', actions[event.status] || [], true) + input('recipient', 'Receptor / responsable de la gestión', event.recipient) + input('response', 'Respuesta recibida', event.response, 'textarea') + input('analysis', 'Análisis del hallazgo', event.analysis, 'textarea') + input('resolution', 'Gestión y resolución', event.resolution, 'textarea') + input('conduct', 'Conducta efectivamente realizada', event.conduct, 'textarea') + input('deadline', 'Plazo de seguimiento acordado', '', 'datetime-local') + input('verification', 'Cómo se verificó la resolución', event.verification, 'textarea') + safetyFields + input('reason', 'Motivo de esta actualización', '', 'textarea', [], true) + '</div><button type="submit" class="btn">Guardar actuación</button></form>' : notice('Vista de consulta. La actuación corresponde al responsable autorizado de esta ruta.');
-    modal('Evento PASP simulado', notice('La clasificación inicial orienta la revisión y no confirma un evento adverso.') + '<p><b>Hallazgo:</b> ' + safe(event.assessment || event.classification || '') + ' · ' + safe(event.status) + '</p><p class="pasp-pre">' + safe(event.situation || event.reason || '') + '</p>' + form + '<h4>Historial</h4><div class="pasp-history">' + (event.history || event.events || []).map(item => '<p>' + safe(item.action || item.eventType || item.type) + ' · ' + safe(item.actorName || item.actorId) + ' · ' + safe(item.timestamp || item.recordedAt || item.createdAt) + '</p>').join('') + '</div>');
+    const form = canWrite ? '<form id="paspEscalationForm" data-id="' + safe(id) + '"><div class="pasp-grid">' + input('action', 'Actuación efectivamente realizada', '', 'select', actions[event.status] || [], true) + input('recipient', 'Receptor / responsable de la gestión', event.recipient) + input('response', 'Respuesta recibida', event.response, 'textarea') + input('analysis', 'Análisis del hallazgo', event.analysis, 'textarea') + input('resolution', 'Gestión y resolución', event.resolution, 'textarea') + input('conduct', 'Conducta efectivamente realizada', event.conduct, 'textarea') + input('verification', 'Cómo se verificó la resolución', event.verification, 'textarea') + safetyFields + input('reason', 'Motivo de esta actualización', '', 'textarea', [], true) + '</div><button type="submit" class="btn">Guardar actuación</button></form>' : notice('Vista de consulta. La actuación corresponde al responsable autorizado de esta ruta.');
+    modal('Evento PASP simulado', notice('La clasificación inicial orienta la revisión y no confirma un evento adverso.') + '<p><b>Hallazgo:</b> ' + safe(event.assessment || event.classification || '') + ' · ' + safe(event.status) + '</p><p class="pasp-pre">' + safe(event.situation || event.reason || '') + '</p>' + (event.deadline ? '<p><b>Vencimiento institucional:</b> ' + safe(new Intl.DateTimeFormat('es-CO',{timeZone:'America/Bogota',dateStyle:'short',timeStyle:'short'}).format(new Date(event.deadline))) + ' (hora de Colombia)</p>' : '') + form + '<h4>Historial</h4><div class="pasp-history">' + (event.history || event.events || []).map(item => '<p>' + safe(item.action || item.eventType || item.type) + ' · ' + safe(item.actorName || item.actorId) + ' · ' + safe(item.timestamp || item.recordedAt || item.createdAt) + '</p>').join('') + '</div>');
   }
   async function saveEscalation(form) {
     const event = P.escalations.find(item => item.id === form.dataset.id); const body = formObject(form);
     if (!event) throw Error('El evento ya no está disponible; actualice la bandeja.');
     if (['RESOLVER', 'CERRAR'].includes(body.action) && (!body.analysis || !body.resolution || !body.verification)) throw Error('Documente análisis, resolución y verificación antes de resolver o cerrar.');
     body.expectedVersion = event.version;
-    if (body.deadline) body.deadline = zonedInstant(body.deadline); else delete body.deadline;
+    if (!body.eventClassification || body.eventClassification === (event.eventClassification || 'POR_ANALIZAR')) delete body.eventClassification;
+    if (!body.causality || body.causality === (event.causality || 'NO_DETERMINADA')) delete body.causality;
     await send('/api/pasp/escalations/' + encodeURIComponent(event.id) + '/action', body); close(); await loadPaspEscalations(); message('Actuación simulada registrada con trazabilidad.');
   }
   async function exportMatrix() {
-    await ensureSchema();
+    if(!canDownload())throw Error('No tiene permiso para descargar la matriz PASP.');
+    const {headers}=await request('/api/pasp/matrix-layout');
+    if(!Array.isArray(headers)||!headers.length)throw Error('No se pudo cargar el encabezado institucional de la matriz.');
     const episodes = await allEpisodes();
     if (episodes.some(e => e.sourceKind !== 'SIMULADO')) throw Error('La descarga está limitada a episodios ficticios.');
-    const headers = (P.schema.headers || []).map(h => typeof h === 'string' ? h : h.label);
     const projected = episodes.map(e => Array.isArray(e.matrix) ? e.matrix : headers.map(header => e.matrix?.[header] ?? ''));
     const csvCell = value => '"' + String(value == null ? '' : value).replace(/^[=+@\-\t\r]/, "'$&").replace(/"/g, '""') + '"';
     const csv = '\uFEFF' + [headers, ...projected].map(row => row.map(csvCell).join(';')).join('\r\n');

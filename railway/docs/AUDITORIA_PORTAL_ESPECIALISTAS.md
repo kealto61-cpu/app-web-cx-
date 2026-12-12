@@ -21,3 +21,6 @@
 - Solicitudes, decisiones y cancelaciones quedan asociadas a la cuenta, la sede, la hora y, si aplica, el motivo. No se envían avisos externos. Las publicaciones emitidas no se reescriben.
 - Resultado de regresión: 93 pruebas pasaron fuera de PASP. La suite completa dio 114 aprobadas y 41 fallidas, todas las fallidas de PASP. Los archivos del módulo, su esquema y las pruebas coinciden con la versión anterior; entre las fallas observadas hay contratos de autenticación y respuestas 400 al registrar llamadas. No se modificó el flujo clínico para hacer pasar las pruebas.
 - Esta revisión de navegador cubre el circuito de especialistas, no todos los botones de toda la plataforma. No constituye aprobación para producción.
+
+## Seguimiento: corrección de PASP
+Las 41 fallas reportadas en la primera ejecución se resolvieron sin abrir permisos ni habilitar datos reales. Los fixtures de llamadas históricas ahora documentan su fecha, los consumidores consultan el formulario según su perfil y las pruebas de trazabilidad verifican el historial con el permiso correspondiente. Los plazos permanecen calculados por el servidor. Se corrigieron el campo de motivo al cambiar la fecha, la descarga de las 70 columnas de la matriz con permiso y el envío involuntario de clasificaciones de seguridad sin cambios. Validación con datos ficticios; Railway no se modificó.

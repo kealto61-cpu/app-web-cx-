@@ -166,10 +166,12 @@ async function saveThirdPlan(ctx,episodeId,b,s){
   });
 }
 async function saveCall(ctx,b,s){
-  requireAccess(callsPermission(ctx));const call=validateCall(b,ctx,s);
+  requireAccess(callsPermission(ctx));const episodeId=txt(b.episodeId,140),clientKey=txt(b.idempotencyKey,140);
   return ctx.sql.begin(async tx=>{
-    const row=await lockEpisode(tx,call.episodeId),episode=object(row.payload),clientKey=txt(b.idempotencyKey,140);
-    if(clientKey){const old=await tx.unsafe(`select payload from ${P}calls where episode_id=$1 and client_key=$2`,[call.episodeId,clientKey]);if(old.length)return {ok:true,episode:await fullEpisode(tx,episode.id,s,ctx),call:object(old[0].payload),replayed:true};}
+    const row=await lockEpisode(tx,episodeId),episode=object(row.payload);
+    if(clientKey){const old=await tx.unsafe(`select payload from ${P}calls where episode_id=$1 and client_key=$2`,[episodeId,clientKey]);if(old.length)return {ok:true,episode:await fullEpisode(tx,episode.id,s,ctx),call:object(old[0].payload),replayed:true};}
+    const call=validateCall(b,ctx,s);
+    if(episode.surgeryDate&&call.realDate<episode.surgeryDate)fail('La fecha real de la llamada no puede ser anterior a la cirugía.');
     checkVersion(b,row);if(String(episode.caseStatus||'').startsWith('Cerrado'))fail('Reabra el caso con motivo antes de registrar nuevas llamadas.',409);
     const numbers=await tx.unsafe(`select coalesce(max(call_number),0) as max_number from ${P}calls where episode_id=$1`,[call.episodeId]);const next=Number(numbers[0]?.max_number||0)+1;
     if(call.number!==null&&call.number!==next)fail('Registre una ficha nueva con el próximo número de llamada '+next+'. Las fichas anteriores son inmutables.',409);
@@ -186,7 +188,7 @@ async function saveCall(ctx,b,s){
     await tx.unsafe(`insert into ${P}calls(id,episode_id,call_number,client_key,payload) values($1,$2,$3,$4,$5::jsonb)`,[call.id,episode.id,call.number,clientKey||null,JSON.stringify(call)]);
     const raw=object(b.escalation),needsCoord=call.contactResult!=='Sí'||call.classification==='Hallazgo administrativo'||call.classification==='Hallazgo clínico no urgente'||call.classification==='Hallazgo clínico prioritario'||call.urgentSafety;
     let escalation=null;if(raw.area||needsCoord||safetyCriterion)escalation=await createEscalation(tx,ctx,episode,call,Object.assign({},raw,{area:raw.area||(safetyCriterion?'Seguridad del Paciente':'Coordinación de Cirugía')}));
-    const updated=await updateEpisode(tx,row,episode);await history(tx,ctx,episode.id,escalation?.id||null,'LLAMADA_REGISTRADA',{callId:call.id,callNumber:call.number,contactResult:call.contactResult,version:updated.version,scheduleOverrideReason:call.scheduleOverrideReason||''});
+    const updated=await updateEpisode(tx,row,episode);await history(tx,ctx,episode.id,escalation?.id||null,'LLAMADA_REGISTRADA',{callId:call.id,callNumber:call.number,contactResult:call.contactResult,version:updated.version,realDateReason:call.realDateReason||'',scheduleOverrideReason:call.scheduleOverrideReason||''});
     return {ok:true,episode:await fullEpisode(tx,episode.id,s,ctx),call,escalation};
   });
 }
@@ -335,6 +337,10 @@ export async function handlePasp(req,url,ctx){
     const s=await schema(ctx.sql);
     if(path==='/schema'&&method==='GET'){requireAccess(configPermission(ctx));return respond({ok:true,...s,sourceKind:'SIMULADO'});}
     if(path==='/call-form'&&method==='GET'){requireAccess(callsPermission(ctx));return respond({ok:true,...Object.fromEntries(['fields','lists','forms','conditionalRules','routing','urgentSafety','scheduling'].map(k=>[k,s[k]])),sourceKind:'SIMULADO'});}
+    if(path==='/matrix-layout'&&method==='GET'){
+      requireAccess((callsPermission(ctx)||escalationReadPermission(ctx))&&(admin(ctx)||permission(ctx,'DESCARGAS')));
+      return respond({ok:true,headers:s.headers.map(h=>typeof h==='string'?h:h.label),sourceKind:'SIMULADO'});
+    }
     if(path==='/indicators'&&method==='GET')return respond(await indicators(ctx,url));
     if(path==='/productivity'&&method==='GET'){
       requireAccess(legacyClinicalPermission(ctx)||escalationReadPermission(ctx));

@@ -59,7 +59,7 @@ async function episode(overrides: any = {}) {
 function callPayload(e: any, overrides: any = {}) {
   return {
     episodeId: e.id, expectedVersion: e.version, number: 1,
-    realDate: '2026-10-05', time: '08:30', contactResult: 'Sí',
+    realDate: '2026-10-05', realDateReason: 'Reconstrucción de un contacto ficticio para la prueba.', time: '08:30', contactResult: 'Sí',
     clinical: { feelsWell: 'Sí', painControlled: 'Sí', painScore: '2', fever: 'No' },
     observations: 'Evaluación de prueba SIMULADA.', classification: 'Evolución esperada',
     conduct: 'Educación y seguimiento',
@@ -123,7 +123,9 @@ describe('PASP migration and isolation', () => {
   });
 
   test('exposes exactly the 70 institutional matrix headers without patient rows', async () => {
-    const result = await request('/schema', undefined, { session: null, permissions: [] });
+    expect((await request('/schema', undefined, { session: null, permissions: [] })).status).toBe(401);
+    expect((await request('/schema')).status).toBe(403);
+    const result = await request('/schema', undefined, { session: superadmin, permissions: ['*'] });
     expect(result.status).toBe(200);
     expect(result.body.headers).toHaveLength(70);
     expect(result.body.headers.map((h: any) => h.label)).toEqual(schemaSeed.headers.map((h: any) => h.label));
@@ -305,13 +307,13 @@ describe('one immutable form per telephone call', () => {
     expect((await request('/episodes/' + e.id)).body.episode.version).toBe(1);
   });
 
-  test('escalation deadlines use explicit time zones instead of silently shifting local Colombian time', async () => {
+  test('the server calculates escalation deadlines from the institutional policy, not from the client', async () => {
     const e = await episode();
-    const invalid = await request('/calls', callPayload(e, { classification: 'Hallazgo administrativo', escalation: { deadline: '2026-10-08T09:00' } }));
-    expect(invalid.status).toBe(400);
-    expect(await count('qx_pasp_calls')).toBe(0);
-    const saved = await call(e, { classification: 'Hallazgo administrativo', escalation: { deadline: '2026-10-08T09:00:00-05:00' } });
-    expect(saved.escalation.deadline).toBe('2026-10-08T14:00:00.000Z');
+    const opts={session:superadmin,permissions:['*']};
+    expect((await request('/config',{expectedVersion:1,reason:'Regla de prueba',config:{responseTimesMinutes:{ADMINISTRATIVA:45}}},opts)).status).toBe(200);
+    const saved = await call(e, { classification:'Hallazgo administrativo', escalation:{deadline:'2026-10-08T09:00'} });
+    expect(saved.escalation.deadline).toMatch(/Z$/);
+    expect(Date.parse(saved.escalation.deadline)-Date.parse(saved.escalation.sentAt)).toBe(45*60000);
   });
 
   test('call notifications contain identifiers only, not clinical values or patient identity', async () => {
@@ -394,7 +396,8 @@ describe('coordination and patient safety governance', () => {
     const reopened = await request(path, { expectedVersion: 5, action: 'REABRIR', reason: 'Nuevo hallazgo SIMULADO' }, options);
     expect(reopened.status).toBe(200);
     expect(reopened.body.escalation.reopenedAt).toBeTruthy();
-    const full = await request('/episodes/' + e.id);
+    expect((await request('/episodes/' + e.id)).body.episode.history).toEqual([]);
+    const full = await request('/episodes/' + e.id, undefined, options);
     const actions = full.body.episode.history.filter((x: any) => x.escalationId === saved.escalation.id).map((x: any) => x.action);
     expect(actions).toContain('ESCALAMIENTO_RECIBIR');
     expect(actions).toContain('ESCALAMIENTO_RESOLVER');
@@ -447,9 +450,11 @@ describe('coordination and patient safety governance', () => {
     const changed = await request('/config', { scope: 'SCHEMA', expectedVersion: 1, config: edited, reason: 'Personalización SIMULADA de captura' }, options);
     expect(changed.status).toBe(200);
     expect(changed.body.version).toBe(2);
-    const effective = await request('/schema');
+    const effective = await request('/call-form');
+    expect(effective.status).toBe(200);
     expect(effective.body.fields.find((x: any) => x.id === fever.id).label).toBe(fever.label);
-    expect(effective.body.headers).toEqual(schemaSeed.headers);
+    expect(effective.body.headers).toBeUndefined();
+    expect((await request('/schema',undefined,options)).body.headers).toEqual(schemaSeed.headers);
     edited.headers[0].id = 'INVALID_QA_ID';
     expect((await request('/config', { scope: 'SCHEMA', expectedVersion: 2, config: edited, reason: 'Cambio de mapeo SIMULADO inválido' }, options)).status).toBe(400);
   });
@@ -477,7 +482,7 @@ describe('coordination and patient safety governance', () => {
 
   test('editable contact lists accept a new administrative result without fabricating clinical answers', async () => {
     const opts={session:superadmin,permissions:['*']};
-    const s=structuredClone((await request('/schema')).body);
+    const s=structuredClone((await request('/schema',undefined,opts)).body);
     s.lists['Resultado contacto'].push('Barrera de idioma SIMULADA');
     expect((await request('/config',{scope:'SCHEMA',expectedVersion:1,config:s,reason:'Lista SIMULADA QA'},opts)).status).toBe(200);
     const e=await episode();const saved=await call(e,{contactResult:'Barrera de idioma SIMULADA',clinical:{},classification:'Hallazgo administrativo',conduct:'',extra:{}});
@@ -706,4 +711,27 @@ describe('lista de seguimiento y programación de tercera llamada',()=>{
     const list=buildCallQueue([{...base,id:'SIM-FUTURE',call1:{scheduledDate:'2026-10-08'}},{...base,id:'SIM-OVERDUE',call1:{scheduledDate:'2026-10-06'}}],[],'2026-10-07',d=>d);
     expect(list.map(e=>e.id)).toEqual(['SIM-OVERDUE','SIM-FUTURE']);
   });
+});
+
+
+test('the matrix layout exposes only the label projection and requires authenticated download permission', async()=>{
+ const path='/matrix-layout';
+ expect((await request(path,undefined,{session:null,permissions:[]})).status).toBe(401);
+ expect((await request(path)).status).toBe(403);
+ expect((await request(path,undefined,{permissions:['DESCARGAS']})).status).toBe(403);
+ const layout=await request(path,undefined,{permissions:[...permissions,'DESCARGAS']});
+ expect(layout.status).toBe(200);expect(layout.body.headers).toEqual(schemaSeed.headers.map((h:any)=>h.label));
+ expect(Object.keys(layout.body).sort()).toEqual(['headers','ok','sourceKind']);
+});
+test('real call date validation rejects missing late-entry reasons and dates before surgery or in the future',async()=>{
+ const e=await episode();
+ const req=(dates:any)=>request('/calls',callPayload(e,dates));
+ const missing=await req({realDateReason:''});
+ expect(missing.status).toBe(400);expect(missing.body.error).toContain('motivo');
+ const before=await req({realDate:'2026-09-30'});
+ expect(before.status).toBe(400);expect(before.body.error).toContain('anterior a la cirugía');
+ const future=await req({realDate:'2099-12-31'});
+ expect(future.status).toBe(400);expect(future.body.error).toContain('futuro');
+ const saved=await req({realDateReason:'Registro posterior verificado'});
+ expect(saved.status).toBe(200);expect(saved.body.call.realDateReason).toBe('Registro posterior verificado');
 });
