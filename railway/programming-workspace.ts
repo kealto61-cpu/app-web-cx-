@@ -4,6 +4,7 @@ const SESSION_ROLE = 'PROGRAMACION_VER';
 const EDIT_ROLE = 'PROGRAMACION_EDITAR';
 const formatKey = 'FORMATO PROGRAMA QUIRURGICO';
 const gridState = 'PROGRAMADO';
+const pendingState = 'PENDIENTE PROGRAMACIÓN';
 export const programmingSchema = `
 create table if not exists qx_program_patient(
  document text primary key, name text not null, phone text not null default '',
@@ -14,6 +15,14 @@ create table if not exists qx_program_slot(
  specialty text not null default '', start_time text not null, end_time text not null
 );
 create index if not exists qx_program_slot_day_idx on qx_program_slot(day, room, start_time);
+create table if not exists qx_program_pending(
+ case_id text primary key, prior_day text not null, prior_time text not null, prior_room text not null,
+ reason text not null, pending_at text not null
+);
+create table if not exists qx_program_material_request(
+ case_id text primary key, version integer not null,
+ items jsonb not null, updated_at text not null, updated_by text not null
+);
 create table if not exists qx_program_publication_template(
  digest text primary key, data jsonb not null
 );
@@ -25,7 +34,7 @@ create table if not exists qx_program_publication(
 );
 `;
 export const PROGRAM_COLUMNS = ['hora','paciente','documento','procedimiento','cups','especialidad','especialista','qno','tipoAtencion','tiempoQx','estado','recursos','observaciones','cama'];
-export const programDefaults = {title:'Programa quirúrgico',institution:'',code:'',version:'',publishedDate:'',gridTitle:'Malla de especialistas',gridCode:'',gridVersion:'',gridPublishedDate:'',orientation:'landscape',color:'#293b55',paper:'letter',includeCancelled:false,separateRooms:true,columns:['hora','paciente','procedimiento','especialista','qno'],template:null,gridTemplate:null};
+export const programDefaults = {title:'Programa quirúrgico',institution:'',code:'',version:'',publishedDate:'',gridTitle:'Malla de especialistas',gridCode:'',gridVersion:'',gridPublishedDate:'',materialsCode:'',materialsVersion:'',purchaseCode:'',purchaseVersion:'',orientation:'landscape',color:'#293b55',paper:'letter',includeCancelled:false,separateRooms:true,columns:['hora','paciente','procedimiento','especialista','qno'],template:null,gridTemplate:null};
 function bounded(raw: any, n: number) {return typeof raw === 'string' ? raw.trim().slice(0,n) : '';}
 export function isProgramDay(day: string) {
  if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return false;
@@ -40,7 +49,7 @@ export function normalizeProgramFormat(a: any) {
  if(!a||typeof a!=='object'||Array.isArray(a))return null;
  const col=Array.isArray(a.columns)?[...new Set(a.columns.filter((c:any)=>PROGRAM_COLUMNS.includes(c)))]:null;
  if(!col?.length)return null;
- const fields=['title','institution','code','version','publishedDate','gridTitle','gridCode','gridVersion','gridPublishedDate'];
+ const fields=['title','institution','code','version','publishedDate','gridTitle','gridCode','gridVersion','gridPublishedDate','materialsCode','materialsVersion','purchaseCode','purchaseVersion'];
  const clean={...programDefaults,...Object.fromEntries(fields.map(k=>[k,bounded(a[k],120)])),columns:col,orientation:a.orientation==='portrait'?'portrait':'landscape',color:typeof a.color==='string'&&/^#[0-9a-f]{6}$/i.test(a.color)?a.color:programDefaults.color,paper:a.paper==='a4'?'a4':'letter',includeCancelled:a.includeCancelled===true,separateRooms:a.separateRooms!==false,template:null as any,gridTemplate:null as any};
  clean.title ||= programDefaults.title; clean.gridTitle ||= programDefaults.gridTitle;
  for(const key of ['template','gridTemplate'] as const){
@@ -202,7 +211,80 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   await audit(s,'GUARDAR BLOQUE','PROGRAMACIÓN',key,day+' · '+room);
   return json({ok:true,id:key,created:days.length});
  }
- if(p==='move'&&req.method==='POST'){
+ if(p==='materials'){
+  const summaries=(item:any,r:any)=>({caseId:r.case_id,date:r.surgery_date,qno:r.qno||'',cups:r.cups||'',...item});
+  if(read){
+   const id=bounded(url.searchParams.get('id'),128),day=bounded(url.searchParams.get('date'),16),destination=bounded(url.searchParams.get('destination'),20),filterCase=bounded(url.searchParams.get('case'),128);
+   if(id){
+    const rows=await sql.unsafe('select version,items from qx_program_material_request where case_id=$1',[id]);
+    return json({version:rows[0]?.version??0,items:rows[0]?.items??[]});
+   }
+   if(!isProgramDay(day)||!['','Farmacia','Compras'].includes(destination))return json({error:'Fecha o destino inválido.'},400);
+   const rows=await sql.unsafe(`select q.case_id,q.surgery_date,q.payload->>'SALA / QNO' as qno,q.payload->>'CUPS' as cups,m.items
+    from qx_cases q join qx_program_material_request m on m.case_id=q.case_id
+    where q.surgery_date=$1 and coalesce(q.payload->>'ESTADO ACTUAL','')<>$2 and ($3='' or q.case_id=$3)
+    order by q.surgery_time,q.case_id`,[day,'CANCELADO',filterCase]);
+   const items=rows.flatMap((r:any)=>(Array.isArray(r.items)?r.items:[]).filter((item:any)=>!destination||item.destination===destination).map((item:any)=>summaries(item,r)));
+   return json({date:day,items});
+  }
+  if(req.method!=='POST')return json({error:'Método no permitido.'},405);
+  const b=await body(req),id=bounded(b?.id,128),version=b?.expectedVersion;
+  if(!id||!Number.isSafeInteger(version)||version<0||!Array.isArray(b.items)||b.items.length>30)return json({error:'Revise el caso y registre máximo 30 requerimientos.'},400);
+  const items=b.items.map((r:any)=>({
+   type:bounded(r?.type,30),description:bounded(r?.description,180),specification:bounded(r?.specification,220),
+   quantity:Number(r?.quantity),unit:bounded(r?.unit,30),destination:bounded(r?.destination,20)
+  }));
+  if(items.some((r:any)=>!['Instrumental','Material','Insumo'].includes(r.type)||!r.description||!r.unit||!['Farmacia','Compras'].includes(r.destination)||!Number.isFinite(r.quantity)||r.quantity<=0||r.quantity>100000))return json({error:'Complete tipo, descripción, cantidad, unidad y destino en cada fila.'},400);
+  const result:any=await sql.begin(async(tx:any)=>{
+   // Lock the referenced case so two edits, or an edit and a withdrawal, serialize.
+   const c=await tx.unsafe('select case_id from qx_cases where case_id=$1 for update',[id]);
+   if(!c.length)return {status:404,error:'Caso no encontrado.'};
+   const old=await tx.unsafe('select version from qx_program_material_request where case_id=$1',[id]);
+   if((old[0]?.version??0)!==version)return {status:409,error:'Otro usuario modificó los requerimientos. Vuelva a abrirlos.'};
+   const next=version+1;
+   await tx.unsafe('insert into qx_program_material_request(case_id,version,items,updated_at,updated_by) values($1,$2,$3::jsonb,$4,$5) on conflict(case_id) do update set version=excluded.version,items=excluded.items,updated_at=excluded.updated_at,updated_by=excluded.updated_by',[id,next,JSON.stringify(items),nowBog(),s.user||'']);
+   return {version:next};
+  });
+  if(result.error)return json({error:result.error},result.status);
+  await audit(s,'GUARDAR REQUERIMIENTOS','PROGRAMACIÓN',id,items.length+' líneas');
+  return json({ok:true,version:result.version,items});
+ }
+ if(p==='pending'&&read){
+  const procedure=insensitive(bounded(url.searchParams.get('procedure'),100));
+  const cups=insensitive(bounded(url.searchParams.get('cups'),50));
+  const page=Math.max(0,Math.min(10000,Number.parseInt(url.searchParams.get('page')||'0',10)||0));
+  const list=await sql.unsafe(`select q.case_id as "id", q.document as "documento",q.procedure_name as "procedimiento",
+    q.payload->>'PACIENTE' as "paciente",q.payload->>'CUPS' as "cups",q.payload->>'ESPECIALISTA' as "especialista",
+    p.prior_day as "priorDate",p.prior_time as "priorTime",p.prior_room as "priorRoom",p.reason,p.pending_at as "pendingAt"
+    from qx_program_pending p join qx_cases q on q.case_id=p.case_id
+    where q.surgery_date='' and q.payload->>'ESTADO ACTUAL'=$1
+    and position($2 in translate(upper(coalesce(q.procedure_name,'')),'ÁÉÍÓÚÜÑ','AEIOUUN'))>0
+    and position($3 in upper(coalesce(q.payload->>'CUPS','')))>0
+    order by p.pending_at desc,p.case_id limit 51 offset $4`,[pendingState,procedure,cups,page*50]);
+  return json({rows:list.slice(0,50),hasMore:list.length>50,page});
+ }
+ if(p==='pending'&&req.method==='POST'){
+  const b=await body(req),id=bounded(b.id,128),reason=bounded(b.reason,300);
+  if(!id||!reason)return json({error:'Indique el motivo para retirar el caso de la agenda.'},400);
+  const result:any=await sql.begin(async(tx:any)=>{
+   await tx.unsafe('lock table qx_cases in share row exclusive mode');
+   const rows=await tx.unsafe('select payload from qx_cases where case_id=$1 for update',[id]);
+   if(!rows.length)return {status:404,error:'Caso no encontrado.'};
+   const payload=rows[0].payload,c=mapCase(payload);
+   if(c.estado!==gridState||c.operado)return {status:409,error:'Solo se puede retirar un caso que aún esté programado.'};
+   if(c.fecha!==b.originalDate||c.hora!==b.originalTime||c.qno!==b.originalRoom)return {status:409,error:'El caso cambió. Actualice antes de retirarlo.'};
+   const stamp=nowBog(),next={...payload,'FECHA CIRUGÍA':'','HORA PROGRAMADA':'','SALA / QNO':'','ESTADO ACTUAL':pendingState,'ÚLTIMA ACTUALIZACIÓN WEB':stamp,'USUARIO ÚLTIMO MOVIMIENTO':s.user};
+   await tx.unsafe('insert into qx_program_pending(case_id,prior_day,prior_time,prior_room,reason,pending_at) values($1,$2,$3,$4,$5,$6)',[id,c.fecha,c.hora,c.qno,reason,stamp]);
+   await tx.unsafe("update qx_cases set surgery_date='',surgery_time='',payload=$2::jsonb,updated_at=now() where case_id=$1",[id,JSON.stringify(next)]);
+   return {next,c};
+  });
+  if(result.error)return json({error:result.error},result.status);
+  await outbox('PACIENTE',id,'EDITAR',result.next);
+  await audit(s,'RETIRAR A PENDIENTES','PROGRAMACIÓN',id,result.c.fecha+' '+result.c.hora+' · '+reason);
+  return json({ok:true,id});
+ }
+ if((p==='move'||p==='restore')&&req.method==='POST'){
+  const restoring=p==='restore';
   const b=await body(req),id=bounded(b.id,128),day=bounded(b.date,16),time=bounded(b.time,8),room=upper(bounded(b.room,40));
   if(!id||!isProgramDay(day)||!Number.isFinite(programMinute(time)))return json({error:'Seleccione una fecha y hora válidas.'},400);
   if(!room||!(await operationalConfig()).qnos.includes(room))return json({error:'Seleccione un quirófano habilitado.'},400);
@@ -211,21 +293,25 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
     const rows=await tx.unsafe('select payload from qx_cases where case_id=$1 for update',[id]);
     if(!rows.length)return {status:404,error:'Caso no encontrado.'};
     const payload=rows[0].payload,current=mapCase(payload);
-    if(current.estado!==gridState||current.operado)return {status:409,error:'Solo se puede mover un caso que aún esté programado.'};
-    if(current.fecha!==b.originalDate||current.hora!==b.originalTime||current.qno!==b.originalRoom)return {status:409,error:'El caso cambió. Actualice la agenda y vuelva a intentar.'};
+    if(current.estado!==(restoring?pendingState:gridState)||current.operado)return {status:409,error:restoring?'Este caso no está pendiente. Actualice la lista.':'Solo se puede mover un caso que aún esté programado.'};
+    if(restoring){
+     const pending=await tx.unsafe('select pending_at from qx_program_pending where case_id=$1',[id]);
+     if(!pending.length||pending[0].pending_at!==b.pendingAt)return {status:409,error:'El pendiente cambió. Actualice la lista.'};
+    }else if(current.fecha!==b.originalDate||current.hora!==b.originalTime||current.qno!==b.originalRoom)return {status:409,error:'El caso cambió. Actualice la agenda y vuelva a intentar.'};
     const conflict=await schedulingConflict(tx,mapCase,{...current,fecha:day,hora:time,qno:room},id);
     if(conflict)return {status:409,error:conflict};
-    const next={...payload,'FECHA CIRUGÍA':day,'HORA PROGRAMADA':time,'SALA / QNO':room,'ÚLTIMA ACTUALIZACIÓN WEB':nowBog(),'USUARIO ÚLTIMO MOVIMIENTO':s.user};
+    const next={...payload,'FECHA CIRUGÍA':day,'HORA PROGRAMADA':time,'SALA / QNO':room,'ESTADO ACTUAL':gridState,'ÚLTIMA ACTUALIZACIÓN WEB':nowBog(),'USUARIO ÚLTIMO MOVIMIENTO':s.user};
     await tx.unsafe('update qx_cases set surgery_date=$2,surgery_time=$3,payload=$4::jsonb,updated_at=now() where case_id=$1',[id,day,time,JSON.stringify(next)]);
+    if(restoring)await tx.unsafe('delete from qx_program_pending where case_id=$1',[id]);
     return {next,current};
   });
   if(result.error)return json({error:result.error},result.status);
   await outbox('PACIENTE',id,'EDITAR',result.next);
-  await audit(s,'REPROGRAMAR CASO','PROGRAMACIÓN',id,result.current.fecha+' '+result.current.hora+' → '+day+' '+time+' · '+room);
+  await audit(s,restoring?'PROGRAMAR PENDIENTE':'REPROGRAMAR CASO','PROGRAMACIÓN',id,result.current.fecha+' '+result.current.hora+' → '+day+' '+time+' · '+room);
   return json({ok:true,case:mapCase(result.next)});
  }
  if(p==='print'&&req.method==='POST'){
-  const b=await body(req),ref=bounded(b.ref,16),mode=b.mode==='grid'?'MALLA':'PROGRAMA';
+  const b=await body(req),ref=bounded(b.ref,16),mode=({grid:'MALLA',materials:'REQUERIMIENTOS',purchase:'SOLICITUD DE COMPRA'} as Record<string,string>)[String(b.mode)]||'PROGRAMA';
   if(!(isProgramDay(ref)||mode==='MALLA'&&isProgramDay(ref+'-01')))return json({error:'Seleccione la fecha del documento.'},400);
   await audit(s,'IMPRIMIR '+mode,'PROGRAMACIÓN','',ref);return json({ok:true});
  }

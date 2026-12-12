@@ -30,7 +30,7 @@ async function req(path:string,payload?:any,profile:any=writer){
 beforeAll(async()=>{
  await sql.unsafe(programmingSchema);
  await sql.unsafe(`create table qx_system_config(param text primary key,payload jsonb,updated_at timestamptz);
- create table qx_cases(case_id text primary key,surgery_date text,surgery_time text,document text,payload jsonb,updated_at timestamptz default now())`);
+ create table qx_cases(case_id text primary key,surgery_date text,surgery_time text,document text,procedure_name text,payload jsonb,updated_at timestamptz default now())`);
  const fixtures=[
   ['QX-01','2026-12-12','08:00','900001','QNO 1','Especialista A','PROGRAMADO',45],
   ['QX-02','2026-12-19','08:00','900002','QNO 2','Especialista B','PROGRAMADO',70],
@@ -98,4 +98,36 @@ test('publicar conserva revisiones y nunca imprime automáticamente cambios del 
  expect(latest.publication.rows.some((c:any)=>c.hora==='09:40')).toBe(true);
  expect((await req('publication?date='+date+'&revision=1')).value.publication).toEqual(first);
  expect(latest.versions.map((x:any)=>x.revision)).toEqual([2,1]);
+});
+
+test('retirar y volver a programar mantiene el mismo caso, POP y publicación anterior',async()=>{
+ const seed=await sql.unsafe('select payload from qx_cases where case_id=$1',['QX-01']);
+ const old=seed[0].payload;
+ await sql.unsafe("update qx_cases set procedure_name='Artroscopia ficticia',payload=payload||'{\"CUPS\":\"800123\"}'::jsonb where case_id=$1",['QX-01']);
+ const input={id:'QX-01',originalDate:old['FECHA CIRUGÍA'],originalTime:old['HORA PROGRAMADA'],originalRoom:old['SALA / QNO'],reason:'Pendiente de autorización ficticia'};
+ expect((await req('pending',input,reader)).status).toBe(403);
+ expect((await req('pending',input)).status).toBe(200);
+ expect((await req('pending?procedure=artroscopía&cups=800123')).value.rows[0].id).toBe('QX-01');
+ expect((await req('pending?cups=000000')).value.rows).toEqual([]);
+ expect((await req('publication?date=2026-12-19')).value.publication.rows).toHaveLength(2);
+ const hold=(await req('pending')).value.rows[0];
+ const restore={id:hold.id,pendingAt:hold.pendingAt,date:'2026-12-30',time:'08:30',room:'QNO 1'};
+ expect((await req('restore',restore)).value.case.fecha).toBe('2026-12-30');
+ expect((await req('restore',restore)).status).toBe(409);
+ expect((await req('pending')).value.rows).toEqual([]);
+ const chosen=(await sql.unsafe('select payload from qx_cases where case_id=$1',['QX-01']))[0].payload;
+ expect(chosen['FECHA CITA POP']).toBe(old['FECHA CITA POP']);expect(chosen['TOKEN SEGUIMIENTO']).toBe(old['TOKEN SEGUIMIENTO']);
+});
+test('requerimientos filtran por destino, excluyen datos personales y conservan sus versiones',async()=>{
+ const row={type:'Instrumental',description:'Instrumento ficticio',specification:'Ref. simulada',quantity:2,unit:'Unidad',destination:'Compras'};
+ const row2={...row,type:'Insumo',destination:'Farmacia'};
+ expect((await req('materials',{id:'QX-01',expectedVersion:0,items:[{...row,quantity:0}]})).status).toBe(400);
+ expect((await req('materials',{id:'QX-01',expectedVersion:0,items:[row,row2]},reader)).status).toBe(403);
+ expect((await req('materials',{id:'QX-01',expectedVersion:0,items:[row,row2]})).value.version).toBe(1);
+ expect((await req('materials',{id:'QX-01',expectedVersion:0,items:[]})).status).toBe(409);
+ expect((await req('materials?id=QX-01')).value.items).toHaveLength(2);
+ const report=(await req('materials?date=2026-12-30&destination=Compras',undefined,reader)).value;
+ expect(report.items).toHaveLength(1);
+ expect(report.items[0]).toMatchObject({caseId:'QX-01',quantity:2,cups:'800123',destination:'Compras'});
+ expect(report.items[0]).not.toHaveProperty('paciente');expect(report.items[0]).not.toHaveProperty('documento');expect(report.items[0]).not.toHaveProperty('token');
 });

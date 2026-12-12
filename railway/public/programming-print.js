@@ -8,7 +8,7 @@
     recursos:"Recursos / alertas", observaciones:"Observaciones"
   };
   const defaults = {
-    title:"Programa quirúrgico", institution:"", code:"", version:"", publishedDate:"", gridTitle:"Malla quirúrgica de especialistas", gridCode:"", gridVersion:"", gridPublishedDate:"", orientation:"landscape", paper:"letter", color:"#293b55",
+    title:"Programa quirúrgico", institution:"", code:"", version:"", publishedDate:"", gridTitle:"Malla quirúrgica de especialistas", gridCode:"", gridVersion:"", gridPublishedDate:"", materialsCode:"",materialsVersion:"",purchaseCode:"",purchaseVersion:"", orientation:"landscape", paper:"letter", color:"#293b55",
     columns:["hora","paciente","documento","procedimiento","especialista","qno","estado"],
     includeCancelled:false, separateRooms:true
   };
@@ -62,6 +62,8 @@
       gridCode:tidy(src.gridCode,40),
       gridVersion:tidy(src.gridVersion,24),
       gridPublishedDate:tidy(src.gridPublishedDate,10),
+      materialsCode:tidy(src.materialsCode,40),materialsVersion:tidy(src.materialsVersion,24),
+      purchaseCode:tidy(src.purchaseCode,40),purchaseVersion:tidy(src.purchaseVersion,24),
       orientation:src.orientation==="portrait"?"portrait":"landscape",
       paper:src.paper==="a4"?"a4":"letter",
       color:/^#[0-9a-f]{6}$/i.test(src.color)?src.color:defaults.color,
@@ -158,6 +160,7 @@
         table.append(thead,tbody);
         page.append(table);
       }else page.append(elem("p",model.confidential?"Sin pacientes programados.":"Sin bloques registrados."));
+      for(const note of model.notes||[])page.append(elem("p",note,"qx-print-confidential"));
       if(model.confidential)page.append(elem("p","Documentación confidencial · Uso interno","qx-print-confidential"));
       report.append(page);
     }
@@ -167,7 +170,7 @@
     document.body.classList.add("qx-program-printing");
     window.addEventListener("afterprint",stopPrint,{once:true});
     window.addEventListener("pagehide",stopPrint,{once:true});
-    document.title=model.confidential?"Programa quirúrgico":"Malla quirúrgica";
+    document.title=model.title||"Programación quirúrgica";
     try{window.print()}catch(error){stopPrint();throw error}
     const current=printing;
     if(current)setTimeout(()=>{if(printing===current)stopPrint()},180000);
@@ -208,6 +211,10 @@
     const gridCode=field("Código de la malla",elem("input"));gridCode.value=config.gridCode;gridCode.maxLength=40;
     const gridVersion=field("Versión de la malla",elem("input"));gridVersion.value=config.gridVersion;gridVersion.maxLength=24;
     const gridPub=field("Publicación de la malla",elem("input"));gridPub.type="date";gridPub.value=config.gridPublishedDate;
+    const materialsCode=field("Código de requerimientos",elem("input"));materialsCode.value=config.materialsCode;
+    const materialsVersion=field("Versión de requerimientos",elem("input"));materialsVersion.value=config.materialsVersion;
+    const purchaseCode=field("Código de solicitud de compra",elem("input"));purchaseCode.value=config.purchaseCode;
+    const purchaseVersion=field("Versión de solicitud de compra",elem("input"));purchaseVersion.value=config.purchaseVersion;
     const paper=field("Papel",select([["letter","Carta"],["a4","A4"]],config.paper));
     const orientation=field("Orientación",select([["landscape","Horizontal"],["portrait","Vertical"]],config.orientation));
     const color=field("Color del encabezado",elem("input"));color.type="color";color.value=config.color;
@@ -278,7 +285,7 @@
       try{
         const payload=normalizedFormat({title:title.value,institution:institution.value,code:code.value,version:version.value,publishedDate:pub.value,
           gridTitle:gridTitle.value,gridCode:gridCode.value,gridVersion:gridVersion.value,gridPublishedDate:gridPub.value,
-          orientation:orientation.value,paper:paper.value,color:color.value,columns:order.filter(key=>selected.has(key)),order,includeCancelled:cancelOpt.input.checked,separateRooms:groupOpt.input.checked});
+          materialsCode:materialsCode.value,materialsVersion:materialsVersion.value,purchaseCode:purchaseCode.value,purchaseVersion:purchaseVersion.value,orientation:orientation.value,paper:paper.value,color:color.value,columns:order.filter(key=>selected.has(key)),order,includeCancelled:cancelOpt.input.checked,separateRooms:groupOpt.input.checked});
         if(remote){payload.template=await readDaily();payload.gridTemplate=await readGrid();}
         await save(payload);
         close();
@@ -338,7 +345,7 @@
     return {refresh,clear:stopPrint};
   }
   if(typeof document!=="undefined")document.head.append(elem("style",css));
-  const exports={mount,buildSchedule,buildGrid,printSchedule,printGrid,clear:stopPrint};
+  const exports={mount,buildSchedule,buildGrid,printSchedule,printGrid,printReport:printDoc,clear:stopPrint};
   globalThis.QxProgramPrint=exports;
   if(typeof module!=="undefined")module.exports=exports;
 })();

@@ -1,6 +1,6 @@
 (() => {
  "use strict";
- let hooks,grid=[],format={},sequence=0,mode="agenda",published=null,revisionSeq=0;
+ let hooks,grid=[],format={},sequence=0,mode="agenda",published=null,revisionSeq=0,pending=[],pendingSeq=0;
  const $=id=>document.getElementById(id);
  const select=(label,values,selected="")=>[["",label],...values.map(v=>[v,v])].map(([v,k])=>'<option value="'+hooks.esc(v)+'" '+(v===selected?'selected':'')+'>'+hooks.esc(k)+'</option>').join('');
  const set=(id,v)=>{$(id).value=v??''};
@@ -15,6 +15,9 @@
   $('programRegistryBtn').hidden=!canEdit()||mode==='published';
   $('programPaspBtn').hidden=!hooks.can('CUIDADOS_POSTOP');
   $('programTemplateGrid').hidden=!format.gridTemplate;
+  const day=$('date').value;
+  $('programDays').hidden=!['agenda','published'].includes(mode);
+  $('programDateLabel').textContent=day?new Intl.DateTimeFormat('es-CO',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z')):'';
  }
  function dateMonth(){return $('date').value.slice(0,7)}
  async function readFormat(){
@@ -58,10 +61,33 @@
   table.querySelector('tbody').innerHTML=report?report.sections.flatMap(x=>x.rows).map(row=>'<tr>'+row.map(x=>'<td>'+e(x??'')+'</td>').join('')+'</tr>').join(''):'';
   table.hidden=!pub;refresh();
  }
+ async function loadPending(page=0){
+  const n=++pendingSeq;
+  $('pendingStatus').textContent='Cargando…';
+  $('pendingPrev').disabled=true;$('pendingNext').disabled=true;
+  try{
+   const params=new URLSearchParams({page:String(page),procedure:$('pendingProcedure').value,cups:$('pendingCups').value});
+   const r=await hooks.api('/api/programming/pending?'+params);
+   if(pendingSeq!==n||mode!=='pending')return;
+   pending=r.rows||[];
+   const e=hooks.esc;
+   $('pendingStatus').textContent=pending.length?'Página '+(page+1):'No hay casos pendientes con esos filtros.';
+   $('pendingPrev').disabled=page<=0;$('pendingNext').disabled=!r.hasMore;
+   $('pendingPrev').onclick=()=>loadPending(page-1);$('pendingNext').onclick=()=>loadPending(page+1);
+   $('pendingBody').innerHTML=pending.map(c=>'<tr><td>'+e(c.paciente)+'<br><small>'+e(c.documento)+'</small></td><td>'+e(c.procedimiento)+'</td><td>'+e(c.cups||'—')+'</td><td>'+e([c.priorDate,c.priorTime,c.priorRoom].filter(Boolean).join(' · '))+'</td><td>'+e(c.reason)+'</td><td>'+(canEdit()?'<button class="btn soft sm" data-program-restore="'+e(c.id)+'">Volver a programar</button>':'—')+'</td></tr>').join('');
+  }catch(e){if(n===pendingSeq)$('pendingStatus').textContent=e.message}
+ }
+ function stepDay(offset){
+  const day=$('date').value;if(!day)return;
+  const next=new Date(day+'T12:00:00Z');next.setUTCDate(next.getUTCDate()+offset);
+  set('date',next.toISOString().slice(0,10));$('date').dispatchEvent(new Event('change'));
+ }
  function switchPanel(panel){
   mode=panel;
   $('programAgenda').hidden=panel!=='agenda';$('programGrid').hidden=panel!=='grid';$('programPublished').hidden=panel!=='published';
-  $('programmingPrintControls').hidden=panel==='grid';
+  $('programPending').hidden=panel!=='pending';
+  $('programmingPrintControls').hidden=panel==='grid'||panel==='pending';
+  if(panel==='pending')loadPending();
   if(panel==='published')loadPublished();else refresh();
   document.querySelectorAll('[data-program-tab]').forEach(x=>{const chosen=x.dataset.programTab===panel;x.classList.toggle('active',chosen);x.setAttribute('aria-pressed',String(chosen))});
   if(panel==='grid'){
@@ -87,20 +113,23 @@
  }
  function registryPayload(){return {document:$('registryDocument').value.trim(),name:$('registryName').value.trim(),phone:$('registryPhone').value.trim(),sex:$('registrySex').value}}
  function openMove(id){
-  const p=hooks.rows().find(p=>p.id===id);
-  if(!p||p.estado!=='PROGRAMADO')return;
-  $('programMoveModal')._record=p;$('programMoveLabel').textContent=p.paciente+' · '+p.fecha+' · '+p.hora;
-  set('moveDate',p.fecha);set('moveHour',String(p.hora).slice(0,5));
-  $('moveRoom').innerHTML=select('Seleccione quirófano',hooks.rooms(),String(p.qno||'').toUpperCase());
+  const p=mode==='pending'?pending.find(x=>x.id===id):hooks.rows().find(x=>x.id===id);
+  if(!p||(mode!=='pending'&&p.estado!=='PROGRAMADO'))return;
+  $('programMoveTitle').textContent=p.pendingAt?'Volver a programar':'Reprogramar caso';
+  $('programMoveModal')._record=p;$('programMoveLabel').textContent=p.paciente+' · '+[p.fecha||p.priorDate,p.hora||p.priorTime].filter(Boolean).join(' · ');
+  set('moveDate',p.fecha||$('date').value);set('moveHour',String(p.hora||p.priorTime||'').slice(0,5));
+  $('moveRoom').innerHTML=select('Seleccione quirófano',hooks.rooms(),String(p.qno||p.priorRoom||'').toUpperCase());
   hooks.open('programMoveModal');
  }
  function clear(){
-  sequence++;revisionSeq++;grid=[];format={};published=null;mode="agenda";
+  sequence++;revisionSeq++;pendingSeq++;pending=[];grid=[];format={};published=null;
+  $('pendingBody').innerHTML="";$('pendingStatus').textContent="";set('pendingProcedure','');set('pendingCups','');mode="agenda";
   $('publishedTable').querySelector('thead').innerHTML="";$('publishedTable').querySelector('tbody').innerHTML="";$('publishedMeta').textContent="";$('publishedRevision').replaceChildren();
   for(const id of ['programGridBody','programGridStatus','programMoveLabel','programPatientStatus'])$(id).textContent='';
   for(const id of ['registryDocument','registryName','registryPhone','registrySex','programGridSpecialist','programMonth'])set(id,'');
   $('programMoveModal')._record=null;
   window.QxProgramPrint?.clear();
+  window.QxProgramMaterials?.clear();
   window.QxOrderReader?.clear?.();
  }
  function refresh(){
@@ -108,16 +137,21 @@
  }
  function mount(o){
   hooks=o;
+  window.QxProgramMaterials.mount({api:hooks.api,alert:hooks.alert,open:hooks.open,close:hooks.close,format:()=>format,canEdit});
   print=window.QxProgramPrint.mount({
    getRows:()=>mode==="published"?published?.publication?.rows??null:hooks.loaded()?hooks.rows():null,
    getDate:()=>$('date').value,getRooms:()=>mode==='published'?published?.publication?.rooms??[]:hooks.rooms(),
-   canPrint:()=>mode!=='grid'&&(mode!=='published'||Boolean(published?.publication))&&(hooks.can('PROGRAMACION_VER')||canEdit()),
+   canPrint:()=>mode!=='grid'&&mode!=='pending'&&(mode!=='published'||Boolean(published?.publication))&&(hooks.can('PROGRAMACION_VER')||canEdit()),
    canEdit:()=>mode==='agenda'&&hooks.role()==='SUPERADMIN',
    getFormat:()=>mode==='published'?published?.publication?.format??{}:{...format,issueLabel:'BORRADOR · No vigente'},
    saveFormat:async cfg=>{const r=await post('format',cfg);format=r.format;refresh()},
    getSession:()=>mode==='published'?published:currentSession,printTemplate:window.QxProgramPrintTemplate,onPrint:payload=>post('print',payload)
   });
   document.querySelectorAll('[data-program-tab]').forEach(b=>b.onclick=()=>switchPanel(b.dataset.programTab));
+  $('pendingSearch').onsubmit=e=>{e.preventDefault();loadPending()};
+  $('programPrev').onclick=()=>stepDay(-1);
+  $('programNext').onclick=()=>stepDay(1);
+  $('pendingBody').onclick=e=>{const b=e.target.closest('[data-program-restore]');if(b)openMove(b.dataset.programRestore)};
   $('publishedRevision').onchange=()=>loadPublished($('publishedRevision').value);
   $('programPublish').onclick=confirmWorking('programPublish',async()=>{
    const date=$('date').value;
@@ -186,11 +220,24 @@
    if(!window.confirm('¿Eliminar este bloque de la malla? No se eliminan pacientes.'))return;
    await post('grid',{action:'delete',id:$('programBlockModal').dataset.id});hooks.close('programBlockModal');await loadGrid();status('Bloque eliminado.');
   });
-  $('progBody').addEventListener('click',e=>{const b=e.target.closest('[data-program-move]');if(b)openMove(b.dataset.programMove)});
+  $('progBody').addEventListener('click',e=>{
+   const move=e.target.closest('[data-program-move]'),withdraw=e.target.closest('[data-program-withdraw]');
+   const mat=e.target.closest('[data-program-materials]');if(mat){const id=mat.dataset.programMaterials;window.QxProgramMaterials.edit(id,hooks.rows().find(x=>x.id===id));return}
+   if(move){openMove(move.dataset.programMove);return}
+   const p=withdraw&&hooks.rows().find(x=>x.id===withdraw.dataset.programWithdraw);
+   if(!p||p.estado!=='PROGRAMADO')return;
+   $('programWithdrawModal')._record=p;$('programWithdrawLabel').textContent=p.paciente+' · '+p.fecha+' '+p.hora;
+   set('withdrawReason','');hooks.open('programWithdrawModal');
+  });
+  $('programWithdrawConfirm').onclick=confirmWorking('programWithdrawConfirm',async()=>{
+   const p=$('programWithdrawModal')._record;if(!p)return;
+   await post('pending',{id:p.id,originalDate:p.fecha,originalTime:p.hora,originalRoom:p.qno,reason:$('withdrawReason').value});
+   hooks.close('programWithdrawModal');await hooks.reload();switchPanel('pending');status('Caso retirado a pendientes.');
+  });
   $('programMoveSave').onclick=confirmWorking('programMoveSave',async()=>{
    const p=$('programMoveModal')._record;if(!p)return;
-   await post('move',{id:p.id,originalDate:p.fecha,originalTime:p.hora,originalRoom:p.qno,date:$('moveDate').value,time:$('moveHour').value,room:$('moveRoom').value});
-   hooks.close('programMoveModal');set('date',$('moveDate').value);await hooks.reload();status('Caso reprogramado.');
+   await post(p.pendingAt?'restore':'move',{id:p.id,pendingAt:p.pendingAt,originalDate:p.fecha,originalTime:p.hora,originalRoom:p.qno,date:$('moveDate').value,time:$('moveHour').value,room:$('moveRoom').value});
+   hooks.close('programMoveModal');set('date',$('moveDate').value);switchPanel('agenda');await hooks.reload();status(p.pendingAt?'Pendiente programado.':'Caso reprogramado.');
   });
   $('programRoomsBtn').onclick=()=>{set('programRoomNames',hooks.rooms().join('\n'));hooks.open('programRoomsModal')};
   $('programRoomsSave').onclick=confirmWorking('programRoomsSave',async()=>{
