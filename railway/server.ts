@@ -1,3 +1,4 @@
+import {specialistRole,handleSpecialistAvailability} from './specialist-availability.ts';
 import {handleLogisticsSignature,logisticsSignatureSchema} from './logistics-signature.ts';
 import {handlePharmacy,pharmacySchema,logisticsRoles,notifyLogisticsChange} from './pharmacy.ts';
 import {GRANTABLE_PERMISSIONS,grantable,activeSuperadmins} from './access-admin.ts';
@@ -278,6 +279,7 @@ async function getRolePermissions(roleCode){
   const r=await sql.unsafe("select payload from qx_roles");
   const found=r.map(x=>objectPayload(x.payload)).find(p=>String(p["ID ROL"]||"").toUpperCase()===role&&String(p["ESTADO"]||"ACTIVO").toUpperCase()==="ACTIVO");
   if(!found)return [];
+  if(role==="ESPECIALISTA")return ["ESPECIALISTA_POSTULAR"];
   let permissions=[];try{const p=JSON.parse(String(found["PERMISOS JSON"]||"[]"));if(Array.isArray(p))permissions=p.filter(x=>x!=="*"&&x!=="FARMACIA_GESTIONAR"&&x!=="CENTRAL_GESTIONAR")}catch{}
   if(["COMPRAS","FARMACIA"].includes(role))permissions.push("FARMACIA_GESTIONAR");
   if(role==="CENTRAL_ESTERILIZACION")permissions.push("CENTRAL_GESTIONAR");
@@ -474,7 +476,7 @@ async function bootstrapStandalone(){
   const superRole={'ID ROL':'SUPERADMIN','NOMBRE':'Superadministrador','ESTADO':'ACTIVO','PERMISOS JSON':'["*"]','SISTEMA':'SI'};
   await sql.unsafe("insert into qx_roles(role_id,payload) values('SUPERADMIN',$1::jsonb) on conflict(role_id) do update set payload=excluded.payload,updated_at=now()",[JSON.stringify(superRole)]);
 
-  for(const role of logisticsRoles)await sql.unsafe('insert into qx_roles(role_id,payload) values($1,$2::jsonb) on conflict(role_id) do nothing',[role['ID ROL'],JSON.stringify(role)]);
+  for(const role of [...logisticsRoles,specialistRole])await sql.unsafe('insert into qx_roles(role_id,payload) values($1,$2::jsonb) on conflict(role_id) do nothing',[role['ID ROL'],JSON.stringify(role)]);
   const userCount=await sql.unsafe('select count(*)::int as n from qx_users');
   if(userCount[0].n===0){
     const username=String(Bun.env.BOOTSTRAP_ADMIN_USER||(DATA_MODE==='SIMULATED'?'demo':'')).trim().toLowerCase();
@@ -561,7 +563,7 @@ await bootstrapStandalone();
 await rotateWeakTrackingTokensAtStartup();
 Bun.serve({port:PORT,async fetch(req,server){try{
  const url=new URL(req.url);if(url.pathname==='/api/programming/identity-public'&&req.method==='GET')return json({identity:normalizeProgrammingIdentity(await readSystemConfig('IDENTIDAD PROGRAMACION',identityDefaults))||identityDefaults});if(url.pathname==="/health"){await sql.unsafe('select 1');const count=await sql.unsafe('select count(*)::int as n from qx_pasp_care_catalog');return json({ok:true,version:'6.0.0-standalone',dataMode:DATA_MODE,schema:DB_SCHEMA,push:false,educationalCards:count[0].n});}if(url.pathname==="/")return html(PAGE);
- if(['/postop.js','/postop.css','/settings.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
+ if(['/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
  if(url.pathname==='/api/care-guides-public'&&req.method==='GET'){const catalog=await sql.unsafe('select payload from qx_pasp_care_catalog'),dictionary=await sql.unsafe('select payload from qx_pasp_dictionary');return json(searchCare(catalog.map(r=>r.payload),dictionary.map(r=>r.payload),Object.fromEntries(url.searchParams),true));}
  if(url.pathname==='/api/application-settings/public'){const response=await handleApplicationSettings(req,url,{sql,session:null,json});if(response)return response;}
  if(url.pathname==="/sw.js")return textResponse(SW,"application/javascript; charset=utf-8");
@@ -658,6 +660,11 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  const permissions=await getRolePermissions(account.payload['ROL']);s.role=account.payload['ROL'];const mustChangePin=norm(account.payload['CAMBIO PIN REQUERIDO'])==='SI';
  if(url.pathname==='/api/me')return json({valid:true,user:s.user,name:account.payload['NOMBRE']||s.name,role:s.role,permissions,mustChangePin,token:sha(cookies(req).qx_session)});
  if(mustChangePin&&url.pathname!=='/api/change-pin')return json({error:'Debe cambiar el PIN temporal antes de continuar.'},403);
+ if(url.pathname.startsWith('/api/specialists/')){
+  if(s.role==='ESPECIALISTA'&&!permissions.includes('ESPECIALISTA_POSTULAR'))return permissionDenied('ESPECIALISTA_POSTULAR');
+  return await handleSpecialistAvailability(req,url,{sql,s,account,permissions,hasPermission,json,body,audit,operationalConfig,mapCase,nowBog});
+ }
+ if(s.role==='ESPECIALISTA'&&url.pathname!=='/api/change-pin')return permissionDenied('ESPECIALISTA_POSTULAR');
  if(url.pathname==='/api/indicator-print'){
   const canRead=["INDICADORES_VER","CUIDADOS_POSTOP","COORDINACION_VER"].some(p=>hasPermission(permissions,p));
   if(!canRead)return permissionDenied("INDICADORES_VER");
@@ -802,7 +809,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    const dup=await sql.unsafe("select 1 from qx_users where username=$1 limit 1",[usuario]);if(dup.length)return json({error:"Ese usuario ya existe."},409);
    const validRoles=await sql.unsafe("select payload from qx_roles");if(!validRoles.some(x=>{const p=objectPayload(x.payload);return String(p["ID ROL"]||"").toUpperCase()===rol&&String(p["ESTADO"]||"ACTIVO").toUpperCase()==="ACTIVO"}))return json({error:"Rol no válido."},400);
    const salt=randomUUID().replace(/-/g,""),id="USR-"+randomUUID().slice(0,8).toUpperCase(),created=nowBog();
-   const u={"ID USUARIO":id,"USUARIO":usuario,"NOMBRE":nombre,"CARGO":String(b.cargo??"").trim().slice(0,120),"SERVICIO":String(b.servicio??"").trim().slice(0,120),"ROL":rol,"HASH PIN":hashRailwayPin(pin,salt),"ESTADO":"ACTIVO","CREADO EN":created,"CREADO POR":s.user,"ÚLTIMO INGRESO":"","ACTUALIZADO EN":created,"CAMBIO PIN REQUERIDO":b.forceChange?"SI":"NO","SALT PIN":salt,"PIN ACTUALIZADO EN":created,"INTENTOS FALLIDOS":"0","BLOQUEADO HASTA":"","VERSIÓN SESIÓN":"1","ALGORITMO PIN":"RAILWAY_V2"};
+   const u={"ID USUARIO":id,"USUARIO":usuario,"NOMBRE":nombre,"CARGO":String(b.cargo??"").trim().slice(0,120),"SERVICIO":String(b.servicio??"").trim().slice(0,120),"ROL":rol,"HASH PIN":hashRailwayPin(pin,salt),"ESTADO":"ACTIVO","CREADO EN":created,"CREADO POR":s.user,"ÚLTIMO INGRESO":"","ACTUALIZADO EN":created,"CAMBIO PIN REQUERIDO":b.forceChange||rol==="ESPECIALISTA"?"SI":"NO","SALT PIN":salt,"PIN ACTUALIZADO EN":created,"INTENTOS FALLIDOS":"0","BLOQUEADO HASTA":"","VERSIÓN SESIÓN":"1","ALGORITMO PIN":"RAILWAY_V2"};
    await sql.unsafe("insert into qx_users(user_id,username,payload,updated_at) values($1,$2,$3::jsonb,now())",[id,usuario,JSON.stringify(u)]);await outbox("USUARIO",id,"CREAR",{"ID USUARIO":id,"USUARIO":usuario,"NOMBRE":nombre,"ROL":rol,"ESTADO":"ACTIVO"});await audit(s,"CREAR USUARIO","USUARIOS",id,usuario+" · "+rol);
    return json({ok:true,id});
  }

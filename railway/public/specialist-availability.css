@@ -1,0 +1,19 @@
+.qx-specialist-toolbar{display:flex;flex-wrap:wrap;gap:.55rem .9rem;align-items:end}
+.qx-specialist-toolbar label{display:grid;gap:.22rem;font-weight:650}
+.qx-specialist-toolbar .qx-spec-repeat{display:flex;align-items:center;gap:.4rem;align-self:center}
+.qx-specialist-pane{margin:0 0 1rem}
+.qx-specialist-pane h2,.qx-specialist-pane h3{margin:.35rem 0 .6rem}
+.qx-specialist-dialog{width:min(94vw,880px);height:auto;max-height:90dvh;overflow:auto;box-sizing:border-box}
+#qxSpecBid{max-width:420px}
+.qx-specialist-dialog .qx-spec-heading{position:static;display:flex;justify-content:space-between;align-items:center;gap:1rem;background:none;box-shadow:none;color:inherit;padding:0}
+.qx-specialist-dialog h2{margin:0 0 .35rem}
+.qx-specialist-dialog .table-wrap,.qx-specialist-pane .table-wrap{overflow:auto;margin-top:.45rem}
+.qx-specialist-dialog td,.qx-specialist-pane td{vertical-align:middle}
+.qx-specialist-dialog td small,.qx-specialist-pane td small{display:block;margin-top:.2rem}
+.qx-spec-row-actions{display:flex;flex-wrap:wrap;gap:.3rem}
+.qx-specialist-pill{display:inline-block;font-size:.78rem;padding:.14rem .48rem;border-radius:99px;background:#e2e8f0;color:#263548;white-space:nowrap}
+.qx-specialist-pill[data-approval="APROBADA"]{color:#175a38;background:#daf2e1}
+.qx-specialist-pill[data-approval="PENDIENTE"]{color:#694610;background:#fff2ce}
+.qx-specialist-pill[data-approval="RECHAZADA"],.qx-specialist-pill[data-approval="NO DISPONIBLE"],.qx-specialist-pill[data-approval="RETIRADA"]{color:#823432;background:#fae4e1}
+body.qx-specialist-view .tops .datebox,body.qx-specialist-view .datebox{display:none}
+@media(max-width:600px){.qx-specialist-dialog{padding:.7rem}.qx-specialist-toolbar{gap:.4rem .6rem}.qx-specialist-pane th,.qx-specialist-pane td{padding:.45rem}.qx-spec-row-actions .btn{white-space:nowrap}}

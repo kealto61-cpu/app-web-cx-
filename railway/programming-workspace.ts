@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {specialistSchema} from './specialist-availability-schema.ts';
 // Additive programming workspace; the legacy operational board remains authoritative for cases.
 const SESSION_ROLE = 'PROGRAMACION_VER';
 const EDIT_ROLE = 'PROGRAMACION_EDITAR';
@@ -16,6 +17,7 @@ create table if not exists qx_program_slot(
  specialty text not null default '', start_time text not null, end_time text not null
 );
 create index if not exists qx_program_slot_day_idx on qx_program_slot(day, room, start_time);
+${specialistSchema}
 create table if not exists qx_program_pending(
  case_id text primary key, prior_day text not null, prior_time text not null, prior_room text not null,
  reason text not null, pending_at text not null
@@ -220,7 +222,12 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   const b=await body(req),id=bounded(b.id,60);
   if(id&&!/^[0-9a-f-]{36}$/i.test(id))return json({error:'Bloque inválido.'},400);
   if(b.action==='delete'&&id){
-   const deleted=await sql.unsafe('delete from qx_program_slot where id=$1 returning id',[id]);
+   const deleted=await sql.begin(async(tx:any)=>{
+    await tx.unsafe('lock table qx_program_slot in share row exclusive mode');
+    const removed=await tx.unsafe('delete from qx_program_slot where id=$1 returning id',[id]);
+    if(removed.length)await tx.unsafe("update qx_specialist_bid set status='RETIRADA',decided_at=now(),decided_by=$2,reason='Programación retiró este bloque de la malla.' where slot_id=$1 and status='APROBADA'",[id,s.user]);
+    return removed;
+   });
    if(!deleted.length)return json({error:'El bloque no existe.'},404);
    await audit(s,'ELIMINAR BLOQUE','PROGRAMACIÓN',id,'Malla de especialistas');return json({ok:true});
   }
@@ -236,6 +243,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   const error=await sql.begin(async(tx:any)=>{
    await tx.unsafe('lock table qx_program_slot in share row exclusive mode');
    if(id&&!(await tx.unsafe('select id from qx_program_slot where id=$1',[id])).length)return 'El bloque no existe.';
+   if(id&&(await tx.unsafe("select 1 from qx_specialist_bid where slot_id=$1 and status='APROBADA'",[id])).length)return 'Este bloque viene de una postulación aprobada. Retírelo y solicite una nueva postulación para el horario correcto.';
    for(const d of days){
     const rows=await tx.unsafe('select room,specialist from qx_program_slot where id<>$1 and day=$2 and start_time<$3 and end_time>$4',[key,d,end,start]);
     if(rows.some((r:any)=>r.room===room))return d+': el quirófano ya tiene un bloque en ese horario.';

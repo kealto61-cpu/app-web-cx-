@@ -45,3 +45,10 @@ La agenda se construye en la aplicación, caso por caso. No está disponible la 
 - Una cancelación, reprogramación, cambio de sala o retiro a pendientes avisa a las áreas que recibieron requerimientos del caso. El aviso genera una nueva entrada con horario anterior y, cuando aplica, horario nuevo. Las entradas anteriores no se borran y no requieren un nuevo acuse si ya fueron sustituidas.
 - **Ver / imprimir** abre el comprobante de la entrada seleccionada. Una notificación automática se identifica como del sistema; no se le asigna firma manuscrita de envío. El envío es interno y no ejecuta una compra.
 - **Configuración → Identidad.** Cargar el logo propone colores legibles. El fondo y la paleta quedan editables; guardar aplica la identidad al ingreso y a los módulos internos.
+
+### Disponibilidad de especialistas
+
+- **Configuración → Usuarios:** crear una cuenta individual con perfil **Especialista**. Registrar el nombre completo y usar **Servicio** para la especialidad que aparecerá en la malla. El primer ingreso con el PIN temporal exige cambiarlo. Esta cuenta no puede abrir módulos clínicos, la agenda de pacientes ni la bandeja de otros especialistas.
+- **Programación → Malla de especialistas → Solicitudes de especialistas:** habilitar fecha, quirófano y rango. La repetición semanal aplica únicamente al mes seleccionado. Cerrar una franja impide nuevas postulaciones y conserva los turnos aprobados.
+- **Mis turnos:** consultar un mes, elegir una franja libre completa o ajustar la hora dentro de ella y enviar. Consultar el estado en la misma pantalla.
+- **Aprobar:** vuelve a comprobar el quirófano, cruces del especialista y casos ya programados; inserta el bloque en la malla en la misma transacción. Las postulaciones que se cruzan con el nuevo bloque quedan no disponibles. La aprobación no republica el programa de pacientes. Para corregir un bloque aprobado, retirarlo de la malla (se informa en «Mis solicitudes») y recibir una nueva postulación.
