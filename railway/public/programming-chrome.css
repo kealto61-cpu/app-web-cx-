@@ -99,3 +99,112 @@
 
 .qx-indicators-view .head-actions .datebox{display:none}
 .qx-institution-ui #progBody td:nth-child(10){min-width:85px;word-break:normal}
+
+/* Marco compartido de los módulos internos. El acceso y el portal público conservan su diseño. */
+#qxNavToggle,.qx-nav-icon{display:none}
+.qx-visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.qx-institution-ui{--qx-top:52px;--qx-rail:192px;--qx-surface:#fff;--qx-active:color-mix(in srgb,var(--navy) 9%,white)}
+.qx-institution-ui > header .head{min-height:var(--qx-top);padding-inline:18px}
+.qx-institution-ui #programInstitutionName{max-width:min(50vw,440px);font-weight:700}
+.qx-institution-ui > header #qxMainNav{display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:12px 9px;background:var(--qx-surface);border:1px solid var(--line);border-top:0;overflow:auto}
+.qx-institution-ui #qxMainNav button{display:flex;gap:9px;align-items:center;min-height:39px;text-align:left;padding:6px 8px;border:1px solid transparent;border-radius:6px;line-height:1.22}
+.qx-institution-ui #qxMainNav button.hidden{display:none!important}
+.qx-institution-ui #qxMainNav .qx-nav-icon{display:block;flex:0 0 17px}
+.qx-institution-ui #qxMainNav b{font-size:12.5px;font-weight:650}
+.qx-institution-ui #qxMainNav button.active{background:var(--qx-active);color:var(--navy);border-color:color-mix(in srgb,var(--navy) 20%,white)}
+.qx-institution-ui #qxMainNav button.active b{font-weight:750}
+.qx-institution-ui #qxMainNav button:not(.active):hover{background:var(--soft)}
+.qx-institution-ui #qxMainNav button:focus-visible,.qx-institution-ui #qxNavToggle:focus-visible,.qx-institution-ui #qxAgendaColumns:focus-visible{outline:2px solid var(--navy);outline-offset:1px}
+.qx-institution-ui main .view .hero{border:0;background:transparent;padding:6px 0 10px;border-radius:0}
+.qx-institution-ui main .view .hero h2{color:var(--text)}
+.qx-institution-ui main .view .hero p{color:var(--text);opacity:.78}
+.qx-institution-ui main .view .metric{border-radius:7px;box-shadow:none}
+.qx-institution-ui main .view .subnav{border-bottom:1px solid var(--line);padding-bottom:5px}
+.qx-institution-ui main .view .subnav button{font-size:12px}
+.qx-institution-ui main .view .empty{font-size:12px}
+.qx-institution-ui #view-programacion .program-heading{border:0;padding:2px 0 6px;min-height:43px}
+.qx-institution-ui #view-programacion .program-tools{margin:0}
+.qx-institution-ui #view-programacion .program-tabs{border-bottom:1px solid var(--line);margin:0 0 10px}
+.qx-institution-ui #view-programacion .program-tabs .btn{min-height:34px;padding-inline:12px}
+.qx-institution-ui #view-programacion .toolbar{grid-template-columns:minmax(180px,1.65fr) minmax(58px,.5fr) minmax(105px,1fr) minmax(105px,1fr) auto auto;gap:6px;margin:0 0 8px}
+.qx-institution-ui #view-programacion .toolbar > *{min-width:0}
+.qx-institution-ui #view-programacion #programAgenda #qxAgendaTable{min-width:900px}
+.qx-institution-ui #view-programacion #programAgenda.qx-show-columns #qxAgendaTable{min-width:1280px}
+.qx-institution-ui #qxAgendaTable th{text-align:left;white-space:nowrap}
+.qx-institution-ui #qxAgendaTable th:last-child,.qx-institution-ui #qxAgendaTable td:last-child{width:207px}
+.qx-institution-ui #qxAgendaTable tr:hover td{background:var(--soft)}
+.qx-institution-ui #qxAgendaTable td:nth-child(2){font-weight:700;min-width:120px}
+.qx-institution-ui #qxAgendaTable td:nth-child(4){min-width:140px}
+.qx-institution-ui #qxAgendaTable td:last-child .btn{border:1px solid transparent;min-height:25px;padding:2px 5px;margin:1px 0;background:transparent;color:var(--navy)}
+.qx-institution-ui #qxAgendaTable td:last-child .btn.red{color:#83282a}
+.qx-institution-ui #qxAgendaTable td:last-child .btn:hover{border-color:var(--line);background:var(--soft)}
+.qx-institution-ui #programAgenda:not(.qx-show-columns) #qxAgendaTable :is(th,td):is(:nth-child(5),:nth-child(9),:nth-child(10),:nth-child(11),:nth-child(12),:nth-child(13)){display:none}
+@media(min-width:1024px){
+ .qx-institution-ui > header{margin-left:var(--qx-rail)}
+ .qx-institution-ui > header #qxMainNav{position:fixed;inset:0 auto 0 0;width:var(--qx-rail);padding:20px 9px;box-sizing:border-box}
+ .qx-institution-ui > main{margin-left:var(--qx-rail);padding:10px 18px 26px}
+}
+@media(max-width:1023px){
+ .qx-institution-ui > header .head{justify-content:flex-start;gap:8px;flex-wrap:wrap;padding:5px 10px}
+ .qx-institution-ui .head-actions{margin-left:auto;flex-wrap:nowrap}
+ .qx-institution-ui #qxNavToggle{display:inline-grid;place-items:center;flex:none;width:38px;height:38px;padding:0}
+ .qx-institution-ui > header #qxMainNav{display:none;position:absolute;top:100%;left:0;width:min(285px,90vw);max-height:65dvh;box-shadow:0 10px 30px #15263524;border-radius:0 0 8px 0}
+ .qx-institution-ui.qx-nav-open > header #qxMainNav{display:flex}
+ .qx-institution-ui #qxMainNav button{min-height:44px}
+ .qx-institution-ui #view-programacion .toolbar{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .qx-institution-ui #view-programacion #pq{grid-column:span 2}
+}
+@media(max-width:620px){
+ .qx-institution-ui > header .head{column-gap:6px;row-gap:4px}
+ .qx-institution-ui #programInstitutionName{max-width:70vw}
+ .qx-institution-ui .head-actions{flex:0 0 100%;justify-content:flex-start;flex-wrap:wrap}
+ .qx-institution-ui #logout{margin-left:auto}
+ .qx-institution-ui #programCalendar{left:0;right:auto}
+ .qx-institution-ui #view-programacion .program-tools{justify-content:flex-start;gap:4px}
+ .qx-institution-ui #view-programacion .program-tools > .btn,.qx-institution-ui #view-programacion .program-tools summary{min-height:36px}
+ .qx-institution-ui #view-programacion .program-title{width:100%}
+ .qx-institution-ui #view-programacion .program-tabs .btn{min-height:38px;padding-inline:7px}
+ .qx-institution-ui #view-programacion .toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .qx-institution-ui #view-programacion #pq{grid-column:1/-1}
+ .qx-institution-ui #view-programacion .toolbar .btn{min-height:36px}
+ .qx-institution-ui #view-programacion .program-menu-box{right:0;max-width:85vw}
+}
+
+@media(max-width:760px){
+ .qx-institution-ui:not(.qx-program-chrome):not(.qx-indicators-view) .head-actions .datebox{display:flex;align-items:center}
+}
+@media(max-width:620px){
+ .qx-institution-ui #view-programacion #programAgenda:not(.qx-show-columns) #qxAgendaTable{display:block;min-width:0}
+ .qx-institution-ui #programAgenda:not(.qx-show-columns) #qxAgendaTable thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .qx-institution-ui #programAgenda:not(.qx-show-columns) #progBody{display:block}
+ .qx-institution-ui #programAgenda:not(.qx-show-columns) #progBody tr[data-case-id]{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:7px 9px;border-bottom:1px solid var(--line)}
+ .qx-institution-ui #programAgenda:not(.qx-show-columns) #progBody tr:last-child{border-bottom:0}
+ .qx-institution-ui #programAgenda:not(.qx-show-columns) #progBody td{border:0;padding:3px;min-width:0;width:auto;white-space:normal;overflow-wrap:anywhere}
+ .qx-institution-ui #programAgenda:not(.qx-show-columns) #progBody td:nth-child(1){grid-area:1/1/2/2;color:var(--navy);font-weight:750}
+ .qx-institution-ui #programAgenda:not(.qx-show-columns) #progBody td:nth-child(7){grid-area:1/2/2/3;font-weight:650}
+ .qx-institution-ui #programAgenda:not(.qx-show-columns) #progBody td:nth-child(8){grid-area:1/3/2/5;justify-self:end;padding:3px 6px;border-radius:4px;background:var(--qx-active);font-size:11px;font-weight:650}
+ .qx-institution-ui #programAgenda:not(.qx-show-columns) #progBody td:nth-child(2){grid-area:2/1/3/3}
+ .qx-institution-ui #programAgenda:not(.qx-show-columns) #progBody td:nth-child(3){grid-area:2/3/3/5;justify-self:end;color:var(--muted);font-size:12px}
+ .qx-institution-ui #programAgenda:not(.qx-show-columns) #progBody td:nth-child(4){grid-area:3/1/4/5}
+ .qx-institution-ui #programAgenda:not(.qx-show-columns) #progBody td:nth-child(6){grid-area:4/1/5/5;color:var(--muted);font-size:12px}
+ .qx-institution-ui #programAgenda:not(.qx-show-columns) #progBody tr[data-case-id] td:last-child{grid-area:5/1/6/5;margin-top:4px;border-top:1px solid var(--line2)}
+ .qx-institution-ui #programAgenda:not(.qx-show-columns) #progBody td:last-child .btn{min-height:35px}
+ .qx-institution-ui #programAgenda:not(.qx-show-columns) #progBody td[colspan]{padding:12px}
+}
+
+.qx-institution-ui #qxProfilaxisDialog{width:min(900px,calc(100vw - 24px));max-height:88dvh;border:1px solid var(--line);border-radius:10px;color:var(--text);padding:16px;box-sizing:border-box}
+#qxProfilaxisDialog::backdrop{background:#14252b88}
+.qx-catalog-heading,.qx-catalog-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.qx-catalog-heading h3{margin:0}
+.qx-catalog-tools{align-items:end;margin-bottom:12px}
+.qx-catalog-tools label{flex:1 1 200px;min-width:0;margin:0}
+.qx-catalog-tools select{max-width:100%;text-overflow:ellipsis}
+#qxProfilaxisDialog textarea,#qxProfilaxisDialog input,#qxProfilaxisDialog select{width:100%;min-width:0}
+#qxProfilaxisDialog textarea{min-height:66px}
+
+@media(max-width:620px){
+ .qx-institution-ui #view-programacion #programAgenda .toolbar{grid-template-columns:repeat(6,minmax(0,1fr))}
+ .qx-institution-ui #view-programacion #programAgenda #pq{grid-column:1/-1}
+ .qx-institution-ui #view-programacion #programAgenda .toolbar :is(#pcups,#pst,#pqn){grid-column:span 2}
+ .qx-institution-ui #view-programacion #programAgenda .toolbar > .btn{grid-column:span 3}
+}

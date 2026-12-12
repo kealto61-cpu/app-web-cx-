@@ -54,8 +54,15 @@
   const next=d.toISOString().slice(0,7);if(!/^\d{4}-\d{2}$/.test(next))return;
   selectedMonth=next;renderCalendar();
  }
+ function setNav(open,restore=false){
+  document.body.classList.toggle('qx-nav-open',open);
+  $('qxNavToggle').setAttribute('aria-expanded',String(open));
+  if(open)$('qxMainNav').querySelector('button.active:not(.hidden),button:not(.hidden)')?.focus();
+  if(restore)$('qxNavToggle').focus();
+ }
  function setActive(on,s,view){
   active=Boolean(s);document.body.classList.toggle('qx-program-chrome',on);document.body.classList.toggle('qx-institution-ui',Boolean(s));document.body.classList.toggle('qx-indicators-view',view==='indicadores');
+  setNav(false);
   $('programIdentityBtn').hidden=!canEdit();
   if(s){
    css(saved);syncDate();if(!on)closeCalendar();
@@ -88,6 +95,22 @@
  }
  function mount(o){
   ({api,canEdit}=o);
+  const toggle=$('qxNavToggle'),compact=window.matchMedia('(max-width:1023px)'),columns=$('qxAgendaColumns');
+  toggle.onclick=()=>setNav(toggle.getAttribute('aria-expanded')!=='true');
+  compact.addEventListener('change',()=>setNav(false));
+  document.addEventListener('pointerdown',e=>{
+   if(active&&!e.target.closest('#qxMainNav,#qxNavToggle'))setNav(false);
+  });
+  document.addEventListener('keydown',e=>{
+   if(e.key==='Escape'&&toggle.getAttribute('aria-expanded')==='true'){e.preventDefault();setNav(false,true)}
+  });
+  $('qxMainNav').addEventListener('click',e=>{
+   if(compact.matches&&e.target.closest('button[data-view]'))setNav(false,true);
+  });
+  columns.onclick=()=>{
+   const on=$('programAgenda').classList.toggle('qx-show-columns');
+   columns.setAttribute('aria-pressed',String(on));columns.textContent=on?'Menos columnas':'Más columnas';
+  };
   $('programCalendarButton').onclick=()=>{
    if(!$('programCalendar').hidden){closeCalendar();return}
    const day=$('date').value;if(!day)return;

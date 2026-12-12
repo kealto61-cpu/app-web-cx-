@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const P = { schema: null, schemaVersion: null, config: null, configVersion: null, episodes: [], queue: [], submodule: 'calls', detail: null, guides: [], dictionary: [], escalations: [], initialized: false, configField: null };
+  const P = { schema: null, schemaVersion: null, config: null, configVersion: null, queue: [], submodule: 'calls', detail: null, guides: [], dictionary: [], escalations: [], initialized: false, configField: null };
   const q = id => document.getElementById(id);
   const safe = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const user = () => typeof state !== 'undefined' ? state.session || {} : {};
@@ -9,7 +9,10 @@
   const canConfigure = () => (typeof isSuperAdmin === 'function' && isSuperAdmin()) || String(user().role || '').toUpperCase() === 'SUPERADMIN' || can('PASP_CONFIGURAR') || can('*');
   const canCoordinate = () => admin() || can('PASP_COORDINACION_GESTIONAR') || can('COORDINACION_GESTIONAR');
   const canSafety = () => admin() || can('PASP_SEGURIDAD_GESTIONAR') || can('SEGURIDAD_PACIENTE_GESTIONAR');
-  const canCall = () => admin() || can('CUIDADOS_POSTOP');
+  const canCall = () => admin() || can('CUIDADOS_POSTOP') || can('PASP_LLAMADAS_REGISTRAR');
+  const canReadCare = () => admin() || can('CUIDADOS_POSTOP');
+  const canReadIndicators = () => canReadCare() || canReadCoordination();
+  const canDownload = () => admin() || can('DESCARGAS');
   const canReadCoordination = () => canCoordinate() || canSafety() || can('COORDINACION_VER');
   const actorName = () => user().user?.name || user().user?.nombre || user().name || user().nombre || user().username || 'Profesional autenticado';
   const send = (url, body) => request(url, { method: 'POST', body: JSON.stringify(body) });
@@ -57,7 +60,7 @@
   function close(id = 'paspModal') { q(id)?.classList.remove('show'); }
   function message(text, error = false) { modal(error ? 'No se pudo completar' : 'Seguimiento postoperatorio', notice(text, error ? 'pasp-danger' : 'pasp-success'), '', 'paspMessageModal'); }
   async function ensureSchema() {
-    if (!P.schema) { const response = await request('/api/pasp/schema'); P.schema = response.schema || response; const settings=await request('/api/pasp/config');P.config=settings.config||{};P.configVersion=settings.version;P.schema.urgentSafety={...P.schema.urgentSafety,...P.config.urgentSafety}; }
+    if (!P.schema) { const response = await request(canConfigure()?'/api/pasp/schema':'/api/pasp/call-form'); P.schema = response.schema || response; const settings=await request('/api/pasp/config');P.config=settings.config||{};P.configVersion=settings.version;P.schema.urgentSafety={...P.schema.urgentSafety,...P.config.urgentSafety}; }
     let directory=q('paspEscalationDirectory');if(!directory){directory=document.createElement('datalist');directory.id='paspEscalationDirectory';document.body.appendChild(directory);}directory.innerHTML=(P.config?.escalationDirectory||[]).map(item=>'<option value="'+safe(item.recipient)+'">'+safe(item.area+' · '+item.role)+'</option>').join('');
     return P.schema;
   }
@@ -71,7 +74,7 @@
     tabs.innerHTML='<button type="button" class="btn active" id="paspCallsTab" role="tab" aria-selected="true" aria-controls="paspWorkspace" data-pasp="submodule" data-tab="calls">Seguimiento de llamadas</button><button type="button" class="btn soft" id="paspCareTab" role="tab" aria-selected="false" aria-controls="paspCare" data-pasp="submodule" data-tab="care">Cuidados POP</button>';
     hero.after(tabs);
     const node = document.createElement('section'); node.id = 'paspWorkspace'; node.className = 'pasp-workspace pasp-submodule';node.setAttribute('role','tabpanel');node.setAttribute('aria-labelledby','paspCallsTab');
-    node.innerHTML = notice('MODO DE PRUEBA: los pacientes y las llamadas usan exclusivamente datos ficticios. No ingrese datos reales.', 'pasp-simulation') + '<h3>Pacientes pendientes de llamada</h3><p>Lista por cirugía realizada. Incluye pacientes sin ficha de seguimiento; la ficha se crea al iniciar la primera llamada. La fecha superior de la aplicación no limita esta lista.</p><div class="metrics" id="popMetrics"></div><div class="pasp-toolbar"><label class="pasp-search">Buscar paciente<input id="paspSearch" type="search" placeholder="Nombre, documento, teléfono, código o procedimiento"></label><label>Mostrar<select id="paspQueueFilter"><option value="PENDIENTES">Todos los pendientes</option><option value="SIN_LLAMAR">Sin ninguna llamada</option><option value="HOY">Pendientes para hoy</option><option value="VENCIDA">Llamadas vencidas</option><option value="PROXIMA">Próximas llamadas</option><option value="COMPLETADO">Sin llamadas pendientes</option><option value="TODOS">Todos los pacientes</option></select></label><button class="btn soft" data-pasp="refresh">Actualizar</button><button class="btn soft" data-pasp="export">Descargar matriz PASP</button><button class="btn soft" data-pasp="new-episode">Registrar otra cirugía realizada</button></div><details class="pasp-filter-panel"><summary>Más filtros: fechas, especialidad y contacto</summary><div class="pasp-filter-grid"><label>Especialidad<select id="paspSpecialty"><option value="">Todas</option></select></label><label>Estado del episodio<select id="paspStatus"><option value="">Todos</option><option>Abierto</option><option>En seguimiento</option><option>Pendiente de asistir a cita</option><option>Cerrado</option></select></label><label>Llamada pendiente<select id="paspCallNumber"><option value="">Todas</option><option value="1">Primera llamada</option><option value="2">Segunda llamada</option><option value="3">Tercera llamada</option></select></label><label>Último contacto<select id="paspContactFilter"><option value="">Todos</option><option value="SIN_CONTACTO">Sin llamadas registradas</option>' + ['Sí','No','No contesta','Número errado','Buzón','No aplica','Hospitalizado','Fallecido'].map(v=>'<option>'+safe(v)+'</option>').join('') + '</select></label><label>Cirugía desde<input type="date" id="paspSurgeryFrom"></label><label>Cirugía hasta<input type="date" id="paspSurgeryTo"></label><label>Llamada programada desde<input type="date" id="paspDueFrom"></label><label>Llamada programada hasta<input type="date" id="paspDueTo"></label></div><button class="btn soft" data-pasp="clear-filters">Limpiar filtros</button></details><div id="paspLoading" role="status"></div><p id="paspQueueSummary" role="status" aria-live="polite"></p><div id="paspEpisodeList" class="pasp-episode-list" tabindex="0" role="region" aria-label="Lista de pacientes y llamadas"></div>';
+    node.innerHTML = notice('MODO DE PRUEBA: los pacientes y las llamadas usan exclusivamente datos ficticios. No ingrese datos reales.', 'pasp-simulation') + '<h3>Llamadas postoperatorias</h3><div class="metrics" id="popMetrics"></div><div class="pasp-toolbar"><label class="pasp-search">Buscar paciente<input id="paspSearch" type="search" placeholder="Nombre, documento, teléfono, código o procedimiento"></label><label>Mostrar<select id="paspQueueFilter"><option value="HASTA_HOY">Pendientes al día de hoy</option><option value="TODOS">Todos los pacientes</option><option value="HOY">Programadas solo para hoy</option><option value="VENCIDA">Llamadas vencidas</option><option value="PENDIENTES">Todos los pendientes</option><option value="PROXIMA">Próximas llamadas</option><option value="SIN_LLAMAR">Sin ninguna llamada</option><option value="COMPLETADO">Sin llamadas pendientes</option></select></label><button class="btn soft" data-pasp="refresh">Actualizar</button><button class="btn soft" data-pasp="export">Descargar matriz PASP</button><button class="btn soft" data-pasp="new-episode">Registrar otra cirugía realizada</button></div><details class="pasp-filter-panel"><summary>Más filtros: fechas, especialidad y contacto</summary><div class="pasp-filter-grid"><label>Especialidad<select id="paspSpecialty"><option value="">Todas</option></select></label><label>Estado del episodio<select id="paspStatus"><option value="">Todos</option><option>Abierto</option><option>En seguimiento</option><option>Pendiente de asistir a cita</option><option>Cerrado</option></select></label><label>Llamada pendiente<select id="paspCallNumber"><option value="">Todas</option><option value="1">Primera llamada</option><option value="2">Segunda llamada</option><option value="3">Tercera llamada</option></select></label><label>Último contacto<select id="paspContactFilter"><option value="">Todos</option><option value="SIN_CONTACTO">Sin llamadas registradas</option>' + ['Sí','No','No contesta','Número errado','Buzón','No aplica','Hospitalizado','Fallecido'].map(v=>'<option>'+safe(v)+'</option>').join('') + '</select></label><label>Cirugía desde<input type="date" id="paspSurgeryFrom"></label><label>Cirugía hasta<input type="date" id="paspSurgeryTo"></label><label>Llamada programada desde<input type="date" id="paspDueFrom"></label><label>Llamada programada hasta<input type="date" id="paspDueTo"></label></div><button class="btn soft" data-pasp="clear-filters">Limpiar filtros</button></details><div id="paspLoading" role="status"></div><p id="paspQueueSummary" role="status" aria-live="polite"></p><div id="paspEpisodeList" class="pasp-episode-list" tabindex="0" role="region" aria-label="Lista de pacientes y llamadas"></div>';
     tabs.after(node);
     const coordination = q('coord-seguridad');
     if (coordination && !q('paspEscalationPanel')) { const panel = document.createElement('section'); panel.className = 'panel pasp-workspace'; panel.id = 'paspEscalationPanel'; panel.innerHTML = '<h3>Hallazgos PASP y Seguridad del Paciente</h3>' + notice('Una alerta ayuda a valorar la ruta; no confirma una notificación ni un evento adverso.') + '<div class="pasp-toolbar"><select id="paspEscalationFilter"><option value="">Todos los estados</option>' + ['NUEVO', 'RECIBIDO', 'EN_ANALISIS', 'EN_GESTION', 'REESCALADO', 'RESUELTO', 'CERRADO'].map(v => '<option>' + v + '</option>').join('') + '</select><button class="btn soft" data-pasp="load-escalations">Actualizar bandeja</button></div><div id="paspEscalationList"></div>'; coordination.appendChild(panel); }
@@ -87,20 +90,28 @@
   }
   async function loadPostop() {
     mount();
+    const session=user();
+    if(P.queueSession!==session){P.queue=[];P.today='';P.schema=null;P.config=null;P.queueSession=session;renderEpisodes();}
+    const canCare=canReadCare();
+    q('paspCareTab').hidden=!canCare;
+    if(!canCare&&P.submodule==='care')await switchSubmodule('calls');
+    q('paspIndicators').hidden=!canReadIndicators();
+    if(!canCare&&can('PASP_LLAMADAS_REGISTRAR'))q('view-postop').querySelector('.hero p').textContent='';
     q('paspLoading').textContent = 'Cargando episodios de prueba…';
     try {
       await ensureSchema();
-      const queue=await request('/api/pasp/call-queue');P.queue=queue.rows||[];P.episodes=P.queue.filter(e=>e.id);
+      const queue=await request('/api/pasp/call-queue');
+      if(session!==user())return;
+      if(queue.sourceKind!=='SIMULADO'||(queue.rows||[]).some(e=>e.sourceKind!=='SIMULADO'))throw Error('El servidor devolvió una lista sin marca de simulación.');
+      P.queue=queue.rows||[];P.today=queue.today||nowParts().date;
       const contact=q('paspContactFilter'),selected=contact.value;contact.innerHTML='<option value="">Todos</option><option value="SIN_CONTACTO">Sin llamadas registradas</option>'+(P.schema.lists?.['Resultado contacto']||[]).map(v=>'<option value="'+safe(v)+'">'+safe(v)+'</option>').join('');contact.value=selected;
       const specialty=q('paspSpecialty'),value=specialty.value;specialty.innerHTML='<option value="">Todas</option>'+[...new Set(P.queue.map(e=>e.specialty).filter(Boolean))].sort().map(v=>'<option value="'+safe(v)+'">'+safe(v)+'</option>').join('');specialty.value=value;
-      const real = P.episodes.some(episode => episode.sourceKind !== 'SIMULADO');
-      if (real) throw Error('El servidor devolvió episodios sin marca de simulación. No se mostrarán en el entorno de prueba.');
       renderEpisodes();
       const metrics = q('popMetrics');
-      if(metrics)metrics.innerHTML=[['Sin ninguna llamada',P.queue.filter(e=>e.followup.neverCalled&&e.followup.pending).length],['Pendientes hoy',P.queue.filter(e=>e.followup.queueStatus==='HOY').length],['Llamadas vencidas',P.queue.filter(e=>e.followup.queueStatus==='VENCIDA').length],['Próximas llamadas',P.queue.filter(e=>e.followup.queueStatus==='PROXIMA').length]].map(([name,value])=>metric(name,value)).join('');
+      if(metrics)metrics.innerHTML=[['Sin ninguna llamada',P.queue.filter(e=>e.followup.neverCalled&&e.followup.pending).length],['Programadas hoy',P.queue.filter(e=>e.followup.queueStatus==='HOY').length],['Llamadas vencidas',P.queue.filter(e=>e.followup.queueStatus==='VENCIDA').length],['Próximas llamadas',P.queue.filter(e=>e.followup.queueStatus==='PROXIMA').length]].map(([name,value])=>metric(name,value)).join('');
       q('paspLoading').textContent = '';
-      await loadIndicators();
-    } catch (error) { q('paspLoading').textContent = 'No fue posible cargar el seguimiento.'; message(error.message, true); }
+      if(canReadIndicators())await loadIndicators();
+    } catch (error) { if(session===user()){q('paspLoading').textContent = 'No fue posible cargar el seguimiento.'; message(error.message, true);} }
   }
   async function allEpisodes() {
     const result = []; const seen = new Set(); const limit = 250;
@@ -120,7 +131,7 @@
     if((from&&to&&from>to)||(dueFrom&&dueTo&&dueFrom>dueTo)){q('paspQueueSummary').textContent='La fecha Desde no puede ser posterior a Hasta.';q('paspEpisodeList').innerHTML='';return;}
     const items=P.queue.filter(e=>{
       const f=e.followup,date=f.nextScheduledDate;
-      return (mode==='TODOS'||mode==='PENDIENTES'&&f.pending||mode==='SIN_LLAMAR'&&f.neverCalled&&f.pending||mode===f.queueStatus)
+      return (mode==='TODOS'||mode==='HASTA_HOY'&&f.pending&&['VENCIDA','HOY'].includes(f.queueStatus)||mode==='PENDIENTES'&&f.pending||mode==='SIN_LLAMAR'&&f.neverCalled&&f.pending||mode===f.queueStatus)
         &&(!status||(status==='Cerrado'?String(e.caseStatus).startsWith('Cerrado'):e.caseStatus===status))&&(!specialty||e.specialty===specialty)&&(!number||f.nextNumber===Number(number))
         &&(!contact||(contact==='SIN_CONTACTO'?f.neverCalled:e.lastContactResult===contact))&&(!from||e.surgeryDate>=from)&&(!to||e.surgeryDate<=to)&&(!dueFrom||date&&date>=dueFrom)&&(!dueTo||date&&date<=dueTo)
         &&normSearch([e.patientName,e.documentNumber,e.phone,e.paspCode,e.procedure,e.specialist].join(' ')).includes(term);
@@ -133,7 +144,7 @@
       if(slot.number===3&&!slot.scheduledDate)return (e.followup.slots[1].recorded&&e.followup.queueStatus!=='CERRADO'&&canCall()?'<button class="btn soft" data-pasp="queue-plan"'+data+'>Programar 3ª llamada</button>':'<span class="muted">Según necesidad</span>');
       return '<button class="btn'+(slot.enabled?'':' soft')+'" data-pasp="queue-call"'+data+(slot.enabled&&canCall()?'':' disabled')+'>'+slot.number+'ª llamada</button>'+date+(slot.number===2&&!slot.enabled&&!slot.recorded?'<small>Se habilita tras guardar la primera</small>':'')+(slot.number===3&&slot.enabled&&canCall()?'<button class="btn soft pasp-replan" data-pasp="queue-plan"'+data+'>Reprogramar</button>':'');
     }
-    q('paspQueueSummary').textContent=items.length+' de '+P.queue.length+' pacientes · ordenados por vencimiento y fecha programada.';
+    q('paspQueueSummary').textContent=items.length+' de '+P.queue.length+' pacientes'+(mode==='HASTA_HOY'&&P.today?' · Hasta '+P.today+' (incluye vencidas)':'');
     q('paspEpisodeList').innerHTML=items.length?'<table class="pasp-call-table"><thead><tr><th scope="col">Paciente / documento</th><th scope="col">Procedimiento / especialidad</th><th scope="col">Cirugía / teléfono</th><th scope="col">Cita POP</th><th scope="col">1ª llamada</th><th scope="col">2ª llamada</th><th scope="col">3ª llamada</th><th scope="col">Pendiente / ficha</th></tr></thead><tbody>'+items.map(e=>'<tr><td><strong>'+safe(e.patientName)+'</strong><small>'+safe(e.documentNumber)+'</small><small>'+safe(e.paspCode||'Sin ficha de seguimiento')+'</small></td><td>'+safe(e.procedure)+'<small>'+safe(e.specialty)+'</small><small>'+safe(e.specialist)+'</small></td><td>'+safe(e.surgeryDate)+'<small>'+safe(e.phone||'Sin teléfono registrado')+'</small></td><td>'+safe(e.appointment?.date||'Sin fecha')+'<small>'+safe(e.appointment?.time||'')+'</small></td>'+e.followup.slots.map(slot=>'<td>'+slotCell(e,slot)+'</td>').join('')+'<td><span class="pasp-badge pasp-due-'+safe(e.followup.queueStatus.toLowerCase())+'">'+safe(labels[e.followup.queueStatus])+'</span>'+ (e.id?'<button class="btn soft" data-pasp="detail" data-id="'+safe(e.id)+'">Ver ficha e historial</button>':'')+'</td></tr>').join('')+'</tbody></table>':'<div class="empty">Sin pacientes para los filtros seleccionados.</div>';
   }
   async function switchSubmodule(tab){
@@ -141,7 +152,7 @@
     for(const [id,selected] of [['paspCareTab',care],['paspCallsTab',!care]]){const button=q(id);button.classList.toggle('active',selected);button.classList.toggle('soft',!selected);button.setAttribute('aria-selected',String(selected));}
     if(care&&typeof searchCareGuides==='function')await searchCareGuides('staff');
   }
-  function clearFilters(){for(const id of ['paspSearch','paspStatus','paspSpecialty','paspCallNumber','paspContactFilter','paspSurgeryFrom','paspSurgeryTo','paspDueFrom','paspDueTo'])q(id).value='';q('paspQueueFilter').value='PENDIENTES';renderEpisodes();}
+  function clearFilters(){for(const id of ['paspSearch','paspStatus','paspSpecialty','paspCallNumber','paspContactFilter','paspSurgeryFrom','paspSurgeryTo','paspDueFrom','paspDueTo'])q(id).value='';q('paspQueueFilter').value='HASTA_HOY';renderEpisodes();}
   async function queueAction(element,action){
     const e=P.queue.find(e=>e.rowKey===element.dataset.id);if(!e)throw Error('Actualice la lista de pacientes.');
     let id=e.id;
@@ -170,18 +181,19 @@
       for(const [key,value] of Object.entries(values)){const element=form.elements.namedItem(key);if(element){if(element.type==='checkbox')element.checked=value===true;else element.value=value||''}}
     });
   }
-  function displayCall(call) {
-    return '<details class="pasp-history-entry"><summary>Llamada ' + safe(call.number) + ' · ' + safe(call.realDate || call.occurredAt || '') + ' ' + safe(call.time || '') + ' · ' + safe(call.contactResult) + '</summary><p><b>ID de ficha:</b> ' + safe(call.id) + '</p><p><b>Profesional:</b> ' + safe(call.professional || call.actorName) + '</p><p><b>Hallazgo:</b> ' + safe(call.classification || 'Sin valoración registrada') + '</p><p><b>Conducta:</b> ' + safe(call.conduct || '') + '</p><p class="pasp-pre">' + safe(call.observations) + '</p><dl>' + Object.entries(call.clinical || {}).map(([key, value]) => '<dt>' + safe(clinicalLabel(key)) + '</dt><dd>' + safe(value) + '</dd>').join('') + '</dl>' + (call.extra?.educationProvided ? '<p><b>Educación:</b> ' + safe(call.extra.educationProvided) + '</p>' : '') + (call.extra?.safetyInstruction ? notice(call.extra.safetyInstruction, 'pasp-danger') : '') + '<button class="btn soft" data-pasp="call-record" data-id="' + safe(call.id) + '">Abrir ficha individual</button></details>';
+  function displayCall(call, individual=false) {
+    return '<details class="pasp-history-entry"'+(individual?' open':'')+'><summary>Llamada ' + safe(call.number) + ' · ' + safe(call.realDate || call.occurredAt || '') + ' ' + safe(call.time || '') + ' · ' + safe(call.contactResult) + '</summary><p><b>ID de ficha:</b> ' + safe(call.id) + '</p><p><b>Profesional:</b> ' + safe(call.professional || call.actorName) + '</p><p><b>Hallazgo:</b> ' + safe(call.classification || 'Sin valoración registrada') + '</p><p><b>Conducta:</b> ' + safe(call.conduct || '') + '</p><p class="pasp-pre">' + safe(call.observations) + '</p><dl>' + Object.entries(call.clinical || {}).map(([key, value]) => '<dt>' + safe(clinicalLabel(key)) + '</dt><dd>' + safe(value) + '</dd>').join('') + '</dl>' + (call.extra?.educationProvided ? '<p><b>Educación:</b> ' + safe(call.extra.educationProvided) + '</p>' : '') + (call.extra?.safetyInstruction ? notice(call.extra.safetyInstruction, 'pasp-danger') : '') + (individual?'':'<button class="btn soft" data-pasp="call-record" data-id="' + safe(call.id) + '">Abrir ficha individual</button>')+'</details>';
   }
   function clinicalLabel(key) { const f = (P.schema?.fields || []).find(item => item.id.endsWith('.clinical.' + key)) || P.schema?.forms?.call?.additionalClinicalFields?.find(item => item.id === 'clinical.' + key); return f?.label?.replace(/ [12]$/, '') || key; }
   async function openDetail(id) {
-    const data = await request('/api/pasp/episodes/' + encodeURIComponent(id));
-    P.detail = data.episode || data;
-    if (P.detail.sourceKind !== 'SIMULADO') throw Error('Esta ficha no está marcada como simulada y no se abrirá.');
+    const session = user(), data = await request('/api/pasp/episodes/' + encodeURIComponent(id));
+    const episode = data.episode || data;
+    if (episode.sourceKind !== 'SIMULADO' || session !== user()) throw Error('Esta ficha no está disponible en la sesión activa de simulación.');
+    P.detail = episode; P.detailSession = session;
     const e = P.detail; const calls = e.calls || []; const next = calls.length ? Math.max(...calls.map(c => Number(c.number) || 0)) + 1 : 1;
     const closed=String(e.caseStatus||'').startsWith('Cerrado')||e.patientStatus==='Fallecido';
     const buttons=(canCall()&&!closed?(next<=2||next===3&&e.call3?.scheduledDate?'<button class="btn" data-pasp="new-call" data-number="'+next+'">Registrar '+next+'ª llamada</button>':'')+(next===3?'<button class="btn soft" data-pasp="plan-third">'+(e.call3?.scheduledDate?'Reprogramar':'Programar')+' 3ª llamada</button>':''):'')+(canCoordinate()?'<button class="btn soft" data-pasp="coordination">Gestionar Coordinación</button>':'');
-    modal('Ficha: ' + e.patientName, notice('Episodio y llamadas ficticios · ' + e.paspCode, 'pasp-simulation') + '<div class="pasp-detail-summary"><p><b>Procedimiento:</b> ' + safe(e.procedure) + '</p><p><b>Cirugía:</b> ' + safe(e.surgeryDate) + ' · <b>Especialista:</b> ' + safe(e.specialist) + '</p><p><b>Cita POP:</b> ' + safe(e.appointment?.date || 'Sin fecha') + ' ' + safe(e.appointment?.time || '') + ' · ' + safe(e.appointment?.status || 'Pendiente') + '</p><p><b>Primera llamada:</b> ' + safe(e.call1?.scheduledDate || e.firstCallScheduledDate || e.scheduledFirstCall || e.scheduledCalls?.first || 'Sin fecha') + ' · <b>Segunda:</b> ' + safe(e.call2?.scheduledDate || e.secondCallScheduledDate || e.scheduledSecondCall || e.scheduledCalls?.second || 'Sin fecha') + '</p><p><b>Tercera llamada:</b> '+safe(e.call3?.scheduledDate||'No requerida / sin programación')+' '+safe(e.call3?.scheduledTime||'')+'</p></div><div class="pasp-toolbar">' + buttons + '</div><h4>Historial de llamadas e intentos</h4>' + (calls.map(displayCall).join('') || '<div class="empty">Todavía no hay llamadas registradas.</div>') + '<h4>Eventos y trazabilidad</h4><div class="pasp-history">' + ((e.history || []).map(item => '<p><b>' + safe(item.eventType || item.action || item.type) + '</b> · ' + safe(item.timestamp || item.recordedAt || item.occurredAt || item.createdAt) + ' · ' + safe(item.author || item.actorName || item.actorId) + (item.reason ? ' · ' + safe(item.reason) : '') + '</p>').join('') || '<p>Sin eventos adicionales.</p>') + '</div>');
+    modal('Ficha: ' + e.patientName, notice('Episodio y llamadas ficticios · ' + e.paspCode, 'pasp-simulation') + '<div class="pasp-detail-summary"><p><b>Procedimiento:</b> ' + safe(e.procedure) + '</p><p><b>Cirugía:</b> ' + safe(e.surgeryDate) + ' · <b>Especialista:</b> ' + safe(e.specialist) + '</p><p><b>Cita POP:</b> ' + safe(e.appointment?.date || 'Sin fecha') + ' ' + safe(e.appointment?.time || '') + ' · ' + safe(e.appointment?.status || 'Pendiente') + '</p><p><b>Primera llamada:</b> ' + safe(e.call1?.scheduledDate || e.firstCallScheduledDate || e.scheduledFirstCall || e.scheduledCalls?.first || 'Sin fecha') + ' · <b>Segunda:</b> ' + safe(e.call2?.scheduledDate || e.secondCallScheduledDate || e.scheduledSecondCall || e.scheduledCalls?.second || 'Sin fecha') + '</p><p><b>Tercera llamada:</b> '+safe(e.call3?.scheduledDate||'No requerida / sin programación')+' '+safe(e.call3?.scheduledTime||'')+'</p></div><div class="pasp-toolbar">' + buttons + '</div><h4>Historial de llamadas e intentos</h4>' + (calls.map(call=>displayCall(call)).join('') || '<div class="empty">Todavía no hay llamadas registradas.</div>') + '<h4>Eventos y trazabilidad</h4><div class="pasp-history">' + ((e.history || []).map(item => '<p><b>' + safe(item.eventType || item.action || item.type) + '</b> · ' + safe(item.timestamp || item.recordedAt || item.occurredAt || item.createdAt) + ' · ' + safe(item.author || item.actorName || item.actorId) + (item.reason ? ' · ' + safe(item.reason) : '') + '</p>').join('') || '<p>Sin eventos adicionales.</p>') + '</div>');
   }
   function callFormFields(number) {
     const stage = number > 1 ? 'call2' : 'call1';
@@ -290,14 +302,14 @@
     const csv = '\uFEFF' + [headers, ...projected].map(row => row.map(csvCell).join(';')).join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = 'Matriz-PASP-SIMULADA-' + nowParts().date + '.csv'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
-  async function loadPaspConfiguration() {
+  async function loadPaspConfiguration(tab = 'fields') {
     mount(); await ensureSchema();
     if (!canConfigure()) throw Error('La configuración requiere permiso administrativo.');
     const [config, guides, dictionary, schemaConfig] = await Promise.all([request('/api/pasp/config'), request('/api/pasp/care-guides?all=1'), request('/api/pasp/dictionary'), request('/api/pasp/config?scope=SCHEMA')]);
     P.schema = schemaConfig.config || P.schema; P.schemaVersion = schemaConfig.version;
     P.config = config.config || {}; P.configVersion = config.version; P.guides = guides.rows || []; P.dictionary = dictionary.rows || [];
     if (q('paspConfigSummary')) q('paspConfigSummary').textContent = (P.schema.fields?.length || 0) + ' campos · ' + P.guides.length + ' guías · ' + P.dictionary.length + ' términos y alias.';
-    renderConfiguration();
+    renderConfiguration(tab);
   }
   function fieldConfigList() { return [...(P.schema.fields || []),...(P.schema.forms?.call?.additionalClinicalFields || [])]; }
   function renderConfiguration(tab = 'fields') {
@@ -331,9 +343,21 @@
     P.config = data.config || config; P.configVersion = data.version; P.schema = null; await ensureSchema();
   }
   function renderGuidesConfig() {
-    const options = [{ id: '', title: 'Crear nueva guía' }, ...P.guides];
-    q('paspConfigContent').innerHTML = '<label class="pasp-field"><span>Guía educativa</span><select id="paspGuideSelect">' + options.map(g => '<option value="' + safe(g.id || g['ID FICHA'] || '') + '">' + safe(g.title || g.TITULO || g.titulo || '') + '</option>').join('') + '</select></label><div id="paspGuideEditor"></div>';
-    q('paspGuideSelect').addEventListener('change', renderGuideEditor); renderGuideEditor();
+    q('paspConfigContent').innerHTML = '<div class="qx-catalog-tools"><label class="pasp-field"><span>Buscar guía</span><input id="paspGuideSearch" type="search" placeholder="Título, procedimiento o tema"></label><label class="pasp-field"><span>Guía</span><select id="paspGuideSelect"></select></label><button type="button" id="paspGuideNew" class="btn soft">Nueva guía</button></div><div id="paspGuideEditor"></div>';
+    const search=q('paspGuideSearch'),select=q('paspGuideSelect');
+    function options(selected=''){
+      const query=normSearch(search.value);
+      select.replaceChildren(new Option('Seleccione o cree una guía',''));
+      for(const guide of P.guides){
+        const id=String(guide.id||guide['ID FICHA']||''),title=guide.title||guide.TITULO||guide.titulo||'Sin título';
+        if(id&&(id===selected||normSearch([title,asLines(guide.procedures||guide.PROCEDIMIENTOS),asLines(guide.topics||guide.TEMAS)].join(' ')).includes(query)))select.add(new Option(title,id));
+      }
+      select.value=selected;
+    }
+    options();
+    search.oninput=()=>options(select.value);
+    select.onchange=()=>{if(select.value)renderGuideEditor();else q('paspGuideEditor').replaceChildren()};
+    q('paspGuideNew').onclick=()=>{select.value='';renderGuideEditor();q('paspGuideForm').querySelector('input[name="title"]')?.focus()};
   }
   function guideValue(guide, key, alternative) { return guide[key] ?? guide[alternative] ?? ''; }
   function asLines(value) { return Array.isArray(value) ? value.join('\n') : String(value || '').replace(/;/g, '\n'); }
@@ -377,9 +401,27 @@
   }
   function openCallRecord(id) {
     const call = P.detail?.calls?.find(item => item.id === id); if (!call) throw Error('No se encontró la ficha individual de esta llamada.');
-    modal('Ficha individual de llamada ' + call.number, notice('ID de ficha: ' + call.id + '. Registro original inmutable; las revisiones se agregan como adendas.', 'pasp-simulation') + displayCall(call) + '<h4>Información adicional</h4><dl>' + Object.entries(call.extra || {}).filter(([key]) => key !== 'details').map(([key, value]) => '<dt>' + safe(extraLabel(key)) + '</dt><dd class="pasp-pre">' + safe(typeof value === 'boolean' ? (value ? 'Sí' : 'No') : value) + '</dd>').join('') + '</dl><div class="pasp-history">' + (call.addenda || []).map(item => '<article><b>Adenda · ' + safe(item.recordedAt || item.createdAt) + '</b><p>' + safe(item.actorName || item.actorId) + '</p><p class="pasp-pre">' + safe(item.content) + '</p><p>Motivo: ' + safe(item.reason) + '</p></article>').join('') + '</div>' + (canCall() || canCoordinate() ? '<button class="btn" data-pasp="new-addendum" data-id="' + safe(call.id) + '">Agregar adenda de revisión</button>' : ''));
+    modal('Ficha individual de llamada ' + call.number, notice('ID de ficha: ' + call.id + '. Registro original inmutable; las revisiones se agregan como adendas.', 'pasp-simulation') + displayCall(call,true) + '<h4>Información adicional</h4><dl>' + Object.entries(call.extra || {}).filter(([key]) => key !== 'details').map(([key, value]) => '<dt>' + safe(extraLabel(key)) + '</dt><dd class="pasp-pre">' + safe(typeof value === 'boolean' ? (value ? 'Sí' : 'No') : value) + '</dd>').join('') + '</dl><div class="pasp-history">' + (call.addenda || []).map(item => '<article><b>Adenda · ' + safe(item.recordedAt || item.createdAt) + '</b><p>' + safe(item.actorName || item.actorId) + '</p><p class="pasp-pre">' + safe(item.content) + '</p><p>Motivo: ' + safe(item.reason) + '</p></article>').join('') + '</div>' + (canDownload()&&call.sourceKind==='SIMULADO'?'<button type="button" class="btn soft" data-pasp="export-call" data-id="'+safe(call.id)+'">Descargar esta llamada (CSV)</button>':'') + (canCall() || canCoordinate() ? '<button class="btn" data-pasp="new-addendum" data-id="' + safe(call.id) + '">Agregar adenda de revisión</button>' : ''));
   }
   function extraLabel(key) { const labels = { identityVerified: 'Identidad verificada', authorizationConfirmed: 'Autorización confirmada', respondent: 'Persona que aportó información', contactMedium: 'Medio institucional', communicationBarrier: 'Barrera y apoyo', educationProvided: 'Educación reforzada', teachBack: 'Verificación de comprensión', medicationAccess: 'Acceso a medicamentos', deviceDetails: 'Dispositivos', safetyInstruction: 'Orientación urgente', recordedInClinicalRecord: 'Registro en historia clínica / SAFIX' }; return labels[key] || key; }
+  function exportCall(id) {
+    if(!canDownload())throw Error('No tiene permiso para descargar fichas de llamada.');
+    const episode=P.detail,call=episode?.calls?.find(item=>item.id===id);
+    if(P.detailSession!==user()||episode?.sourceKind!=='SIMULADO'||call?.sourceKind!=='SIMULADO')throw Error('Abra una ficha individual de la sesión activa de simulación.');
+    const rows=[['Sección','Campo','Valor'],['Ficha','Origen','SIMULADO']];
+    const fields=(section,entries)=>{for(const [label,value] of entries)if(value!==undefined&&value!==null&&value!=='')rows.push([section,label,typeof value==='boolean'?(value?'Sí':'No'):value]);};
+    fields('Identificación',[['Código PASP',episode.paspCode],['Paciente',episode.patientName],['Documento',episode.documentNumber],['Cirugía',episode.surgeryDate],['Procedimiento',episode.procedure],['Especialidad',episode.specialty]]);
+    fields('Llamada',[['ID de ficha',call.id],['Número',call.number],['Fecha programada',call.scheduledDate],['Fecha real',call.realDate],['Hora',call.time],['Motivo de registro en fecha distinta',call.realDateReason],['Registrada el',call.recordedAt],['Profesional',call.professional||call.actorName],['Usuario',call.recordedBy],['Contacto',call.contactResult],['Hallazgo',call.classification],['Conducta',call.conduct],['Observaciones',call.observations],['Cita POP',call.citationDate],['Asistencia a cita',call.appointmentAttendance],['Retiro de puntos',call.stitchesRemoved],['Evaluación de herida',call.woundReviewed],['Responsable de escalamiento',call.escalationResponsible],['Fecha de escalamiento',call.escalationDate]]);
+    fields('Valoración',Object.entries(call.clinical||{}).map(([key,value])=>[clinicalLabel(key),value]));
+    fields('Información adicional',Object.entries(call.extra||{}).filter(([key])=>key!=='details').map(([key,value])=>[extraLabel(key),value]));
+    fields('Detalle adicional',Object.entries(call.extra?.details||{}));
+    for(const [index,item] of (call.addenda||[]).entries())fields('Adenda '+(index+1),[['Fecha',item.recordedAt||item.createdAt],['Autor',item.actorName||item.actorId],['Contenido',item.content],['Motivo',item.reason]]);
+    const csvCell=value=>'"'+String(value??'').replace(/^(?=[\s\u200b\uFEFF]*[=+@-])|^(?=[\t\r\n])/,"'").replace(/"/g,'""')+'"';
+    const csv='\uFEFF'+rows.map(row=>row.map(csvCell).join(';')).join('\r\n');
+    const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),link=document.createElement('a');
+    const code=String(episode.paspCode||'SIM-PASP').replace(/[^A-Za-z0-9_-]/g,'').slice(0,64);
+    link.href=url;link.download=code+'-llamada-'+Number(call.number)+'-SIMULADA.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+  }
   async function indicatorData(from, to) {
     const result = await request('/api/pasp/indicators?from=' + encodeURIComponent(from || '') + '&to=' + encodeURIComponent(to || ''));
     if (result.sourceKind !== 'SIMULADO') throw Error('Los indicadores deben usar únicamente datos ficticios.');
@@ -405,7 +447,7 @@
     target.innerHTML = '<h3>Productividad de llamadas por enfermero jefe / profesional</h3><p>Fecha real de la llamada: ' + safe(from) + ' a ' + safe(to) + '. Incluye cirugías de meses anteriores. Responsable: usuario que registró la ficha.</p><p>' + safe(data.totals.attempts) + ' fichas · ' + safe(data.totals.effectiveContacts) + ' contactos efectivos · ' + safe(data.totals.unassignedAttempts) + ' fichas sin responsable verificable.</p><div class="table-wrap"><table style="min-width:1000px"><thead><tr><th>Enfermero jefe / profesional</th><th>Usuario</th><th>Fichas / intentos</th><th>Contactos efectivos</th><th>Sin contacto efectivo</th><th>Pacientes contactados distintos</th><th>Episodios trabajados</th><th>Primera llamada</th><th>Segunda llamada</th><th>Adicionales</th><th>Contacto efectivo (%)</th></tr></thead><tbody>' + (rows.map(row => '<tr>' + [row.professional,row.user || 'Sin usuario verificable',row.attempts,row.effectiveContacts,row.withoutEffectiveContact,row.patientsContacted,row.episodesWorked,row.firstCalls,row.secondCalls,row.additionalCalls,row.contactRate == null ? 'No evaluable' : row.contactRate + '%'].map(value => '<td>' + safe(value) + '</td>').join('') + '</tr>').join('') || '<tr><td colspan="11">Sin llamadas en este período.</td></tr>') + '</tbody></table></div><details><summary>Cómo se calcula la productividad</summary>' + data.notes.map(note => '<p>' + safe(note) + '</p>').join('') + '</details>' + (can('DESCARGAS') || admin() ? '<button class="btn soft" data-pasp="indicators-export" data-id="PRODUCTIVIDAD_ENFERMERIA">Descargar productividad CSV</button>' : '');
   }
   async function loadIndicators() {
-    if (!q('paspIndicatorStatus')) return;
+    if (!q('paspIndicatorStatus')||!canReadIndicators()) return;
     q('paspIndicatorStatus').textContent = 'Calculando indicadores…';
     const from=q('paspIndicatorsFrom').value,to=q('paspIndicatorsTo').value,session=user(),readId=P.indicatorReadId=(P.indicatorReadId||0)+1;
     const data = await indicatorData(from,to);
@@ -457,6 +499,7 @@
     if (action === 'load-escalations') await loadPaspEscalations();
     if (action === 'escalation') openEscalation(element.dataset.id);
     if (action === 'export') await exportMatrix();
+    if (action === 'export-call') exportCall(element.dataset.id);
     if (action === 'indicators') await loadIndicators();
     if (action === 'indicators-export') await exportIndicator(element.dataset.id);
     if (action === 'configuration') await loadPaspConfiguration();
