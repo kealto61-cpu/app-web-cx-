@@ -78,6 +78,7 @@ try{
  const portal=await request('/api/specialists/program?month='+day.slice(0,7));
  assert(portal.program.some((x:any)=>x.patient===name));
  await request('/api/board?date='+day,403);
+ await request('/api/turn-chief-options',403);
  await request('/api/specialists/cancel-request',201,{id:bid.id,reason:'Motivo ficticio'});
  as('programacion.demo');
  assert.equal((await request('/api/specialists/notifications')).total,1);
@@ -132,8 +133,12 @@ try{
  const historic=(await request('/api/patient',200,{fecha:paspDay,hora:'15:00',documento:document,paciente:name,procedimiento:procedure,qno:'QNO 1',cups:'123456',tiempoQx:'60'})).case;
  as('enfermeria.demo');
  await request('/api/case/finish',409,{id:historic.id,destino:'ALTA',jefeTurno:chief});
+ const chiefRows=(await request('/api/turn-chief-options')).rows;
+ assert.deepEqual(chiefRows.map((r:any)=>({name:r.name,job:r.job})),[{name:chief,job:'Enfermero'}]);
+ const chiefId=chiefRows[0].id;
+ await request('/api/case/move',400,{id:historic.id,destino:'PREPARACIÓN',jefeTurno:chief,jefeUsuarioId:'USR-NOEXISTE'});
  for(const state of ['PREPARACIÓN','QUIRÓFANO','RECUPERACIÓN']){
-  const x=await request('/api/case/move',200,{id:historic.id,destino:state,jefeTurno:chief});assert.equal(x.estado,state);
+  const x=await request('/api/case/move',200,{id:historic.id,destino:state,jefeTurno:'Texto ignorado',jefeUsuarioId:chiefId});assert.equal(x.estado,state);
  }
  assert.equal((await request('/api/case/finish',200,{id:historic.id,destino:'ALTA',jefeTurno:chief})).estado,'ALTA');
  const look=await request('/api/tracking?code='+encodeURIComponent(historic.token),200,undefined,false);

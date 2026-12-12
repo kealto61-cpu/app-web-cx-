@@ -1,3 +1,4 @@
+import {listTurnChiefs} from './turn-chief.ts';
 import {withDemoIdentity} from './demo-identity.ts';
 import {clinicalFileReviewSchema,enrichClinicalFileReviews} from "./clinical-file-review.ts";
 import {requiresProfessionalDocument,supportsProfileSignature,normalizeProfessionalDocument,validProfileSignature,specialistProfileSpecialty} from './user-profile-fields.ts';
@@ -856,6 +857,15 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   return localSite.run({db,raw,site,all},dispatch);
  });
  async function dispatch(){
+ async function selectedChief(input:any){
+  if(!Object.hasOwn(input,'jefeUsuarioId'))return String(input.jefeTurno||'').trim();
+  if(typeof input.jefeUsuarioId!=='string'||!/^USR-[A-Z0-9-]{1,80}$/i.test(input.jefeUsuarioId))return '';
+  return (await listTurnChiefs(sql,input.jefeUsuarioId,DB_SCHEMA))[0]?.name||'';
+ }
+ if(url.pathname==='/api/turn-chief-options'&&req.method==='GET'){
+  if(!canMoveCases(permissions))return permissionDenied('OPERACION_FLUJO');
+  return json({rows:await listTurnChiefs(sql,undefined,DB_SCHEMA)});
+ }
  if(url.pathname==='/api/cancellations/summary')return await handleCancellationModule(req,url,{sql,permissions,hasPermission,permissionDenied,json,today:safeDate(''),site:activeSite()});
  if(url.pathname==='/api/documents'||url.pathname==='/api/documents/download'){
   if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
@@ -1138,12 +1148,12 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  if(url.pathname==="/api/board"){if(!(hasPermission(permissions,"OPERACION_VER")||hasPermission(permissions,"PROGRAMACION_VER")||hasPermission(permissions,"OPERACION_FLUJO")))return permissionDenied("OPERACION_VER");const rows=await casesFor(url.searchParams.get("date")||""),config=await operationalConfig();return json({rows:await enrichClinicalFileReviews(sql,await enrichProgramPrint(sql,rows)),metrics:metrics(rows),config})}
  if(url.pathname==="/api/case/move"&&req.method==="POST"){if(!canMoveCases(permissions))return permissionDenied("OPERACION_FLUJO");
   const b=await body(req),hit=await findCase(b.id);if(!hit)return json({error:"Paciente no encontrado."},404);
-  const jefe=String(b.jefeTurno||"").trim();if(!jefe)return json({error:"Debe registrar el Jefe de turno antes de mover al paciente."},400);
+  const jefe=await selectedChief(b);if(!jefe)return json({error:"Debe registrar el Jefe de turno antes de mover al paciente."},400);
   const from=String(hit.payload["ESTADO ACTUAL"]||"PROGRAMADO").toUpperCase(),to=String(b.destino||"").toUpperCase();
   const operational=await operationalConfig(),allowed=operational.flow;
   if(!(allowed[from]||[]).includes(to))return json({error:"Transición no permitida: "+from+" → "+to},409);
   const clinical=intraoperativePatch(b,hit.payload);if(clinical.error)return json({error:clinical.error},400);
-  const patch={...clinical.patch,"ESTADO ACTUAL":to,"ENFERMERO JEFE":jefe};
+  const patch={...clinical.patch,"ESTADO ACTUAL":to,"ENFERMERO JEFE":jefe,"ID USUARIO ENFERMERO JEFE":String(b.jefeUsuarioId||"")};
   if(to==="QUIRÓFANO")patch["EN QNO"]="TRUE";
   if(from==="QUIRÓFANO"&&["RECUPERACIÓN","ALTA","HOSPITALIZACIÓN"].includes(to)){
     if(operational.intraoperativeCard.required){const error=requiredIntraoperativeError({...hit.payload,...clinical.patch});if(error)return json({error},400);}
@@ -1161,21 +1171,21 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   if(!Object.keys(clinical.patch).length)return json(mapCase(hit.payload));
   return json(await updateCase(s,b.id,clinical.patch,"REGISTRO INTRAOPERATORIO"));
  }
- if(url.pathname==="/api/case/qno"&&req.method==="POST"){if(!canMoveCases(permissions))return permissionDenied("OPERACION_FLUJO");const b=await body(req),q=String(b.qno||"").toUpperCase(),jefe=String(b.jefeTurno||"").trim();if(!jefe)return json({error:"Debe registrar el Jefe de turno."},400);const cfg=await operationalConfig();if(!cfg.qnos.includes(q))return json({error:"QNO inválido o no habilitado."},400);const id=String(b.id||""),done=await sql.begin(async(tx:any)=>{
+ if(url.pathname==="/api/case/qno"&&req.method==="POST"){if(!canMoveCases(permissions))return permissionDenied("OPERACION_FLUJO");const b=await body(req),q=String(b.qno||"").toUpperCase(),jefe=await selectedChief(b);if(!jefe)return json({error:"Debe registrar el Jefe de turno."},400);const cfg=await operationalConfig();if(!cfg.qnos.includes(q))return json({error:"QNO inválido o no habilitado."},400);const id=String(b.id||""),done=await sql.begin(async(tx:any)=>{
   const [row]=await tx.unsafe('select payload from qx_cases where case_id=$1 for update',[id]);
   if(!row)return null;
-  const stamp=nowBog(),p={...row.payload,"SALA / QNO":q,"ENFERMERO JEFE":jefe,"ÚLTIMA ACTUALIZACIÓN WEB":stamp,"USUARIO ÚLTIMO MOVIMIENTO":s.user};
+  const stamp=nowBog(),p={...row.payload,"SALA / QNO":q,"ENFERMERO JEFE":jefe,"ID USUARIO ENFERMERO JEFE":String(b.jefeUsuarioId||""),"ÚLTIMA ACTUALIZACIÓN WEB":stamp,"USUARIO ÚLTIMO MOVIMIENTO":s.user};
   await saveCasePayload(p,tx);await notifyLogisticsChange(tx,id,row.payload,p,'REPROGRAMADA');return p;
  });if(!done)return json({error:"Paciente no encontrado."},404);
  await outbox("PACIENTE",id,"CAMBIO QNO",done);await audit(s,"CAMBIO QNO","OPERACIÓN",id,q);return json(mapCase(done))}
- if(url.pathname==="/api/case/cancel"&&req.method==="POST"){if(!hasPermission(permissions,"OPERACION_GESTIONAR"))return permissionDenied("OPERACION_GESTIONAR");const b=await body(req);if(!String(b.jefeTurno||"").trim())return json({error:"Debe registrar el Jefe de turno."},400);if(!String(b.momento||"").trim()||!String(b.causa||"").trim()||!String(b.motivo||"").trim()||!String(b.atribuible||"").trim())return json({error:"Momento, motivo seleccionado, motivo específico y atribuibilidad son obligatorios."},400);const id=String(b.id||"");
+ if(url.pathname==="/api/case/cancel"&&req.method==="POST"){if(!hasPermission(permissions,"OPERACION_GESTIONAR"))return permissionDenied("OPERACION_GESTIONAR");const b=await body(req);const jefe=await selectedChief(b);if(!jefe)return json({error:"Selecciona un enfermero activo como responsable."},400);b.jefeTurno=jefe;if(!String(b.momento||"").trim()||!String(b.causa||"").trim()||!String(b.motivo||"").trim()||!String(b.atribuible||"").trim())return json({error:"Momento, motivo seleccionado, motivo específico y atribuibilidad son obligatorios."},400);const id=String(b.id||"");
  const result=await sql.begin(async(tx:any)=>{
   const [row]=await tx.unsafe('select payload from qx_cases where case_id=$1 for update',[id]);
   if(!row)return {status:404,error:'Paciente no encontrado.'};
   const old=row.payload;
   if(['PENDIENTE PROGRAMACIÓN','CANCELADO'].includes(old['ESTADO ACTUAL']))return {status:409,error:'El caso cambió. Actualice la agenda.'};
   const logged=await insertCancellation(s,old,b,tx);
-  const stamp=nowBog(),p={...old,"ESTADO ACTUAL":"CANCELADO","CANCELAR":"TRUE","ENFERMERO JEFE":String(b.jefeTurno),"MOTIVO SELECCIONADO CANCELACIÓN":String(b.causa).trim(),"MOTIVO ESPECÍFICO CANCELACIÓN":String(b.motivo).trim(),"OBSERVACIONES":[b.causa,b.motivo,b.observaciones].filter(Boolean).join(" | "),"ESTADO ANTERIOR":old["ESTADO ACTUAL"]||"","FECHA/HORA ÚLTIMO MOVIMIENTO":stamp,"ÚLTIMA ACTUALIZACIÓN WEB":stamp,"USUARIO ÚLTIMO MOVIMIENTO":s.user};
+  const stamp=nowBog(),p={...old,"ESTADO ACTUAL":"CANCELADO","CANCELAR":"TRUE","ENFERMERO JEFE":jefe,"ID USUARIO ENFERMERO JEFE":String(b.jefeUsuarioId||""),"MOTIVO SELECCIONADO CANCELACIÓN":String(b.causa).trim(),"MOTIVO ESPECÍFICO CANCELACIÓN":String(b.motivo).trim(),"OBSERVACIONES":[b.causa,b.motivo,b.observaciones].filter(Boolean).join(" | "),"ESTADO ANTERIOR":old["ESTADO ACTUAL"]||"","FECHA/HORA ÚLTIMO MOVIMIENTO":stamp,"ÚLTIMA ACTUALIZACIÓN WEB":stamp,"USUARIO ÚLTIMO MOVIMIENTO":s.user};
   await saveCasePayload(p,tx);await notifyLogisticsChange(tx,id,old,p,'CANCELADA');
   return {old,p,logged};
  });
@@ -1187,7 +1197,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  }
  if(url.pathname==="/api/case/finish"&&req.method==="POST"){
   if(!canMoveCases(permissions))return permissionDenied("OPERACION_FLUJO");
-  const b=await body(req),d=String(b.destino||"").toUpperCase(),jefe=String(b.jefeTurno||"").trim();
+  const b=await body(req),d=String(b.destino||"").toUpperCase(),jefe=await selectedChief(b);
   if(!jefe)return json({error:"Debe registrar el Jefe de turno."},400);
   if(!["ALTA","HOSPITALIZACIÓN"].includes(d))return json({error:"Destino inválido."},400);
   const hit=await findCase(b.id);if(!hit)return json({error:"Paciente no encontrado."},404);
@@ -1195,7 +1205,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   if(from!=="RECUPERACIÓN"||!(cfg.flow[from]||[]).includes(d))return json({error:"Transición no permitida: "+from+" → "+d},409);
   const clinical=intraoperativePatch(b,hit.payload);if(clinical.error)return json({error:clinical.error},400);
   if(cfg.intraoperativeCard.required){const error=requiredIntraoperativeError({...hit.payload,...clinical.patch});if(error)return json({error},400);}
-  let c=await updateCase(s,b.id,{...clinical.patch,"ESTADO ACTUAL":d,"DESTINO POSTOP":d,"HORA SALIDA RECUPERACIÓN":nowBog(),"OBSERVACIÓN EGRESO / HOSPITALIZACIÓN":String(b.observacion||""),"ENFERMERO JEFE":jefe},"CIERRE RECUPERACIÓN");
+  let c=await updateCase(s,b.id,{...clinical.patch,"ESTADO ACTUAL":d,"DESTINO POSTOP":d,"HORA SALIDA RECUPERACIÓN":nowBog(),"OBSERVACIÓN EGRESO / HOSPITALIZACIÓN":String(b.observacion||""),"ENFERMERO JEFE":jefe,"ID USUARIO ENFERMERO JEFE":String(b.jefeUsuarioId||"")},"CIERRE RECUPERACIÓN");
   const notice=await autoNotifyCompanion(s,b.id,d);if(notice)c=notice;return json(c);
  }
  if(url.pathname==="/api/patient/update"&&req.method==="POST"){if(!hasPermission(permissions,"PROGRAMACION_EDITAR"))return permissionDenied("PROGRAMACION_EDITAR");
