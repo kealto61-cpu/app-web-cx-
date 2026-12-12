@@ -20,14 +20,84 @@ export function validateApplicationSettings(input){
  for(const [key,value] of Object.entries(p.indicatorMetadata||{})){if(!allowed.has(key)||!value||typeof value!=='object'||Array.isArray(value))throw Error('Indicador inválido.');for(const k of Object.keys(value))if(!['label','goal','definition','frequency','owner'].includes(k))throw Error('El cálculo y denominador no se cambian al editar una ficha técnica.');for(const v of Object.values(value))if(typeof v!=='string'||v.length>2500)throw Error('Texto de indicador inválido.');}
  const max=Number(p.criteria?.appointmentMaxDays);if(!Number.isInteger(max)||max<1||max>365)throw Error('El plazo de cita POP debe estar entre 1 y 365 días.');p.criteria={appointmentMaxDays:max};p.sourceKind='SIMULADO';return p;
 }
-export const PROPHYLAXIS_FIELDS=['ESPECIALIDAD','PROCEDIMIENTO','TÉRMINOS SIMILARES / SINÓNIMOS','ANTIBIÓTICO PRIMERA ELECCIÓN','DOSIS ADULTO','MOMENTO ADMINISTRACIÓN','AJUSTES / CONSIDERACIONES','FUENTE DOCUMENTAL','VERSIÓN','DILUCIÓN (FARMACIA)','ADMINISTRACIÓN (FARMACIA)','INTERACCIONES (FARMACIA)','EFECTOS ADVERSOS (FARMACIA)'];
+export const PROPHYLAXIS_FIELDS=['CUPS / GRUPO','ESPECIALIDAD','PROCEDIMIENTO','TÉRMINOS SIMILARES / SINÓNIMOS','ANTIBIÓTICO PRIMERA ELECCIÓN','DOSIS ADULTO','MOMENTO ADMINISTRACIÓN','AJUSTES / CONSIDERACIONES','FUENTE DOCUMENTAL','VERSIÓN','DILUCIÓN (FARMACIA)','ADMINISTRACIÓN (FARMACIA)','INTERACCIONES (FARMACIA)','EFECTOS ADVERSOS (FARMACIA)'];
+const rulesTable=simulationSql('qx_simulation.qx_prophylaxis_rules'),historyTable=simulationSql('qx_simulation.qx_application_settings_history');
+const foldProf=(v:any)=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim().replace(/\s+/g,' ');
+function prophylaxisKey(rule:any){
+ const code=foldProf(rule['CUPS / GRUPO']).replace(/[. -]/g,'');
+ return JSON.stringify([foldProf(rule.ESPECIALIDAD),code?'CUPS:'+code:foldProf(rule.PROCEDIMIENTO)]);
+}
+function cleanProphylaxisRule(rule:any){
+ if(!rule||typeof rule!=='object'||Array.isArray(rule))throw Error('Regla inválida.');
+ const item=Object.fromEntries(PROPHYLAXIS_FIELDS.map(key=>{
+  const value=rule[key];
+  if(value!=null&&typeof value!=='string'&&typeof value!=='number')throw Error('Revise el campo '+key+'.');
+  const text=String(value??'').trim();
+  if(text.length>5000)throw Error('El campo '+key+' supera 5.000 caracteres.');
+  return [key,text];
+ }));
+ if(!item.PROCEDIMIENTO||!item.ESPECIALIDAD)throw Error('Procedimiento y especialidad son obligatorios.');
+ return item;
+}
+async function saveProphylaxisRow(tx:any,ctx:any,rowOrder:number,previous:any,rule:any,reason:string){
+ const stamp=new Date().toISOString();
+ const updated={...rule,'ID REGLA':previous?.['ID REGLA']||'QX-PROF-'+crypto.randomUUID(),
+  'VERSIÓN CONFIG':Number(previous?(previous['VERSIÓN CONFIG']||1):0)+1,'ACTUALIZADO POR':ctx.session.user,'ACTUALIZADO EN':stamp};
+ await tx.unsafe(previous?'update '+rulesTable+' set payload=$2::jsonb,updated_at=now() where row_order=$1':'insert into '+rulesTable+'(row_order,payload) values($1,$2::jsonb)',[rowOrder,JSON.stringify(updated)]);
+ await tx.unsafe('insert into '+historyTable+'(id,payload) values($1,$2::jsonb)',[crypto.randomUUID(),JSON.stringify({area:'PROFILAXIS',rowOrder,previous:previous||null,updated,author:ctx.session.user,reason,changedAt:stamp,sourceKind:'SIMULADO'})]);
+ return {rowOrder,...updated};
+}
 export async function handleProphylaxisConfiguration(req,url,ctx){
  if(url.pathname!=='/api/prophylaxis-rules')return null;
  if(ctx.session?.role!=='SUPERADMIN')return ctx.json({error:'El catálogo institucional requiere SUPERADMIN.'},403);
- if(req.method==='GET'){const rows=await ctx.sql.unsafe(simulationSql('select row_order,payload from qx_simulation.qx_prophylaxis_rules order by row_order'));return ctx.json({rows:rows.map(r=>({rowOrder:r.row_order,...r.payload})),fields:PROPHYLAXIS_FIELDS,sourceKind:'SIMULADO'});}
+ if(req.method==='GET'){
+  const rows=await ctx.sql.unsafe('select row_order,payload from '+rulesTable+' order by row_order');
+  return ctx.json({rows:rows.map(r=>({rowOrder:r.row_order,...r.payload})),fields:PROPHYLAXIS_FIELDS,sourceKind:'SIMULADO'});
+ }
  if(req.method!=='POST')return ctx.json({error:'Acción no disponible.'},405);
- try{const b=await req.json(),p={};if(!b.reason?.trim())throw Error('Registre motivo y autoridad del cambio.');for(const key of PROPHYLAXIS_FIELDS)p[key]=String(b.rule?.[key]||'').trim().slice(0,5000);if(!p.PROCEDIMIENTO||!p.ESPECIALIDAD)throw Error('Procedimiento y especialidad son obligatorios.');p.ESTADO=b.rule.ESTADO==='ACTIVO'?'ACTIVO':'INACTIVO';p.APROBACION=b.rule.APROBACION==='REVISADO'?'REVISADO':'PENDIENTE';if(p.ESTADO==='ACTIVO'&&(p.APROBACION!=='REVISADO'||!p['FUENTE DOCUMENTAL']||!p['VERSIÓN']))throw Error('Para activar una regla documente revisión institucional, fuente y versión.');
- const result=await ctx.sql.begin(async tx=>{const existing=b.rowOrder?await tx.unsafe(simulationSql('select payload from qx_simulation.qx_prophylaxis_rules where row_order=$1 for update'),[Number(b.rowOrder)]):[];if(b.rowOrder&&!existing.length)throw Error('Regla no encontrada.');const previous=existing[0]?.payload;if(previous&&Number(b.expectedVersion)!==Number(previous['VERSIÓN CONFIG']||1))throw Error('La regla cambió. Actualice antes de guardar.');p['ID REGLA']=previous?.['ID REGLA']||'SIM-PROF-'+crypto.randomUUID();p['VERSIÓN CONFIG']=Number(previous?(previous['VERSIÓN CONFIG']||1):0)+1;p['ACTUALIZADO POR']=ctx.session.user;p['ACTUALIZADO EN']=new Date().toISOString();const rowOrder=Number(b.rowOrder)||(Number((await tx.unsafe(simulationSql('select coalesce(max(row_order),0) as n from qx_simulation.qx_prophylaxis_rules')))[0].n)+1);await tx.unsafe(simulationSql(previous?'update qx_simulation.qx_prophylaxis_rules set payload=$2::jsonb,updated_at=now() where row_order=$1':'insert into qx_simulation.qx_prophylaxis_rules(row_order,payload) values($1,$2::jsonb)'),[rowOrder,JSON.stringify(p)]);await tx.unsafe(simulationSql('insert into qx_simulation.qx_application_settings_history(id,payload) values($1,$2::jsonb)'),[crypto.randomUUID(),JSON.stringify({area:'PROFILAXIS',rowOrder,previous,updated:p,author:ctx.session.user,reason:b.reason,sourceKind:'SIMULADO'})]);return {rowOrder,...p};});return ctx.json({ok:true,rule:result});
+ try{
+  if(Number(req.headers.get('content-length'))>2_000_000)return ctx.json({error:'Importa el archivo en lotes más pequeños.'},413);
+  const encoded=await req.text();
+  if(encoded.length>2_000_000)return ctx.json({error:'Importa el archivo en lotes más pequeños.'},413);
+  const b=JSON.parse(encoded),reason=typeof b?.reason==='string'?b.reason.trim().slice(0,2000):'';
+  if(!reason)throw Error('Registre el motivo del cambio.');
+  if(Object.hasOwn(b,'rows')){
+   if(!Array.isArray(b.rows)||!b.rows.length||b.rows.length>500)throw Error('Carga entre 1 y 500 filas por archivo.');
+   const keys=new Set<string>(),candidates=b.rows.map((raw:any,i:number)=>{
+    try{
+     const item=cleanProphylaxisRule(raw),key=prophylaxisKey(item);
+     if(keys.has(key))throw Error('CUPS/especialidad o procedimiento/especialidad duplicado en el archivo.');
+     keys.add(key);return {item,key};
+    }catch(e){throw Error('Registro '+(i+1)+': '+e.message);}
+   });
+   const result=await ctx.sql.begin(async tx=>{
+    await tx.unsafe('lock table '+rulesTable+' in share row exclusive mode');
+    const existing=await tx.unsafe('select row_order,payload from '+rulesTable+' order by row_order');
+    const existingKeys=new Set(existing.map((r:any)=>prophylaxisKey(r.payload)));
+    let next=Number(existing.at(-1)?.row_order||0)+1,imported=0;const skipped:string[]=[];
+    for(const {item,key} of candidates){
+     if(existingKeys.has(key)){skipped.push([item['CUPS / GRUPO'],item.PROCEDIMIENTO,item.ESPECIALIDAD].filter(Boolean).join(' · '));continue;}
+     await saveProphylaxisRow(tx,ctx,next++,null,{...item,ESTADO:'INACTIVO',APROBACION:'PENDIENTE'},reason);
+     imported++;
+    }
+    return {imported,skipped};
+   });
+   return ctx.json({ok:true,...result});
+  }
+  const p=cleanProphylaxisRule(b.rule);
+  p.ESTADO=b.rule.ESTADO==='ACTIVO'?'ACTIVO':'INACTIVO';
+  p.APROBACION=b.rule.APROBACION==='REVISADO'?'REVISADO':'PENDIENTE';
+  if(p.ESTADO==='ACTIVO'&&(p.APROBACION!=='REVISADO'||!p['FUENTE DOCUMENTAL']||!p['VERSIÓN']))throw Error('Para activar una regla documente revisión institucional, fuente y versión.');
+  const result=await ctx.sql.begin(async tx=>{
+   await tx.unsafe('lock table '+rulesTable+' in share row exclusive mode');
+   const existing=b.rowOrder?await tx.unsafe('select payload from '+rulesTable+' where row_order=$1 for update',[Number(b.rowOrder)]):[];
+   if(b.rowOrder&&!existing.length)throw Error('Regla no encontrada.');
+   const previous=existing[0]?.payload;
+   if(previous&&Number(b.expectedVersion)!==Number(previous['VERSIÓN CONFIG']||1))throw Error('La regla cambió. Actualice antes de guardar.');
+   const rowOrder=Number(b.rowOrder)||(Number((await tx.unsafe('select coalesce(max(row_order),0) as n from '+rulesTable))[0].n)+1);
+   return await saveProphylaxisRow(tx,ctx,rowOrder,previous,p,reason);
+  });
+  return ctx.json({ok:true,rule:result});
  }catch(e){return ctx.json({error:e.message||'Revise la regla.'},400);}
 }
 export async function handleApplicationSettings(req,url,ctx){

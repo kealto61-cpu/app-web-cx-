@@ -40,6 +40,15 @@ try {
  assert.equal((await api('account/profile')).status,401);
  assert.equal((await api('login',{user:'demo',pin:'Synthetic61'})).status,200);
  assert.equal((await api('account/profile')).body.profile.user,'demo');
+ const prophylaxis={'CUPS / GRUPO':'01.23.45',ESPECIALIDAD:'DEMOSTRACIÓN',PROCEDIMIENTO:'Procedimiento ficticio QA','FUENTE DOCUMENTAL':'Protocolo ficticio QA','VERSIÓN':'1',ESTADO:'ACTIVO',APROBACION:'REVISADO'};
+ const imported=await api('prophylaxis-rules',{rows:[prophylaxis],reason:'Prueba ficticia'});
+ assert.equal(imported.status,200,JSON.stringify(imported.body));assert.equal(imported.body.imported,1);
+ const draftRule=(await api('prophylaxis-rules')).body.rows.find(r=>r.PROCEDIMIENTO===prophylaxis.PROCEDIMIENTO);
+ assert.equal(draftRule.APROBACION,'PENDIENTE');assert.equal(draftRule.ESTADO,'INACTIVO');
+ assert.equal((await api('profilaxis-catalog?q=012345&especialidad=demostracion')).body.rows.length,0);
+ assert.equal((await api('prophylaxis-rules',{rowOrder:draftRule.rowOrder,expectedVersion:1,rule:prophylaxis,reason:'Revisión ficticia'})).status,200);
+ assert.equal((await api('profilaxis-catalog?q=012345&especialidad=demostracion')).body.rows[0].cups,'01.23.45');
+
  assert.equal((await api('programming/cups',{rows:[{code:'12.34.56',procedure:'Procedimiento fictício A'},{code:'123456',procedure:'Conflicto'}]})).status,400);
  const uploaded=await api('programming/cups',{rows:[{code:'12.34.56',procedure:'Procedimiento fictício A'},{code:'012345',procedure:'Procedimiento de prueba'}]});
  assert.equal(uploaded.status,200);assert.equal(uploaded.body.total,2);

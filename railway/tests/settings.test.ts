@@ -22,3 +22,19 @@ test('solo SUPERADMIN configura y el denominador no cambia al editar una meta',a
 test('validación rechaza listas duplicadas, color inválido y actualización excesiva',async()=>{for(const change of [(p:any)=>p.lists.fEsp.push(p.lists.fEsp[0]),(p:any)=>p.branding.primaryColor='javascript:alert(1)',(p:any)=>p.branding.portalRefreshSeconds=0]){const config=structuredClone(APPLICATION_DEFAULTS);change(config);expect((await call('/api/application-settings',{expectedVersion:1,config,reason:'QA'})).status).toBe(400)}});
 test('el plazo configurable de cita POP modifica el cálculo y no la historia del paciente',()=>{const episode={id:'SIM',sourceKind:'SIMULADO',surgeryDate:'2026-10-01',patientStatus:'Ambulatorio',appointment:{date:'2026-10-14',status:'Programada'}};const a=calculatePaspIndicators([episode],[],[]),b=calculatePaspIndicators([episode],[],[],{},undefined,{appointmentMaxDays:14});expect(a.metrics.find((m:any)=>m.id==='appointment_timeliness').value).toBe(0);expect(b.metrics.find((m:any)=>m.id==='appointment_timeliness').value).toBe(100);expect(episode.appointment.date).toBe('2026-10-14')});
 test('una regla de profilaxis activa exige fuente, versión y revisión institucional',async()=>{const rule={ESPECIALIDAD:'ESPECIALIDAD SIMULADA',PROCEDIMIENTO:'PROCEDIMIENTO SIMULADO',ESTADO:'ACTIVO',APROBACION:'PENDIENTE'};expect((await call('/api/prophylaxis-rules',{rule,reason:'QA'})).status).toBe(400);rule.ESTADO='INACTIVO';const saved=await call('/api/prophylaxis-rules',{rule,reason:'Protocolo ficticio sin prescripción'});expect(saved.status).toBe(200);expect(saved.body.rule['VERSIÓN CONFIG']).toBe(1);const denied=await call('/api/prophylaxis-rules',{rule,reason:'QA'},'USER');expect(denied.status).toBe(403)});
+
+test('Excel importa reglas inactivas, conserva existentes y no escribe lotes inválidos',async()=>{
+ const path='/api/prophylaxis-rules',rule={'CUPS / GRUPO':'012345',ESPECIALIDAD:'Cirugía demo',PROCEDIMIENTO:'Cirugía de prueba','DILUCIÓN (FARMACIA)':'Texto ficticio','FUENTE DOCUMENTAL':'Protocolo demo','VERSIÓN':'3',ESTADO:'ACTIVO',APROBACION:'REVISADO'};
+ expect((await call(path,{rows:[rule],reason:'QA'},'COORDINADOR')).status).toBe(403);
+ expect((await call(path,{rows:[rule,{...rule,'CUPS / GRUPO':'01.23.45'}],reason:'QA'})).status).toBe(400);
+ expect((await call(path)).body.rows).toHaveLength(0);
+ expect((await call(path,{rows:[rule,{...rule,PROCEDIMIENTO:''}],reason:'QA'})).status).toBe(400);
+ expect((await call(path)).body.rows).toHaveLength(0);
+ const loaded=await call(path,{rows:[rule],reason:'QA'});
+ expect(loaded.body.imported).toBe(1);
+ const [item]=(await call(path)).body.rows;
+ expect(item).toMatchObject({'CUPS / GRUPO':'012345',ESTADO:'INACTIVO',APROBACION:'PENDIENTE','DILUCIÓN (FARMACIA)':'Texto ficticio'});
+ expect((await call(path,{rows:[{...rule,PROCEDIMIENTO:'No debe sobrescribir'}],reason:'QA'})).body.imported).toBe(0);
+ expect((await call(path)).body.rows[0].PROCEDIMIENTO).toBe('Cirugía de prueba');
+ expect((await sql.unsafe('select payload from qx_simulation.qx_application_settings_history')).length).toBe(1);
+});

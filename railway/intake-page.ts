@@ -32,6 +32,14 @@ export function programmingIntakePage(source:string){
  const toolAnchor='<button class="btn" id="newPatient">Nuevo caso</button>';
  unique(toolAnchor,toolAnchor+otherActions);
  unique('<p id="programGridStatus" aria-live="polite"></p>','<p id="programGridStatus" aria-live="polite"></p><div id="qxMonthlyRoster" class="panel table-wrap" role="region" aria-label="Malla mensual" tabindex="0"></div><details id="qxManageBlocks" data-program-edit><summary>Gestionar bloques</summary></details>');
+ unique('<div class="panel" style="margin-bottom:10px">','<div id="qxProfReadPanel" class="panel" hidden>');
+ unique('placeholder="Buscar por especialidad, procedimiento o término similar"','placeholder="Buscar por CUPS, procedimiento o especialidad" aria-label="Buscar en el catálogo de profilaxis"');
+ unique('<button class="btn" id="profSearchBtn">Buscar protocolo</button>','');
+ unique('grid-template-columns:1fr 220px 140px','grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))');
+ unique('id="profEditCatalog" hidden>Gestionar catálogo','id="profEditCatalog">Catálogo de profilaxis');
+ unique('$("profEditCatalog").hidden=!isSuperAdmin();','$("profEditCatalog").hidden=!hasUiPermission("PROFILAXIS_PREQX");');
+ unique("    $('profCatalog').innerHTML=(data.rows||[])","    if(Array.isArray(data.specialties)){const menu=$('profSpecialty');menu.replaceChildren(new Option('Todas las especialidades',''),...data.specialties.map(s=>new Option(s,s)));if(data.specialties.includes(specialty))menu.value=specialty;}\n    $('profCatalog').innerHTML=(data.rows||[])");
+ unique("esc(rule.especialidad)+'</p><div><b>Profilaxis institucional","esc([rule.cups,rule.especialidad].filter(Boolean).join(' · '))+'</p><div><b>Profilaxis institucional");
  const validate="  if(payload.instrumental.trim()&&!payload.casaComercial.trim())";
  unique(validate,`  const pendingIntake=!editingId&&Boolean(window.QxCups?.intakeActive());
   if(pendingIntake){
@@ -50,6 +58,6 @@ export function programmingIntakePage(source:string){
      return;
     }
 `+redirect);
- const scripts='<script src="/operational-search.js"></script><link rel="stylesheet" href="/cups-catalog.css"><script src="/cups-catalog.js"></script>';
+ const scripts='<script src="/prophylaxis-import.js"></script><script src="/operational-search.js"></script><link rel="stylesheet" href="/cups-catalog.css"><script src="/cups-catalog.js"></script>';
  return page.replace(/<\/body>\s*<\/html>\s*$/i,scripts+'</body></html>');
 }
