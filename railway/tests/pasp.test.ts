@@ -362,11 +362,23 @@ describe('coordination and patient safety governance', () => {
 
   test('only the competent safety area classifies an incident, with documented analysis', async () => {
     const e = await episode();
-    const saved = await call(e, { classification: 'Evento o incidente', conduct: 'Reporte seguridad del paciente', escalation: { reason: 'Sospecha SIMULADA de incidente para análisis, no confirmación' } });
-    expect(saved.escalation.area).toBe('Seguridad del Paciente');
-    expect(saved.escalation.eventAssessment).toBe('SOSPECHA');
-    expect(saved.escalation.eventClassification).toBe('POR_ANALIZAR');
-    const path = '/escalations/' + saved.escalation.id + '/action';
+    const forbidden = await request('/calls', callPayload(e, { classification: 'Evento o incidente', conduct: 'Reporte seguridad del paciente' }));
+    expect(forbidden.status).toBe(400);
+    const saved = await call(e, { classification: 'Evento o incidente', conduct: 'Escalamiento a enfermería' });
+    expect(saved.escalation.area).toBe('Coordinación de Cirugía');
+    expect(saved.episode.safetyAlert).toBe('Sí');
+    const coordPath='/episodes/'+e.id+'/coordination';
+    const referral={expectedVersion:saved.episode.version,referSafety:true,safetyReferralReason:'Sospecha SIMULADA para análisis'};
+    expect((await request(coordPath,{...referral,safetyReferralReason:''},{session:coord,permissions:coordPermissions})).status).toBe(400);
+    const routed=await request(coordPath,referral,{session:coord,permissions:coordPermissions});
+    expect(routed.status).toBe(200);
+    expect(routed.body.safetyEscalation.area).toBe('Seguridad del Paciente');
+    expect(routed.body.safetyEscalation.eventAssessment).toBe('SOSPECHA');
+    expect(routed.body.safetyEscalation.callId).toBe(saved.call.id);
+    expect(routed.body.safetyEscalation.eventClassification).toBe('POR_ANALIZAR');
+    expect(routed.body.episode.coordination.spNotified).not.toBe('Sí');
+    expect((await request(coordPath,{...referral,expectedVersion:routed.body.episode.version},{session:coord,permissions:coordPermissions})).status).toBe(409);
+    const path = '/escalations/' + routed.body.safetyEscalation.id + '/action';
     expect((await request(path, { expectedVersion: 1, action: 'ANALIZAR', analysis: 'Análisis SIMULADO', eventClassification: 'INCIDENTE_SIN_DANO' }, { session: coord, permissions: coordPermissions })).status).toBe(403);
     expect((await request(path, { expectedVersion: 1, action: 'ANALIZAR', eventClassification: 'INCIDENTE_SIN_DANO' }, { session: safety, permissions: safetyPermissions })).status).toBe(400);
     const analysis = await request(path, { expectedVersion: 1, action: 'ANALIZAR', analysis: 'Análisis SIMULADO documentado', eventClassification: 'INCIDENTE_SIN_DANO' }, { session: safety, permissions: safetyPermissions });
