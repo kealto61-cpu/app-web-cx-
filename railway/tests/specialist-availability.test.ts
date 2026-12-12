@@ -94,3 +94,17 @@ test('Programación asigna sala y decide cancelación, con notificación y prote
  expect(await my()).toMatchObject({room:'QNO 2',status:'CANCELADA',cancelStatus:'APROBADA'});
  expect(await sql.unsafe('select * from qx_program_slot where day=$1',[date])).toHaveLength(0);
 });
+
+test('varias fechas en un solo envío, sin parciales, con aprobación independiente',async()=>{
+ const first='2026-12-24',second='2026-12-25',closed='2026-12-26',start='07:00',end='08:00';
+ for(const date of [first,second])expect((await open(date)).status).toBe(201);
+ const batch=(dates:string[])=>call(a,'requests',{dates,start,end});
+ const rejected=await batch([first,closed]);expect(rejected.status).toBe(409);
+ expect(rejected.data.error).toContain(closed);
+ expect((await availability(a)).data.requests.some((r:any)=>r.date===first)).toBe(false);
+ const sent=await batch([second,first,first]);expect(sent.status).toBe(201);expect(sent.data.created).toBe(2);
+ const [one,two]=sent.data.requests;expect(one.date).toBe(first);expect(two.date).toBe(second);
+ expect((await batch([first,second])).data.created).toBe(0);
+ expect((await call(admin,'decision',{id:one.id,action:'approve',room:'QNO 1'})).status).toBe(200);
+ expect((await availability(a)).data.requests.find((r:any)=>r.id===two.id).status).toBe('PENDIENTE');
+});

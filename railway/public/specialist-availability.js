@@ -69,9 +69,9 @@
   const status=mode==='manage'?'qxSpecManageStatus':path==='cancel-request'?'qxSpecStatus':'qxSpecBidStatus';
   button.disabled=true;setText(status,'Guardando…');
   try{
-   await h.api(endpoint+path,{method:'POST',body:JSON.stringify(body)});
+   const response=await h.api(endpoint+path,{method:'POST',body:JSON.stringify(body)});
    if(current!==sendSerial)return;
-   if(after)after();await load();
+   if(after)after(response);await load();
   }catch(error){if(current!==sendSerial)return;
    setText(status,error.message);
   }finally{button.disabled=false;if(current===sendSerial)busy=false}
@@ -147,19 +147,44 @@
   $('qxSpecMonth').onchange=load;$('qxSpecManageMonth').onchange=load;$('qxSpecManageRefresh').onclick=load;
   $('qxSpecManageOpen').onclick=manage;
   $('qxSpecManage').onclose=()=>{if(section==='manage'){section=null;serial++}};
+  const panel=document.createElement('fieldset'),selectAll=document.createElement('button'),datesList=document.createElement('div');
+  const legend=document.createElement('legend');legend.textContent='Fechas disponibles con ese horario';panel.append(legend);
+  panel.style.cssText='grid-column:1/-1;width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;padding:.7rem';
+  selectAll.type='button';selectAll.className='btn soft sm';selectAll.textContent='Seleccionar todas';
+  datesList.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.45rem;margin-top:.65rem';
+  panel.append(selectAll,datesList);$('qxSpecSendBid').before(panel);
+  selectAll.onclick=()=>{for(const x of datesList.querySelectorAll('input'))x.checked=true};
+  function renderBidDates(first=null){
+   const selected=new Set([...datesList.querySelectorAll('input:checked')].map(x=>x.value));
+   if(first){selected.clear();selected.add(first);}
+   const start=$('qxSpecBidStart').value,end=$('qxSpecBidEnd').value;
+   const dates=start<end?[...new Set(slots.filter(r=>r.start<=start&&r.end>=end).map(r=>r.date))].sort():[];
+   datesList.replaceChildren(...dates.map(day=>{
+    const label=document.createElement('label'),input=document.createElement('input');
+    input.type='checkbox';input.value=day;input.checked=selected.has(day);input.style.cssText='min-height:0;width:auto';
+    label.style.cssText='display:flex;gap:.35rem;align-items:center';label.append(input,document.createTextNode(date(day)));return label;
+   }));
+   if(!dates.length)datesList.textContent='No hay fechas para ese horario.';
+   selectAll.disabled=!dates.length;
+  }
+  for(const id of ['qxSpecBidStart','qxSpecBidEnd'])$(id).addEventListener('input',()=>renderBidDates());
   $('qxSpecAvailable').onclick=(event)=>{
    const button=event.target.closest('[data-bid]');if(!button)return;
    const r=slots[Number(button.dataset.bid)];if(!r)return;
    const dlg=$('qxSpecBid');dlg._slot=r;
-   setText('qxSpecBidWhen',date(r.date));setText('qxSpecBidStatus','');
+   setText('qxSpecBidWhen','Escoge el horario y marca las fechas.');setText('qxSpecBidStatus','');
    for(const [id,value] of [['qxSpecBidStart',r.start],['qxSpecBidEnd',r.end]]){
-    const field=$(id);field.min=r.start;field.max=r.end;field.value=value;
+    const field=$(id);field.removeAttribute('min');field.removeAttribute('max');field.value=value;
    }
-   dlg.showModal();
+   renderBidDates(r.date);dlg.showModal();
   };
   $('qxSpecBidForm').onsubmit=event=>{
    event.preventDefault();const dlg=$('qxSpecBid'),r=dlg._slot;if(!r)return;
-   act($('qxSpecSendBid'),'requests',{date:r.date,start:$('qxSpecBidStart').value,end:$('qxSpecBidEnd').value},()=>{dlg.close();h.alert('Solicitud enviada.')});
+   const dates=[...datesList.querySelectorAll('input:checked')].map(x=>x.value);
+   if(!dates.length){setText('qxSpecBidStatus','Selecciona al menos una fecha.');return;}
+   act($('qxSpecSendBid'),'requests',{dates,start:$('qxSpecBidStart').value,end:$('qxSpecBidEnd').value},result=>{
+    dlg.close();h.alert(result.created?result.created+(result.created===1?' solicitud enviada.':' solicitudes enviadas.'):'Esas fechas ya tienen solicitud pendiente.');
+   });
   };
   $('qxSpecOfferForm').onsubmit=event=>{
    event.preventDefault();

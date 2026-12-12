@@ -124,7 +124,8 @@
  async function openGrid(r){
   const request=++accountRequest,site=window.QxSites?.siteId();
   const accounts=$('blockSpecialistAccount');
-  accounts.replaceChildren(new Option('Sin cuenta vinculada',''));accounts.disabled=true;
+  accounts.replaceChildren(new Option('Ingresar nombre manualmente',''));accounts.disabled=true;
+  $('blockSpecialist').closest('.field').hidden=Boolean(r?.specialistUid);$('blockSpecialty').readOnly=Boolean(r?.specialistUid);
   if(r?.specialistUid)accounts.append(new Option(r.specialist,r.specialistUid,true,true));
   $('programBlockModal').dataset.id=r?.id||'';
   set('blockDate',r?.date||($('date').value.startsWith($('programMonth').value)?$('date').value:$('programMonth').value+'-01'));
@@ -134,9 +135,9 @@
   try{
    const {rows}=await hooks.api('/api/programming/specialist-accounts');
    if(request!==accountRequest||site!==window.QxSites?.siteId()||!$('programBlockModal').classList.contains('show'))return;
-   accounts.replaceChildren(new Option('Sin cuenta vinculada',''),...rows.map(r=>{const o=new Option(r.name+' · '+(r.specialty||'Sin especialidad')+' ('+r.username+')',r.id);o.dataset.name=r.name;o.dataset.specialty=r.specialty||'';return o;}));
+   accounts.replaceChildren(new Option('Ingresar nombre manualmente',''),...rows.map(r=>{const o=new Option(r.name+' · '+(r.specialty||'Sin especialidad')+' ('+r.username+')',r.id);o.dataset.name=r.name;o.dataset.specialty=r.specialty||'';return o;}));
    if(r?.specialistUid&&!rows.some(x=>x.id===r.specialistUid))accounts.append(new Option(r.specialist+' · Cuenta no disponible',r.specialistUid));
-   accounts.value=r?.specialistUid||'';accounts.disabled=false;
+   accounts.value=r?.specialistUid||'';accounts.disabled=false;accounts.dispatchEvent(new Event('change'));
   }catch(e){if(request===accountRequest)status(e.message,'error');}
  }
  function openRegistry(){
@@ -238,9 +239,14 @@
    for(const [k,v] of Object.entries({fDoc:p.document,fPaciente:p.name,fTel:p.phone,fSexo:p.sex}))set(k,v);
   };
   const accountSelect=document.createElement('select');accountSelect.id='blockSpecialistAccount';
-  const accountLabel=document.createElement('label');accountLabel.className='field';accountLabel.textContent='Cuenta del especialista';accountLabel.append(accountSelect);
+  const accountLabel=document.createElement('label');accountLabel.className='field';accountLabel.textContent='Seleccionar especialista';accountLabel.append(accountSelect);
   $('blockSpecialist').closest('.field').after(accountLabel);
-  accountSelect.onchange=()=>{const option=accountSelect.selectedOptions[0];if(option?.value){set('blockSpecialist',option.dataset.name);set('blockSpecialty',option.dataset.specialty)}};
+  accountSelect.onchange=()=>{
+   const option=accountSelect.selectedOptions[0],linked=Boolean(option?.value);
+   if(linked&&option.dataset.name){set('blockSpecialist',option.dataset.name);set('blockSpecialty',option.dataset.specialty);}
+   $('blockSpecialist').closest('.field').hidden=linked;
+   $('blockSpecialty').readOnly=linked;
+  };
   const manage=$('qxManageBlocks'),gridPanel=$('programGrid'),filters=$('programGridBody').closest('.table-wrap');
   manage.append($('programAddBlock'),filters);
   for(const id of ['programGridRoom','programGridSpecialist','programPrintGrid','programPrintAnesthesia','programPrintConsolidated','programTemplateGrid']){

@@ -134,24 +134,34 @@ export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
   await audit(s,'ABRIR FRANJAS','MALLA DE ESPECIALISTAS','',room+' · '+dates.join(', '));return json({ok:true,...created},201);
  }
  if(path==='requests'&&specialist){
-  const day=limit(b?.date,10),start=limit(b?.start,5),end=limit(b?.end,5),r=range(start,end);
-  if(!isProgramDay(day)||day<today||!(r.start<r.end)||!accountName||b?.room||b?.offerId)return json({error:'Seleccione fecha y horario; Programación asigna el quirófano.'},400);
+  const multiple=Object.hasOwn(b||{},'dates'),input=multiple?b.dates:[b?.date];
+  const start=limit(b?.start,5),end=limit(b?.end,5),r=range(start,end);
+  if(!Array.isArray(input)||!input.length||input.length>31||!(r.start<r.end)||!accountName||b?.room||b?.offerId)
+   return json({error:'Seleccione hasta 31 fechas y un horario. Programación asigna el quirófano.'},400);
+  const days=[...new Set(input.map((v:unknown)=>limit(v,10)))].sort();
+  if(days.some(day=>!isProgramDay(day)||day<today||(day===today&&start<=now)))
+   return json({error:'Seleccione fechas válidas y un horario futuro.'},400);
   const result=await sql.begin(async(tx:any)=>{
-   // Serialize applications for the date so repeated clicks cannot duplicate a request.
-   const offers=await tx.unsafe('select * from qx_specialist_offer where day=$1 and open order by id for update',[day]);
-   const dup=await tx.unsafe("select b.id from qx_specialist_bid b join qx_specialist_offer o on o.id=b.offer_id where b.uid=$1 and o.day=$2 and b.start_time=$3 and b.end_time=$4 and b.status='PENDIENTE'",[s.uid,day,start,end]);
-   if(dup.length)return {id:dup[0].id,repeated:true};
-   const busy=await busyFor(tx,day,true,mapCase),cross=await d.across?.(tx,{fecha:day,hora:start,end,especialista:accountName});
-   if(cross)return {error:cross};
-   const o=offers.find((x:any)=>rooms.includes(x.room)&&available(x,busy,accountName,today,now,isAnesthetist).some(a=>a.start<=r.start&&a.end>=r.end));
-   if(!o)return {error:'Ese horario ya no está disponible o se cruza con un turno suyo.'};
-   const id=randomUUID();
-   await tx.unsafe('insert into qx_specialist_bid(id,offer_id,uid,start_time,end_time) values($1,$2,$3,$4,$5)',[id,o.id,s.uid,start,end]);
-   return {id};
+   const entries:{day:string;offer?:string;id:string;repeated?:boolean}[]=[];
+   // Validate the entire batch before writing. Sorted date locks avoid deadlocks.
+   for(const day of days){
+    const offers=await tx.unsafe('select * from qx_specialist_offer where day=$1 and open order by id for update',[day]);
+    const dup=await tx.unsafe("select b.id from qx_specialist_bid b join qx_specialist_offer o on o.id=b.offer_id where b.uid=$1 and o.day=$2 and b.start_time=$3 and b.end_time=$4 and b.status='PENDIENTE'",[s.uid,day,start,end]);
+    if(dup.length){entries.push({day,id:dup[0].id,repeated:true});continue;}
+    const busy=await busyFor(tx,day,true,mapCase),cross=await d.across?.(tx,{fecha:day,hora:start,end,especialista:accountName});
+    if(cross)return {error:day+': '+cross};
+    const o=offers.find((x:any)=>rooms.includes(x.room)&&available(x,busy,accountName,today,now,isAnesthetist).some(a=>a.start<=r.start&&a.end>=r.end));
+    if(!o)return {error:day+': ese horario ya no está disponible o se cruza con un turno suyo.'};
+    entries.push({day,offer:o.id,id:randomUUID()});
+   }
+   for(const e of entries)if(e.offer)await tx.unsafe('insert into qx_specialist_bid(id,offer_id,uid,start_time,end_time) values($1,$2,$3,$4,$5)',[e.id,e.offer,s.uid,start,end]);
+   return {entries};
   });
   if(result.error)return json(result,409);
-  if(!result.repeated)await audit(s,'POSTULAR FRANJA','MALLA DE ESPECIALISTAS',result.id,day+' '+start+'–'+end);
-  return json({ok:true,...result},result.repeated?200:201);
+  const added=result.entries.filter((e:any)=>!e.repeated);
+  for(const e of added)await audit(s,'POSTULAR FRANJA','MALLA DE ESPECIALISTAS',e.id,e.day+' '+start+'–'+end);
+  const response=multiple?{requests:result.entries.map(({day,id,repeated}:any)=>({date:day,id,repeated:Boolean(repeated)})),created:added.length}:{id:result.entries[0].id,...(added.length?{}:{repeated:true})};
+  return json({ok:true,...response},added.length?201:200);
  }
  if(path==='cancel-request'&&specialist){
   const id=limit(b?.id,36),reason=limit(b?.reason,240);
