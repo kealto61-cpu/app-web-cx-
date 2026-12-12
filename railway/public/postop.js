@@ -89,9 +89,7 @@
     const host=q('view-indicadores');
     indicators.querySelector('.pasp-toolbar').insertAdjacentHTML('afterend','<div class="program-tabbar" id="paspReportTools" hidden><button type="button" class="btn soft" data-pasp="export">Matriz PASP CSV</button><button type="button" class="btn soft" data-pasp="pdf-consolidated">Consolidado PASP PDF</button><button type="button" class="btn soft" data-pasp="pick-pdf-episode">Ficha individual PDF</button></div>');
     indicators.hidden=true;host?.append(indicators);
-    if(host)new MutationObserver(()=>{
-      if(host.classList.contains('active'))activatePaspIndicators().catch(error=>{q('paspIndicatorStatus').textContent=error.message;});
-    }).observe(host,{attributes:true,attributeFilter:['class']});
+
   }
   async function loadPostop() {
     mount();
@@ -607,5 +605,5 @@
     document.addEventListener('keydown', event => { if (event.key === 'Escape') document.querySelectorAll('.pasp-modal.show').forEach(element => close(element.id)); });
   }
   window.initPostopModule = initPostopModule;
-  window.PaspUI = Object.freeze({ version: '1.2.0', init: initPostopModule, reload: loadPostop, download: indicatorDownload });
+  window.PaspUI = Object.freeze({ version: '1.2.0', init: initPostopModule, reload: loadPostop, download: indicatorDownload, activateIndicators: activatePaspIndicators });
 }());

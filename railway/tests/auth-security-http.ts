@@ -40,6 +40,14 @@ try {
  assert.equal((await api('account/profile')).status,401);
  assert.equal((await api('login',{user:'demo',pin:'Synthetic61'})).status,200);
  assert.equal((await api('account/profile')).body.profile.user,'demo');
+ const overview=(await api('cancellations/summary?period=MES&month=2027-01'));
+ assert.equal(overview.status,200,JSON.stringify(overview.body));
+ assert.equal(overview.body.desde,'2027-01-01');
+ assert.ok(Array.isArray(overview.body.especialidades));
+ const liveRoot=await (await fetch('http://127.0.0.1:18827/')).text();
+ assert.ok(liveRoot.includes('id="qxAnalyticsTabs"') && liveRoot.includes('id="qxOpsAnalytics"') && liveRoot.includes('id="view-cancelaciones"'));
+ for(const s of ['analytics-tabs.js','cancellation-module.js'])assert.equal((await fetch('http://127.0.0.1:18827/'+s)).status,200);
+
  const prophylaxis={'CUPS / GRUPO':'01.23.45',ESPECIALIDAD:'DEMOSTRACIÓN',PROCEDIMIENTO:'Procedimiento ficticio QA','FUENTE DOCUMENTAL':'Protocolo ficticio QA','VERSIÓN':'1',ESTADO:'ACTIVO',APROBACION:'REVISADO'};
  const imported=await api('prophylaxis-rules',{rows:[prophylaxis],reason:'Prueba ficticia'});
  assert.equal(imported.status,200,JSON.stringify(imported.body));assert.equal(imported.body.imported,1);
@@ -94,7 +102,7 @@ try {
  assert.equal((await batch('INSUMOS')).body.cases.length,0);
 
  const page=await (await fetch('http://127.0.0.1:18827/')).text();
- assert.ok(page.endsWith('<script src="/cups-catalog.js"></script></body></html>'));
+ assert.ok(page.endsWith('<script src="/analytics-tabs.js"></script></body></html>'));
  assert.equal(page.indexOf('/cups-catalog.js'),page.lastIndexOf('/cups-catalog.js'));
  assert.equal((await fetch('http://127.0.0.1:18827/cups-catalog.js')).status,200);
 

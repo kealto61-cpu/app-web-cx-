@@ -1,5 +1,8 @@
+import {cancellationModulePage} from './cancellation-module-page.ts';
+import {handleCancellationModule} from './cancellation-module.ts';
 import {cupsSchema,handleCups,normalizedCups} from './cups-catalog.ts';
 import {programmingIntakePage} from './intake-page.ts';
+import {analyticsPage} from './analytics-page.ts';
 import {documentManagementPage} from './document-management-page.ts';
 import {documentManagementSchema,handleDocumentManagement} from './document-management.ts';
 import {serveReaderAsset} from "./reader-assets.ts";
@@ -46,7 +49,7 @@ const AUTH_PEPPER_V2=String(Bun.env.AUTH_PEPPER||Bun.env.RAILWAY_AUTH_PEPPER_V2|
 if(SESSION_SECRET.length<32)throw new Error("SESSION_SECRET missing or too short");
 if(AUTH_PEPPER_V2.length<32)throw new Error("AUTH_PEPPER missing or too short");
 const sessionKey=createHash("sha256").update(SESSION_SECRET).digest();
-const PAGE=programmingIntakePage(documentManagementPage(await Bun.file("./public/index.html").text()));
+const PAGE=analyticsPage(programmingIntakePage(documentManagementPage(cancellationModulePage(await Bun.file("./public/index.html").text()))));
 const SW=await Bun.file("./public/sw.js").text();
 const MANIFEST=await Bun.file("./public/manifest.webmanifest").text();
 await sql.unsafe(programmingSchema+cupsSchema);
@@ -728,7 +731,7 @@ async function handleAccountSecurity(req,url,session=null){
 
 Bun.serve({port:PORT,async fetch(req,server){try{
  const url=new URL(req.url);if(url.pathname==='/api/programming/identity-public'&&req.method==='GET')return json({identity:normalizeProgrammingIdentity(await readSystemConfig('IDENTIDAD PROGRAMACION',identityDefaults))||identityDefaults});if(url.pathname==="/health"){await sql.unsafe('select 1');const count=await sql.unsafe('select count(*)::int as n from qx_pasp_care_catalog');return json({ok:true,version:'6.0.0-standalone',dataMode:DATA_MODE,schema:DB_SCHEMA,push:false,educationalCards:count[0].n});}if(url.pathname==="/")return html(PAGE);
- if(['/document-management.js','/prophylaxis-import.js','/cups-catalog.js','/cups-catalog.css','/operational-search.js','/account-security.js','/pdf-identity.js','/pasp-pdf-template.js','/pasp-pdf.js','/approved-formats.js','/approved-formats.css','/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
+ if(['/cancellation-module.js','/analytics-tabs.js','/document-management.js','/prophylaxis-import.js','/cups-catalog.js','/cups-catalog.css','/operational-search.js','/account-security.js','/pdf-identity.js','/pasp-pdf-template.js','/pasp-pdf.js','/approved-formats.js','/approved-formats.css','/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
  if(url.pathname==='/api/care-guides-public'&&req.method==='GET'){const catalog=await sql.unsafe('select payload from qx_pasp_care_catalog'),dictionary=await sql.unsafe('select payload from qx_pasp_dictionary');return json(searchCare(catalog.map(r=>r.payload),dictionary.map(r=>r.payload),Object.fromEntries(url.searchParams),true));}
  if(url.pathname==='/api/application-settings/public'){const response=await handleApplicationSettings(req,url,{sql,session:null,json});if(response)return response;}
  if(url.pathname.startsWith("/vendor/")&&(req.method==="GET"||req.method==="HEAD"))return await serveReaderAsset(url.pathname,withSecurity);
@@ -820,6 +823,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   return localSite.run({db,raw,site,all},dispatch);
  });
  async function dispatch(){
+ if(url.pathname==='/api/cancellations/summary')return await handleCancellationModule(req,url,{sql,permissions,hasPermission,permissionDenied,json,today:safeDate(''),site:activeSite()});
  if(url.pathname==='/api/documents'||url.pathname==='/api/documents/download'){
   if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
   return await handleDocumentManagement(req,url,{sql,s,site:activeSite(),permissions,hasPermission,json,withSecurity,audit});
