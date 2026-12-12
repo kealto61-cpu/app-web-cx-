@@ -1,0 +1,160 @@
+(() => {
+ "use strict";
+ let hooks,grid=[],format={},sequence=0;
+ const $=id=>document.getElementById(id);
+ const select=(label,values,selected="")=>[["",label],...values.map(v=>[v,v])].map(([v,k])=>'<option value="'+hooks.esc(v)+'" '+(v===selected?'selected':'')+'>'+hooks.esc(k)+'</option>').join('');
+ const set=(id,v)=>{$(id).value=v??''};
+ const post=(action,payload)=>hooks.api('/api/programming/'+action,{method:'POST',body:JSON.stringify(payload)});
+ const status=(message,kind)=>hooks.alert(message,kind||'success');
+ const canEdit=()=>hooks.can('PROGRAMACION_EDITAR');
+ const confirmWorking=(id,fn)=>async()=>{let b=$(id);if(b.disabled)return;b.disabled=true;try{await fn()}catch(e){status(e.message,'error')}finally{b.disabled=false}};
+ function permissions(){
+  document.querySelectorAll('[data-program-edit]').forEach(x=>x.hidden=!canEdit());
+  $('programRoomsBtn').hidden=hooks.role()!=='SUPERADMIN';
+  $('programPaspBtn').hidden=!hooks.can('CUIDADOS_POSTOP');
+  $('programTemplateGrid').hidden=!format.gridTemplate;
+ }
+ function dateMonth(){return $('date').value.slice(0,7)}
+ async function readFormat(){
+  try{const r=await hooks.api('/api/programming/format');format=r.format??{};refresh()}catch(e){status(e.message,'error')}
+ }
+ let print;
+ async function loadGrid(){
+  const current=++sequence,month=$('programMonth').value;
+  $('programGridStatus').textContent='Cargando malla…';
+  try{
+   const d=await hooks.api('/api/programming/grid?month='+encodeURIComponent(month));
+   if(current!==sequence||month!==$('programMonth').value)return;
+   grid=d.rows||[];renderGrid();$('programGridStatus').textContent=grid.length+' bloques en el mes';
+  }catch(e){if(current===sequence){grid=[];renderGrid();$('programGridStatus').textContent=e.message}}
+ }
+ function gridVisible(){
+  const room=$('programGridRoom').value,sp=$('programGridSpecialist').value.toLocaleUpperCase('es-CO').trim();
+  return grid.filter(r=>(!room||r.room===room)&&(!sp||r.specialist.toLocaleUpperCase('es-CO').includes(sp)));
+ }
+ function renderGrid(){
+  const e=hooks.esc;
+  $('programGridBody').innerHTML=gridVisible().map(r=>'<tr><td>'+e(r.date)+'</td><td>'+e(r.room)+'</td><td>'+e(r.start)+' a '+e(r.end)+'</td><td>'+e(r.specialist)+'</td><td>'+e(r.specialty)+'</td><td>'+(canEdit()?'<button class="btn soft sm" data-block-edit="'+e(r.id)+'">Editar</button> <button class="btn soft sm" data-block-use="'+e(r.id)+'">Programar</button>':'—')+'</td></tr>').join('')||'<tr><td colspan="6">Sin bloques registrados.</td></tr>';
+ }
+ function switchPanel(panel){
+  $('programAgenda').hidden=panel!=='agenda';$('programGrid').hidden=panel!=='grid';
+  document.querySelectorAll('[data-program-tab]').forEach(x=>{const chosen=x.dataset.programTab===panel;x.classList.toggle('active',chosen);x.setAttribute('aria-pressed',String(chosen))});
+  if(panel==='grid'){
+   if(!$('programMonth').value)set('programMonth',dateMonth());
+   $('programGridRoom').innerHTML=select('Todos los quirófanos',hooks.rooms(),$('programGridRoom').value);
+   loadGrid();
+  }
+ }
+ function openGrid(r){
+  $('programBlockModal').dataset.id=r?.id||'';
+  set('blockDate',r?.date||($('date').value.startsWith($('programMonth').value)?$('date').value:$('programMonth').value+'-01'));
+  $('blockRoom').innerHTML=select('Seleccione quirófano',hooks.rooms(),r?.room||'');
+  for(const [k,v] of Object.entries({blockStart:r?.start,blockEnd:r?.end,blockSpecialist:r?.specialist,blockSpecialty:r?.specialty}))set(k,v);
+  $('programBlockDelete').hidden=!r;$('blockRepeatField').hidden=Boolean(r);$('blockRepeat').checked=false;hooks.open('programBlockModal');
+ }
+ function openRegistry(){
+  for(const k of ['registryDocument','registryName','registryPhone','registrySex'])set(k,'');
+  $('programPatientStatus').textContent='';hooks.open('programPatientModal');$('registryDocument').focus();
+ }
+ function fillRegistry(p){
+  set('registryName',p?.name);set('registryPhone',p?.phone);set('registrySex',p?.sex);
+  $('programPatientStatus').textContent=p?'Ficha encontrada.':'No hay ficha para ese documento.';
+ }
+ function registryPayload(){return {document:$('registryDocument').value.trim(),name:$('registryName').value.trim(),phone:$('registryPhone').value.trim(),sex:$('registrySex').value}}
+ function openMove(id){
+  const p=hooks.rows().find(p=>p.id===id);
+  if(!p||p.estado!=='PROGRAMADO')return;
+  $('programMoveModal')._record=p;$('programMoveLabel').textContent=p.paciente+' · '+p.fecha+' · '+p.hora;
+  set('moveDate',p.fecha);set('moveHour',String(p.hora).slice(0,5));
+  $('moveRoom').innerHTML=select('Seleccione quirófano',hooks.rooms(),String(p.qno||'').toUpperCase());
+  hooks.open('programMoveModal');
+ }
+ function clear(){
+  sequence++;grid=[];format={};
+  for(const id of ['programGridBody','programGridStatus','programMoveLabel','programPatientStatus'])$(id).textContent='';
+  for(const id of ['registryDocument','registryName','registryPhone','registrySex','programGridSpecialist','programMonth'])set(id,'');
+  $('programMoveModal')._record=null;
+  window.QxProgramPrint?.clear();
+  window.QxOrderReader?.clear?.();
+ }
+ function refresh(){
+  permissions();print?.refresh();
+ }
+ function mount(o){
+  hooks=o;
+  print=window.QxProgramPrint.mount({
+   getRows:()=>hooks.loaded()?hooks.rows():null,
+   getDate:()=>$('date').value,getRooms:()=>hooks.rooms(),
+   canPrint:()=>hooks.can('PROGRAMACION_VER')||canEdit(),
+   canEdit:()=>hooks.role()==='SUPERADMIN',
+   getFormat:()=>format,
+   saveFormat:async cfg=>{const r=await post('format',cfg);format=r.format;refresh()},
+   getSession:()=>currentSession,printTemplate:window.QxProgramPrintTemplate,onPrint:payload=>post('print',payload)
+  });
+  document.querySelectorAll('[data-program-tab]').forEach(b=>b.onclick=()=>switchPanel(b.dataset.programTab));
+  $('programRegistryBtn').onclick=openRegistry;
+  $('programPaspBtn').onclick=()=>hooks.goPasp();
+  $('programRegistryFind').onclick=confirmWorking('programRegistryFind',async()=>{
+   const document=$('registryDocument').value.trim(),r=await hooks.api('/api/programming/patient?document='+encodeURIComponent(document));
+   if($('registryDocument').value.trim()===document&&$('programPatientModal').classList.contains('show'))fillRegistry(r.patient);
+  });
+  $('registryDocument').oninput=()=>fillRegistry(null);
+  $('programRegistrySave').onclick=confirmWorking('programRegistrySave',async()=>{
+   const r=await post('patient',registryPayload());
+   if($('registryDocument').value.trim()===r.patient.document)fillRegistry(r.patient);status('Ficha guardada.');
+  });
+  $('programRegistryUse').onclick=()=>{
+   const p=registryPayload();
+   if(!p.document||!p.name)return status('Busque o diligencie la ficha.','error');
+   hooks.close('programPatientModal');hooks.newPatient();
+   for(const [k,v] of Object.entries({fDoc:p.document,fPaciente:p.name,fTel:p.phone,fSexo:p.sex}))set(k,v);
+  };
+  $('programFindPatient').onclick=confirmWorking('programFindPatient',async()=>{
+   const doc=$('fDoc').value.trim(),r=await hooks.api('/api/programming/patient?document='+encodeURIComponent(doc));
+   if($('fDoc').value.trim()!==doc||!$('patientModal').classList.contains('show'))return;
+   if(!r.patient)return status('No hay ficha para ese documento.','error');
+   for(const [k,v] of Object.entries({fPaciente:r.patient.name,fTel:r.patient.phone,fSexo:r.patient.sex}))if(!$(k).value)set(k,v);
+   status('Datos de la ficha cargados.');
+  });
+  $('programMonth').onchange=loadGrid;
+  $('programGridRoom').onchange=renderGrid;
+  $('programGridSpecialist').oninput=renderGrid;
+  $('programAddBlock').onclick=()=>openGrid();
+  $('programPrintGrid').onclick=()=>{const month=$('programMonth').value;if(!month)return;window.QxProgramPrint.printGrid({rows:gridVisible(),month,format});post('print',{mode:'grid',ref:month}).catch(()=>{})};
+  $('programTemplateGrid').onclick=confirmWorking('programTemplateGrid',async()=>{
+   const month=$('programMonth').value,session=currentSession;
+   await window.QxProgramPrintTemplate(window.QxProgramPrint.buildGrid({rows:gridVisible(),month,format}),{...format,template:format.gridTemplate},{isCurrent:()=>currentSession===session&&$('programMonth').value===month});
+   if(currentSession===session)await post('print',{mode:'grid',ref:month});
+  });
+  $('programGridBody').addEventListener('click',e=>{
+   const target=e.target.closest('[data-block-edit],[data-block-use]');
+   if(!target)return;
+   const r=grid.find(x=>x.id===(target.dataset.blockEdit||target.dataset.blockUse));if(!r)return;
+   if(target.dataset.blockEdit)return openGrid(r);
+   hooks.newPatient();
+   for(const [k,v] of Object.entries({fFecha:r.date,fHora:r.start,fQno:r.room,fMed:r.specialist,fEsp:r.specialty}))set(k,v);
+  });
+  $('programBlockSave').onclick=confirmWorking('programBlockSave',async()=>{
+   const date=$('blockDate').value;
+   await post('grid',{id:$('programBlockModal').dataset.id,date,room:$('blockRoom').value,start:$('blockStart').value,end:$('blockEnd').value,specialist:$('blockSpecialist').value,specialty:$('blockSpecialty').value,repeatWeekly:$('blockRepeat').checked});
+   hooks.close('programBlockModal');set('programMonth',date.slice(0,7));await loadGrid();status('Bloque guardado.');
+  });
+  $('programBlockDelete').onclick=confirmWorking('programBlockDelete',async()=>{
+   if(!window.confirm('¿Eliminar este bloque de la malla? No se eliminan pacientes.'))return;
+   await post('grid',{action:'delete',id:$('programBlockModal').dataset.id});hooks.close('programBlockModal');await loadGrid();status('Bloque eliminado.');
+  });
+  $('progBody').addEventListener('click',e=>{const b=e.target.closest('[data-program-move]');if(b)openMove(b.dataset.programMove)});
+  $('programMoveSave').onclick=confirmWorking('programMoveSave',async()=>{
+   const p=$('programMoveModal')._record;if(!p)return;
+   await post('move',{id:p.id,originalDate:p.fecha,originalTime:p.hora,originalRoom:p.qno,date:$('moveDate').value,time:$('moveHour').value,room:$('moveRoom').value});
+   hooks.close('programMoveModal');set('date',$('moveDate').value);await hooks.reload();status('Caso reprogramado.');
+  });
+  $('programRoomsBtn').onclick=()=>{set('programRoomNames',hooks.rooms().join('\n'));hooks.open('programRoomsModal')};
+  $('programRoomsSave').onclick=confirmWorking('programRoomsSave',async()=>{
+   await post('rooms',{rooms:$('programRoomNames').value.split(/\r?\n/)});hooks.close('programRoomsModal');await hooks.reload();status('Quirófanos guardados.');
+  });
+  refresh();
+ }
+ let currentSession=null;
+ window.QxProgrammingWorkspace={mount,refresh,clear(){clear();currentSession=null},enter(s){refresh();if(currentSession!==s){currentSession=s;readFormat();switchPanel('agenda')}}};
+})();

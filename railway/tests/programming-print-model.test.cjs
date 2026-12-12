@@ -1,0 +1,37 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+require('../public/programming-print.js');
+const {buildSchedule,buildGrid}=globalThis.QxProgramPrint;
+const date='2026-12-18';
+const rooms=['QNO 1','QNO 2'];
+const rows=[
+  {fecha:date,qno:'QNO 2',hora:'09:00',paciente:'FICTICIO DOS',estado:'PROGRAMADO'},
+  {fecha:date,qno:'QNO 1',hora:'07:00',paciente:'FICTICIO UNO',estado:'PROGRAMADO'},
+  {fecha:date,qno:'QNO 1',hora:'08:00',paciente:'FICTICIO CANCELADO',estado:'CANCELADO'},
+  {fecha:date,qno:'',hora:'10:00',paciente:'FICTICIO SIN SALA',estado:'PROGRAMADO'},
+  {fecha:'2026-12-19',qno:'QNO 1',hora:'07:00',paciente:'FICTICIO OTRO DÍA',estado:'PROGRAMADO'}
+];
+test('daily programme prints requested date, rooms and configured columns; separates unassigned rows',()=>{
+  const model=buildSchedule({rows,date,rooms,format:{title:'Agenda',institution:'IPS FICTICIA',code:'CX-F-01',version:'02',columns:['hora','paciente','documento','hora','__proto__'],paper:'a4',orientation:'portrait'}});
+  assert.equal(model.title,'Agenda');assert.equal(model.institution,'IPS FICTICIA');
+  assert.equal(model.code,'CX-F-01');assert.equal(model.version,'02');
+  assert.equal(model.date,'18/12/2026');assert.equal(model.paper,'a4');assert.equal(model.orientation,'portrait');
+  assert.deepEqual(model.head,['Hora','Paciente','Documento']);
+  assert.deepEqual(model.sections.map(s=>[s.name,s.rows.map(r=>r[1])]),[['QNO 1',['FICTICIO UNO']],['QNO 2',['FICTICIO DOS']],['Sin quirófano',['FICTICIO SIN SALA']]]);
+});
+test('room-only print never includes another room or date, can include cancelled',()=>{
+  const model=buildSchedule({rows,date,room:'QNO 1',rooms,format:{includeCancelled:true,columns:['paciente']}});
+  assert.deepEqual(model.sections,[{name:'QNO 1',rows:[['FICTICIO UNO'],['FICTICIO CANCELADO']]}]);
+});
+test('month schedule supports field aliases and sorts without patient content',()=>{
+  const model=buildGrid({month:'2026-12',rows:[
+    {fecha:'2026-12-18',qno:'QNO 1',inicio:'10:00',fin:'12:00',especialista:'DRA. B',paciente:'DEBE OMITIRSE'},
+    {date:'2026-12-18',room:'QNO 2',start:'07:00',end:'08:30',specialist:'DR. A',specialty:'PRUEBA'},
+    {date:'2027-01-18',room:'QNO 2',start:'07:00',end:'08:30',specialist:'OTRO MES'}
+  ],format:{title:'Agenda del equipo',gridCode:'MALLA-02',gridVersion:'V1'}});
+  assert.deepEqual(model.sections[0].rows.map(r=>r.slice(0,5)),[
+    ['18/12/2026','QNO 2','07:00','08:30','DR. A'],
+    ['18/12/2026','QNO 1','10:00','12:00','DRA. B']
+  ]);
+  assert.equal(model.title,'Malla quirúrgica de especialistas');assert.equal(model.code,'MALLA-02');assert.doesNotMatch(JSON.stringify(model),/DEBE OMITIRSE/);
+});

@@ -1,0 +1,343 @@
+/* Programación quirúrgica: formato e impresión aislados de los demás módulos. */
+(() => {
+  "use strict";
+  const columns = {
+    hora:"Hora", paciente:"Paciente", documento:"Documento", procedimiento:"Procedimiento",
+    especialidad:"Especialidad", especialista:"Especialista", qno:"Quirófano", estado:"Estado",
+    tipoAtencion:"Tipo de atención", cups:"CUPS", tiempoQx:"Duración (min)",
+    recursos:"Recursos / alertas", observaciones:"Observaciones"
+  };
+  const defaults = {
+    title:"Programa quirúrgico", institution:"", code:"", version:"", publishedDate:"", gridTitle:"Malla quirúrgica de especialistas", gridCode:"", gridVersion:"", gridPublishedDate:"", orientation:"landscape", paper:"letter", color:"#293b55",
+    columns:["hora","paciente","documento","procedimiento","especialista","qno","estado"],
+    includeCancelled:false, separateRooms:true
+  };
+  const storageKey="qx.programming.print.format.v1";
+  const css = `
+    #qx-print-report{display:none}
+    @media print{
+      body.qx-program-printing{display:block!important;padding:0!important;margin:0!important;background:#fff!important;color:#172338!important}
+      body.qx-program-printing > :not(#qx-print-report){display:none!important}
+      body.qx-program-printing > #qx-print-report{display:block!important;font:10pt/1.3 Arial,sans-serif;color:#172338;}
+      #qx-print-report header{border-bottom:2pt solid #293b55;margin:0 0 9pt;padding:0 0 7pt;position:static;background:none;color:inherit}
+      #qx-print-report header .qx-print-metadata{float:right;text-align:right;font-weight:700;margin-left:10pt}
+      #qx-print-report h1{font:700 19pt/1.1 Arial,sans-serif;margin:2pt 0 4pt;color:#172338}
+      #qx-print-report h2{font:700 12pt/1.2 Arial,sans-serif;margin:9pt 0 6pt;break-after:avoid;color:#172338}
+      #qx-print-report p{margin:2pt 0}
+      #qx-print-report table{width:100%;border-collapse:collapse;table-layout:auto}
+      #qx-print-report thead{display:table-header-group}
+      #qx-print-report th,#qx-print-report td{border:.5pt solid #bbc5d3;padding:4pt 5pt;vertical-align:top;overflow-wrap:anywhere;font-size:9pt;line-height:1.3;position:static;text-align:left;color:#172338;white-space:normal}
+      #qx-print-report th{font-weight:700;background:#ebeff4}
+      #qx-print-report tr{break-inside:avoid}
+      #qx-print-report .qx-print-page+.qx-print-page{break-before:page}
+      #qx-print-report .qx-print-confidential{font-size:8pt;margin-top:6pt;color:#394964}
+    }
+    .qx-print-controls{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-bottom:.6rem}
+    .qx-print-controls[hidden],.qx-print-controls [hidden]{display:none!important}
+    .qx-print-controls select,.qx-print-field input,.qx-print-field select{border:1px solid var(--line,#cbd5e1);border-radius:.45rem;padding:.5rem;color:inherit;background:#fff;font:inherit}
+    #qx-print-dialog{max-width:min(40rem,calc(100vw - 1.25rem));max-height:calc(100dvh - 2rem);border:0;border-radius:.8rem;padding:1rem;color:#172338;box-shadow:0 10px 50px #15223850}
+    #qx-print-dialog::backdrop{background:#17233885}
+    .qx-print-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.6rem}
+    .qx-print-field{display:grid;gap:.2rem}
+    .qx-print-fields input,.qx-print-fields select{min-width:0}
+    .qx-print-column-list{display:grid;gap:.25rem;margin:.5rem 0;padding:0;list-style:none}
+    .qx-print-column-list li{display:flex;align-items:center;gap:.35rem}
+    .qx-print-column-list label{flex:1;display:flex;align-items:center;gap:.4rem}
+    .qx-print-actions{display:flex;gap:.5rem;justify-content:flex-end;flex-wrap:wrap;margin-top:.8rem}
+    .qx-print-output-note{font-size:.9em;min-height:1.2em}
+  `;
+  const tidy=(value,max=140)=>String(value??"").trim().slice(0,max);
+  const qnoKey=(value)=>tidy(value).toUpperCase();
+  function normalizedFormat(raw={}){
+    const src=raw&&typeof raw==="object"?raw:{};
+    const known=(keys)=>Array.isArray(keys)?[...new Set(keys.filter(key=>Object.prototype.hasOwnProperty.call(columns,key)))]:[];
+    const selected=known(src.columns);
+    return {
+      title:tidy(src.title,80)||defaults.title,
+      institution:tidy(src.institution,100),
+      code:tidy(src.code,40),
+      version:tidy(src.version,24),
+      publishedDate:tidy(src.publishedDate,10),
+      gridTitle:tidy(src.gridTitle,80)||defaults.gridTitle,
+      gridCode:tidy(src.gridCode,40),
+      gridVersion:tidy(src.gridVersion,24),
+      gridPublishedDate:tidy(src.gridPublishedDate,10),
+      orientation:src.orientation==="portrait"?"portrait":"landscape",
+      paper:src.paper==="a4"?"a4":"letter",
+      color:/^#[0-9a-f]{6}$/i.test(src.color)?src.color:defaults.color,
+      columns:selected.length?selected:[...defaults.columns],
+      order:[...new Set([...known(src.order),...selected,...Object.keys(columns)])],
+      includeCancelled:src.includeCancelled===true,
+      separateRooms:src.separateRooms!==false
+    };
+  }
+  function readFormat(){try{return normalizedFormat(JSON.parse(localStorage.getItem(storageKey)||"{}"))}catch{return normalizedFormat()}}
+  function dateLabel(date){
+    const raw=tidy(date,10),p=raw.split("-");
+    return p.length===3?p.reverse().join("/"):raw;
+  }
+  function buildSchedule({rows=[],date,room="",rooms=[],format}={}){
+    const config=normalizedFormat(format||currentFormat?.()||readFormat());
+    const selected=(Array.isArray(rows)?rows:[]).filter(p=>p&&(!date||String(p.fecha??p.date??"")===date)
+      &&(!room||qnoKey(p.qno??p.room)===qnoKey(room))
+      &&(config.includeCancelled||!["CANCELADO","CANCELADA"].includes(qnoKey(p.estado))));
+    const ordered=[...selected].sort((a,b)=>String(a.hora??"").localeCompare(String(b.hora??""))||String(a.paciente??"").localeCompare(String(b.paciente??""),"es"));
+    const table=list=>list.map(p=>config.columns.map(key=>p[key]??""));
+    const groups=new Map();
+    if(!room&&config.separateRooms){
+      for(const name of rooms)if(qnoKey(name))groups.set(qnoKey(name),[]);
+      for(const p of ordered){
+        const key=qnoKey(p.qno??p.room)||"Sin quirófano";
+        if(!groups.has(key))groups.set(key,[]);
+        groups.get(key).push(p);
+      }
+    }
+    const sections=groups.size?[...groups].map(([name,list])=>({name,rows:table(list)})):
+      [{name:room||"Todos los quirófanos",rows:table(ordered)}];
+    return {title:config.title,institution:config.institution,code:config.code,version:config.version,publishedDate:dateLabel(config.publishedDate),date:dateLabel(date),meta:ordered.length+" caso"+(ordered.length===1?"":"s"),head:config.columns.map(key=>columns[key]),sections,paper:config.paper,orientation:config.orientation,color:config.color,confidential:true};
+  }
+  function buildGrid({rows=[],month,format}={}){
+    const config=normalizedFormat(format||currentFormat?.()||readFormat());
+    const byDay=new Map();
+    const src=(Array.isArray(rows)?rows:[]).map(entry=>({
+      date:entry.date??entry.fecha,room:entry.room??entry.qno, specialist:entry.specialist??entry.especialista,
+      specialty:entry.specialty??entry.especialidad,start:entry.start??entry.inicio,end:entry.end??entry.fin,
+      notes:entry.notes??entry.nota??entry.observaciones??entry.notas
+    })).filter(entry=>entry.date&&(!month||String(entry.date).slice(0,7)===month));
+    src.sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.start??"").localeCompare(String(b.start??""))||String(a.room??"").localeCompare(String(b.room??"")));
+    for(const entry of src){
+      if(!byDay.has(entry.date))byDay.set(entry.date,[]);
+      byDay.get(entry.date).push([dateLabel(entry.date),entry.room,entry.start,entry.end,entry.specialist,entry.specialty,entry.notes]);
+    }
+    return {title:config.gridTitle,institution:config.institution,code:config.gridCode,version:config.gridVersion,publishedDate:dateLabel(config.gridPublishedDate),date:tidy(month,7),meta:src.length+" bloque"+(src.length===1?"":"s"),head:["Fecha","Quirófano","Inicio","Fin","Especialista","Especialidad","Observaciones"],
+      sections:[{name:"",rows:[...byDay.values()].flat()}],paper:config.paper,orientation:"landscape",color:config.color,confidential:false};
+  }
+  function elem(tag,string,cls){
+    const node=document.createElement(tag);
+    if(string!==undefined)node.textContent=String(string??"");
+    if(cls)node.className=cls;
+    return node;
+  }
+  let printing=null, currentFormat=null;
+  function stopPrint(){
+    if(!printing)return;
+    printing.report.remove();printing.pageSettings.remove();
+    document.body.classList.remove("qx-program-printing");
+    window.removeEventListener("afterprint",stopPrint);
+    window.removeEventListener("pagehide",stopPrint);
+    document.title=printing.oldTitle;
+    printing=null;
+  }
+  function printDoc(model){
+    stopPrint();
+    const report=elem("main"); report.id="qx-print-report"; report.setAttribute("aria-hidden","true");
+    for(const section of model.sections){
+      const page=elem("section",undefined,"qx-print-page"),header=elem("header");
+      header.style.borderBottomColor=model.color;
+      if(model.code||model.version||model.publishedDate){
+        const md=elem("div",undefined,"qx-print-metadata");
+        if(model.code)md.append(elem("p","Código: "+model.code));
+        if(model.version)md.append(elem("p","Versión: "+model.version));
+        if(model.publishedDate)md.append(elem("p","Publicación: "+model.publishedDate));
+        header.append(md);
+      }
+      if(model.institution)header.append(elem("p",model.institution));
+      header.append(elem("h1",model.title),elem("p",[model.date,model.meta].filter(Boolean).join(" · ")));
+      page.append(header);
+      if(section.name)page.append(elem("h2",section.name));
+      if(section.rows.length){
+        const table=elem("table"),thead=elem("thead"),tr=elem("tr"),tbody=elem("tbody");
+        for(const label of model.head){const th=elem("th",label);th.scope="col";tr.append(th)}
+        thead.append(tr);
+        for(const row of section.rows){
+          const line=elem("tr");
+          for(const value of row)line.append(elem("td",value===undefined||value===null||value===""?"—":String(value)));
+          tbody.append(line);
+        }
+        table.append(thead,tbody);
+        page.append(table);
+      }else page.append(elem("p",model.confidential?"Sin pacientes programados.":"Sin bloques registrados."));
+      if(model.confidential)page.append(elem("p","Documentación confidencial · Uso interno","qx-print-confidential"));
+      report.append(page);
+    }
+    const pageSettings=elem("style","@page { size: "+(model.paper==="a4"?"A4":"letter")+" "+(model.orientation==="portrait"?"portrait":"landscape")+"; margin: 11mm; }");
+    printing={report,pageSettings,oldTitle:document.title};
+    document.head.append(pageSettings);document.body.append(report);
+    document.body.classList.add("qx-program-printing");
+    window.addEventListener("afterprint",stopPrint,{once:true});
+    window.addEventListener("pagehide",stopPrint,{once:true});
+    document.title=model.confidential?"Programa quirúrgico":"Malla quirúrgica";
+    try{window.print()}catch(error){stopPrint();throw error}
+    const current=printing;
+    if(current)setTimeout(()=>{if(printing===current)stopPrint()},180000);
+  }
+  const printSchedule=(options)=>printDoc(buildSchedule(options));
+  const printGrid=(options)=>printDoc(buildGrid(options));
+
+  function button(label,cls,click){
+    const control=elem("button",label,cls||"btn soft sm");
+    control.type="button";control.addEventListener("click",click);return control;
+  }
+  async function pdfFileData(file){
+    if(file.size<6||file.size>2*1024*1024)throw Error("Selecciona un PDF de máximo 2 MB.");
+    const bytes=new Uint8Array(await file.slice(0,5).arrayBuffer());
+    if(![37,80,68,70,45].every((b,i)=>bytes[i]===b))throw Error("El archivo no tiene un encabezado PDF válido.");
+    return new Promise((resolve,reject)=>{
+      const reader=new FileReader();
+      reader.onload=()=>resolve(String(reader.result||"").split(",")[1]||"");
+      reader.onerror=()=>reject(Error("No se pudo leer el PDF."));
+      reader.readAsDataURL(file);
+    });
+  }
+  function showDialog(initial,save,remote){
+    if(document.getElementById("qx-print-dialog"))return;
+    const config=normalizedFormat(initial),dialog=elem("dialog");
+    dialog.id="qx-print-dialog";
+    const heading=elem("h3","Identidad y formatos");heading.id="qx-print-dialog-title";
+    dialog.setAttribute("aria-labelledby",heading.id);dialog.append(heading,elem("p",remote?"Formato institucional del programa.":"Los ajustes se guardan en este navegador."));
+    const fields=elem("div",undefined,"qx-print-fields");
+    function field(label,control){const wrap=elem("label",label,"qx-print-field");wrap.append(control);fields.append(wrap);return control}
+    function select(items,value){const choice=elem("select");for(const [key,name] of items){const op=elem("option",name);op.value=key;choice.append(op)}choice.value=value;return choice}
+    const title=field("Título",elem("input"));title.value=config.title;title.maxLength=80;
+    const institution=field("Institución",elem("input"));institution.value=config.institution;institution.maxLength=100;
+    const code=field("Código",elem("input"));code.value=config.code;code.maxLength=40;
+    const version=field("Versión",elem("input"));version.value=config.version;version.maxLength=24;
+    const pub=field("Fecha de publicación",elem("input"));pub.type="date";pub.value=config.publishedDate;
+    const gridTitle=field("Título de la malla",elem("input"));gridTitle.value=config.gridTitle;gridTitle.maxLength=80;
+    const gridCode=field("Código de la malla",elem("input"));gridCode.value=config.gridCode;gridCode.maxLength=40;
+    const gridVersion=field("Versión de la malla",elem("input"));gridVersion.value=config.gridVersion;gridVersion.maxLength=24;
+    const gridPub=field("Publicación de la malla",elem("input"));gridPub.type="date";gridPub.value=config.gridPublishedDate;
+    const paper=field("Papel",select([["letter","Carta"],["a4","A4"]],config.paper));
+    const orientation=field("Orientación",select([["landscape","Horizontal"],["portrait","Vertical"]],config.orientation));
+    const color=field("Color del encabezado",elem("input"));color.type="color";color.value=config.color;
+    dialog.append(fields);
+    function checkbox(label,checked){const wrap=elem("label"),input=elem("input");input.type="checkbox";input.checked=checked;wrap.append(input,document.createTextNode(" "+label));return {wrap,input}}
+    const options=elem("div",undefined,"qx-print-controls"),
+      cancelOpt=checkbox("Incluir cancelados",config.includeCancelled),
+      groupOpt=checkbox("Separar quirófanos por página",config.separateRooms);
+    options.append(cancelOpt.wrap,groupOpt.wrap);
+    const list=elem("ul",undefined,"qx-print-column-list"),order=config.order.slice(),selected=new Set(config.columns);
+    dialog.append(options,elem("strong","Columnas y orden"),list);
+    function render(focusKey,dir){
+      list.replaceChildren();
+      order.forEach((key,i)=>{
+        const li=elem("li"),control=checkbox(columns[key],selected.has(key));
+        control.input.addEventListener("change",()=>control.input.checked?selected.add(key):selected.delete(key));
+        const move=delta=>{
+          const next=i+delta;
+          [order[i],order[next]]=[order[next],order[i]];render(key,delta);
+        };
+        const up=button("↑",null,()=>move(-1)),down=button("↓",null,()=>move(1));
+        up.setAttribute("aria-label","Subir "+columns[key]);down.setAttribute("aria-label","Bajar "+columns[key]);
+        up.disabled=i===0;down.disabled=i===order.length-1;
+        li.append(control.wrap,up,down);list.append(li);
+        if(focusKey===key){const target=dir<0?up:down;if(target.disabled)control.input.focus();else target.focus()}
+      });
+    }
+    render();
+    const mapMargins={
+      top:["Margen superior (mm)",38,145],left:["Margen izquierdo (mm)",10,45],
+      right:["Margen derecho (mm)",10,45],bottom:["Margen inferior (mm)",12,65]
+    };
+    function templateEditor(key,label){
+      const oldTemplate=initial?.[key]?.base64?initial[key]:null;
+      const box=elem("fieldset");box.append(elem("legend",label));
+      const tplName=elem("p",oldTemplate?"Actual: "+oldTemplate.name:"No hay plantilla cargada.");
+      const fileLabel=elem("label","Subir PDF (máximo 2 MB)","qx-print-field"),file=elem("input");
+      file.type="file";file.accept=".pdf,application/pdf";fileLabel.append(file);
+      const remove=checkbox("Quitar plantilla actual",false);remove.wrap.hidden=!oldTemplate;
+      file.addEventListener("change",()=>{if(file.files?.length)remove.input.checked=false;});
+      remove.input.addEventListener("change",()=>{if(remove.input.checked)file.value="";});
+      const margins=elem("div",undefined,"qx-print-fields"),pads={};
+      for(const [m,[title,standard,max]] of Object.entries(mapMargins)){
+        const wrap=elem("label",title,"qx-print-field"),num=elem("input");
+        num.type="number";num.min=0;num.max=max;num.step=1;num.value=oldTemplate?.[m]??standard;
+        wrap.append(num);margins.append(wrap);pads[m]=num;
+      }
+      box.append(tplName,fileLabel,remove.wrap,margins);dialog.append(box);
+      return async()=>{
+        let tpl=remove.input.checked?null:oldTemplate;
+        const upload=file.files?.[0];if(upload)tpl={base64:await pdfFileData(upload),name:upload.name};
+        return tpl?{...tpl,...Object.fromEntries(Object.entries(pads).map(([m,input])=>{
+          const [,standard,max]=mapMargins[m],val=input.value===""?standard:Number(input.value);
+          return [m,Number.isFinite(val)?Math.max(0,Math.min(val,max)):standard];
+        }))}:null;
+      };
+    }
+    if(remote)dialog.append(elem("p","Usa un PDF en blanco de una página, sin datos de pacientes."));
+    const readDaily=remote?templateEditor("template","Plantilla PDF · Programa diario"):null;
+    const readGrid=remote?templateEditor("gridTemplate","Plantilla PDF · Malla de especialistas"):null;
+    const message=elem("p",undefined,"qx-print-output-note");message.setAttribute("role","status");
+    const actions=elem("div",undefined,"qx-print-actions");
+    function close(){if(dialog.open)dialog.close();dialog.remove()}
+    const cancelButton=button("Cancelar",null,close);
+    const saveButton=button("Guardar formato","btn",async()=>{
+      if(!selected.size){message.textContent="Selecciona por lo menos una columna.";return}
+      saveButton.disabled=true;cancelButton.disabled=true;message.textContent="Guardando el formato…";
+      try{
+        const payload=normalizedFormat({title:title.value,institution:institution.value,code:code.value,version:version.value,publishedDate:pub.value,
+          gridTitle:gridTitle.value,gridCode:gridCode.value,gridVersion:gridVersion.value,gridPublishedDate:gridPub.value,
+          orientation:orientation.value,paper:paper.value,color:color.value,columns:order.filter(key=>selected.has(key)),order,includeCancelled:cancelOpt.input.checked,separateRooms:groupOpt.input.checked});
+        if(remote){payload.template=await readDaily();payload.gridTemplate=await readGrid();}
+        await save(payload);
+        close();
+      }catch(error){message.textContent=error?.message||"No se pudo guardar el formato.";}
+      finally{saveButton.disabled=false;cancelButton.disabled=false;}
+    });
+    actions.append(cancelButton,saveButton);
+    dialog.append(message,actions);
+    dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+    dialog.addEventListener("click",event=>{if(event.target===dialog){const b=dialog.getBoundingClientRect();if(event.clientX<b.left||event.clientX>b.right||event.clientY<b.top||event.clientY>b.bottom)close()}});
+    document.body.append(dialog);dialog.showModal();
+  }
+  function mount({container="programmingPrintControls",getRows=()=>[],getDate=()=>"",getRooms=()=>[],canEdit=()=>true,canPrint=()=>true,getFormat,saveFormat,printTemplate,onPrint,notify,getSession=()=>null}={}){
+    const host=typeof container==="string"?document.getElementById(container):container;
+    if(!host)return {refresh:()=>{}};
+    if(typeof getFormat==="function")currentFormat=getFormat;
+    host.replaceChildren();host.classList.add("qx-print-controls");
+    const room=elem("select");room.setAttribute("aria-label","Quirófano a imprimir");
+    const msg=elem("span",undefined,"qx-print-output-note");msg.setAttribute("role","status");
+    const info=(message)=>{msg.textContent=message;notify?.(message)};
+    async function run(selected,withTemplate=false){
+      try{
+        if(!canPrint())return;
+        const date=getDate(),session=getSession();
+        if(!date){info("Selecciona la fecha del programa.");return}
+        const data=getRows();
+        if(!Array.isArray(data)){info("Espera a que cargue el programa del día.");return}
+        msg.textContent="";
+        const format=getFormat?.()||readFormat(), options={rows:data,date,room:selected,rooms:getRooms(),format};
+        if(withTemplate&&printTemplate&&format.template){
+          msg.textContent="Preparando PDF…";
+          await printTemplate(buildSchedule(options),format,{isCurrent:()=>canPrint()&&getDate()===date&&getSession()===session});
+          msg.textContent="";
+        }else printSchedule(options);
+        Promise.resolve(onPrint?.({mode:"schedule",ref:date})).catch(()=>{});
+      }catch(error){info(error?.message||"No fue posible abrir la impresión.");}
+    }
+    const all=button("Imprimir todos",null,()=>run(""));
+    const one=button("Imprimir quirófano",null,()=>{if(room.value)run(room.value);else info("Selecciona el quirófano.")});
+    const edit=button("Identidad y formatos",null,()=>{if(canEdit())showDialog(getFormat?.()||readFormat(),saveFormat||(cfg=>localStorage.setItem(storageKey,JSON.stringify(cfg))),Boolean(saveFormat))});
+    const template=button("PDF institucional",null,()=>run(room.value,true));
+    function refresh(){
+      const data=getRows();
+      const current=room.value,rooms=[...new Set([...(getRooms()||[]),...(Array.isArray(data)?data:[]).filter(p=>String(p.fecha??"")===getDate()).map(p=>p.qno)].map(qnoKey).filter(Boolean))];
+      room.replaceChildren();
+      const first=elem("option","Selecciona quirófano");first.value="";room.append(first);
+      for(const name of rooms){const option=elem("option",name);option.value=name;room.append(option)}
+      room.value=rooms.includes(current)?current:"";
+      edit.hidden=!canEdit();
+      host.hidden=!canPrint();
+      template.hidden=!printTemplate||!getFormat?.()?.template;
+      if(host.hidden)stopPrint();
+      one.disabled=!rooms.length;room.disabled=!rooms.length;
+    }
+    host.append(all,room,one,template,edit,msg);
+    refresh();
+    return {refresh,clear:stopPrint};
+  }
+  if(typeof document!=="undefined")document.head.append(elem("style",css));
+  const exports={mount,buildSchedule,buildGrid,printSchedule,printGrid,clear:stopPrint};
+  globalThis.QxProgramPrint=exports;
+  if(typeof module!=="undefined")module.exports=exports;
+})();

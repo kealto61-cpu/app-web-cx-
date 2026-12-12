@@ -1,0 +1,24 @@
+# Programación quirúrgica en Railway
+
+## Auditoría de partida
+
+El servicio de cirugía publica la aplicación independiente en Railway desde el directorio `railway/`. No es GEO, ni el servicio de urgencias/hospitalizados. La versión de partida ya contaba con agenda diaria, formulario individual, importación masiva, tablero operativo y exportación CSV. No tenía un formato institucional de impresión para la agenda, una ficha reutilizable de paciente independiente, ni la malla mensual de bloques de especialistas. La edición genérica permitía cambiar fecha y sala sin un flujo específico de reprogramación.
+
+El código del PASP ya contiene las 70 columnas de la matriz institucional, registros de seguimiento, indicadores y exportación de simulación. El acceso directo solo navega al módulo existente. El backend restringe este flujo a `DATA_MODE=SIMULATED`; este cambio **no activa PASP clínico, no migra historias, no cambia sus intervalos ni modifica el esquema original**. La validación del PASP para operación real requiere resolver los casos fallidos preexistentes, confirmar la versión institucional de la matriz y sus plazos, y probar un despliegue aislado antes de migrar datos.
+
+## Uso
+
+- **Agenda diaria:** el selector general fija la fecha. Imprimir todos, seleccionar un quirófano para imprimirlo por separado, o sacar un PDF institucional. Sin plantilla, el navegador permite imprimir o guardar como PDF. Por defecto se excluyen cancelados y no se imprimen números de documento.
+- **Base de pacientes:** buscar por documento completo, reutilizar datos de una ficha o de una cirugía anterior, o guardar/actualizar la ficha independientemente de la cirugía. Se guardan nombre, documento, teléfono y sexo; no se copia la edad de una cita anterior.
+- **Malla de especialistas:** seleccionar mes, registrar bloques por sala, médico y hora; se puede repetir el mismo día de la semana hasta fin de mes. Un cruce en cualquiera de las fechas rechaza la serie completa. El botón Programar en un bloque prellena sala, médico, fecha y hora, sin crear el caso automáticamente.
+- **Reprogramar:** desde un caso aún programado, seleccionar fecha, hora y sala. Valida choques de paciente, médico y sala. Si hay bloques de malla registrados para esa sala y fecha, el caso debe caber en un bloque del médico. Cambia el mismo registro, no duplica el caso ni mueve cita POP, seguimiento o adjuntos. Para validar cruces por duración, registrar los minutos estimados; los registros antiguos sin duración solo ocupan el minuto programado.
+- **Quirófanos:** Superadmin habilita las salas desde Programación. Retirar una sala de la configuración no borra los casos ni la malla histórica; esos registros siguen visibles.
+- **Identidad y formatos:** Superadmin administra título, institución, color, código, versión, fecha de publicación, papel, columnas y orden. Programa y malla pueden tener cada uno su propia plantilla PDF en blanco de una página (máximo 2 MiB por archivo). Los márgenes en milímetros ubican el contenido encima del PDF; no es un editor de campos libres. La generación se hace en el navegador, sin enviar los pacientes al proveedor de las librerías.
+- **Lector de órdenes:** PDF o imagen con revisión previa al llenado. Señala faltantes y casos ambiguos, no toma la fecha de emisión como fecha quirúrgica, ni el número de historia como documento. Requiere confirmación antes de copiar los campos.
+
+## Pruebas y publicación
+
+- `bun test tests/programming-workspace.test.ts tests/programming-print-model.test.cjs tests/order-reader-browser.test.cjs tests/import.test.ts`.
+- Preview en PostgreSQL en memoria: `tests/preview-server.ts`, con secretos sintéticos de sesión en el entorno. Nunca usar una base real para este preview.
+- Las tablas nuevas son aditivas: `qx_program_patient` y `qx_program_slot`; se crean en el esquema de la app. El formato institucional reutiliza la configuración interna. No se modifica la máquina de estados de preparación, cirugía, recuperación, alta o acompañantes.
+- La rama de producción se despliega automáticamente. Dejar los cambios en una rama de revisión hasta autorización explícita; validar primero con datos sintéticos. Para revertir código, volver al despliegue anterior; conservar las tablas nuevas hasta verificar el impacto de cualquier intervención de datos.
