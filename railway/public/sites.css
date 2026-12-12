@@ -1,0 +1,10 @@
+.qx-site-selector{display:flex;align-items:center;gap:.4rem;min-width:0}
+.qx-site-selector select{max-width:10rem;min-width:7rem;border-radius:.6rem;color:var(--qx-ui-text,#203638)}
+.qx-site-selector label{font-weight:650}
+#qxSiteDialog{width:min(92vw,500px);max-height:90dvh;overflow:auto}
+.qx-site-dialog-bar,.qx-site-choices{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.45rem}
+.qx-site-choices{justify-content:flex-start;margin:.45rem 0}
+#qxSiteForm .field{margin:.6rem 0}
+#qxUserSites{display:flex;flex-wrap:wrap;gap:.35rem .65rem}
+#qxUserSites label{display:flex;gap:.3rem;align-items:center}
+@media(max-width:650px){.qx-site-selector label{display:none}.qx-site-selector select{max-width:8rem;min-width:5.5rem}.qx-site-selector{grid-area: auto}}

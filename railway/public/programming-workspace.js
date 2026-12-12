@@ -109,13 +109,30 @@
   $('programPatientStatus').textContent=p?'Ficha encontrada.':'No hay ficha para ese documento.';
  }
  function registryPayload(){return {document:$('registryDocument').value.trim(),name:$('registryName').value.trim(),phone:$('registryPhone').value.trim(),sex:$('registrySex').value}}
+ let moveRead=0;
+ async function moveRooms(){
+  const dest=$('moveSite').value,cur=window.QxSites?.siteId(),other=dest&&dest!==cur,k=++moveRead;
+  const p=$('programMoveModal')._record;
+  $('moveSiteReasonField').hidden=!other;
+  if(!other){
+   $('moveRoom').innerHTML=select('Seleccione quirófano',hooks.rooms(),String(p?.qno||p?.priorRoom||'').toUpperCase());return;
+  }
+  $('moveRoom').innerHTML=select('Cargando quirófanos…',[]);
+  try{
+   const r=await hooks.api('/api/sites/rooms?id='+encodeURIComponent(dest));
+   if(k===moveRead)$('moveRoom').innerHTML=select('Seleccione quirófano',r.qnos||[]);
+  }catch(e){if(k===moveRead){$('moveRoom').innerHTML=select('Sin quirófanos',[]);status(e.message,'error')}}
+ }
  function openMove(id){
   const p=mode==='pending'?pending.find(x=>x.id===id):hooks.rows().find(x=>x.id===id);
   if(!p||(mode!=='pending'&&p.estado!=='PROGRAMADO'))return;
   $('programMoveTitle').textContent=p.pendingAt?'Volver a programar':'Reprogramar caso';
   $('programMoveModal')._record=p;$('programMoveLabel').textContent=p.paciente+' · '+[p.fecha||p.priorDate,p.hora||p.priorTime].filter(Boolean).join(' · ');
   set('moveDate',p.fecha||$('date').value);set('moveHour',String(p.hora||p.priorTime||'').slice(0,5));
-  $('moveRoom').innerHTML=select('Seleccione quirófano',hooks.rooms(),String(p.qno||p.priorRoom||'').toUpperCase());
+  const sites=window.QxSites?.sites()||[];
+  $('moveSiteField').hidden=sites.length<2;
+  $('moveSite').replaceChildren(...(window.QxSites?.options(sites,window.QxSites.siteId())||[]));
+  set('moveSiteReason','');moveRooms();
   hooks.open('programMoveModal');
  }
  function clear(){
@@ -230,10 +247,14 @@
    await post('pending',{id:p.id,originalDate:p.fecha,originalTime:p.hora,originalRoom:p.qno,reason:$('withdrawReason').value});
    hooks.close('programWithdrawModal');await hooks.reload();switchPanel('pending');status('Paciente enviado a la base de pendientes.');
   });
+  $('moveSite').onchange=moveRooms;
   $('programMoveSave').onclick=confirmWorking('programMoveSave',async()=>{
    const p=$('programMoveModal')._record;if(!p)return;
-   await post(p.pendingAt?'restore':'move',{id:p.id,pendingAt:p.pendingAt,originalDate:p.fecha,originalTime:p.hora,originalRoom:p.qno,date:$('moveDate').value,time:$('moveHour').value,room:$('moveRoom').value});
-   hooks.close('programMoveModal');set('date',$('moveDate').value);switchPanel('agenda');await hooks.reload();status(p.pendingAt?'Pendiente programado.':'Caso reprogramado.');
+   const target=$('moveSite').value,transfer=target&&target!==window.QxSites?.siteId();
+   const res=await post(transfer?'transfer':p.pendingAt?'restore':'move',{id:p.id,pendingAt:p.pendingAt,originalDate:p.fecha,originalTime:p.hora,originalRoom:p.qno,date:$('moveDate').value,time:$('moveHour').value,room:$('moveRoom').value,target,reason:$('moveSiteReason').value});
+   hooks.close('programMoveModal');
+   if(!transfer)set('date',$('moveDate').value);
+   switchPanel('agenda');await hooks.reload();status(transfer?'Caso trasladado a '+res.site.name+'.':p.pendingAt?'Pendiente programado.':'Caso reprogramado.');
   });
   $('programRoomsBtn').onclick=()=>hooks.goRooms();
   refresh();

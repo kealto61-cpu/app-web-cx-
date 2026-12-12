@@ -20,9 +20,9 @@ export function normalizeLogisticsSignature(x:any):SignatureSnapshot|null{
  }
  return null;
 }
-export async function requireLogisticsSignature(tx:any,uid:unknown):Promise<SignatureSnapshot|null>{
+export async function requireLogisticsSignature(tx:any,uid:unknown,table='qx_logistics_signature'):Promise<SignatureSnapshot|null>{
  if(typeof uid!=='string'||!uid)return null;
- const [row]=await tx.unsafe('select signatory from qx_logistics_signature where user_id=$1',[uid]);
+ const [row]=await tx.unsafe('select signatory from '+table+' where user_id=$1',[uid]);
  return normalizeLogisticsSignature(row?.signatory);
 }
 export async function handleLogisticsSignature(req:Request,url:URL,{sql,s,permissions,hasPermission,json,body,audit}:any){

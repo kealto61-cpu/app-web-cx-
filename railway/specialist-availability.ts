@@ -38,7 +38,7 @@ const detailQuery=`select b.id,b.offer_id as "offerId",o.day as date,o.room,b.st
 const joins=' from qx_specialist_bid b join qx_specialist_offer o on o.id=b.offer_id';
 const userFields=`,u.payload->>'NOMBRE' as specialist,u.payload->>'SERVICIO' as specialty`;
 export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
- const {sql,s,permissions,hasPermission,json,body,audit,operationalConfig,mapCase,nowBog}=d;
+ const {sql,s,userTable='qx_users',permissions,hasPermission,json,body,audit,operationalConfig,mapCase,nowBog}=d;
  const specialist=s.role==='ESPECIALISTA',admin=!specialist&&hasPermission(permissions,'PROGRAMACION_EDITAR');
  const path=url.pathname.split('/').at(-1);
  if(!(specialist||admin))return json({error:'No tiene permiso para esta acción.'},403);
@@ -51,9 +51,9 @@ export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
   const prefix=month+'-%';
   const [offers,requests,busy]=await Promise.all([
    sql.unsafe('select * from qx_specialist_offer where day like $1 order by day,start_time,room',[prefix]),
-   admin?sql.unsafe(detailQuery+userFields+joins+' left join qx_users u on u.user_id=b.uid where o.day like $1 order by case when b.status=\'PENDIENTE\' then 0 else 1 end,o.day,b.start_time,b.submitted_at',[prefix]):
+   admin?sql.unsafe(detailQuery+userFields+joins+' left join '+userTable+' u on u.user_id=b.uid where o.day like $1 order by case when b.status=\'PENDIENTE\' then 0 else 1 end,o.day,b.start_time,b.submitted_at',[prefix]):
     sql.unsafe(`select b.id,o.day as date,o.room,b.start_time as start,b.end_time as end,b.status,b.reason`+joins+' where o.day like $1 and b.uid=$2 order by o.day,b.start_time',[prefix,s.uid]),
-   specialist?busyFor(sql,prefix,false,mapCase):[]
+   specialist?Promise.all([busyFor(sql,prefix,false,mapCase),d.otherBusy?.(prefix,accountName)||[]]).then(x=>x.flat()):[]
   ]);
   const slots=admin?offers.map((o:any)=>({id:o.id,date:o.day,room:o.room,start:o.start_time,end:o.end_time,open:o.open})):
    offers.filter((o:any)=>o.open&&o.day>=today&&rooms.includes(o.room)).flatMap((o:any)=>available(o,busy,accountName,today,now).map(r=>({id:o.id,date:o.day,room:o.room,start:clock(r.start),end:clock(r.end)})));
@@ -100,6 +100,8 @@ export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
    const offers=await tx.unsafe('select * from qx_specialist_offer where id=$1 for update',[offerId]),o=offers[0];
    if(!o?.open||o.day<today||!rooms.includes(o.room))return {error:'Esa franja ya no está disponible.'};
    const busy=await busyFor(tx,o.day,true,mapCase);
+   const cross=await d.across?.(tx,{fecha:o.day,hora:start,end,especialista:accountName});
+   if(cross)return {error:cross};
    if(!available(o,busy,accountName,today,now).some(a=>a.start<=r.start&&a.end>=r.end))return {error:'Ese horario ya no está disponible o se cruza con un turno suyo.'};
    const dup=await tx.unsafe("select id from qx_specialist_bid where uid=$1 and offer_id=$2 and start_time=$3 and end_time=$4 and status='PENDIENTE'",[s.uid,offerId,start,end]);
    if(dup.length)return {id:dup[0].id,repeated:true};
@@ -129,12 +131,14 @@ export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
    if(action==='reject'){
     await tx.unsafe("update qx_specialist_bid set status='RECHAZADA',decided_at=now(),decided_by=$2,reason=$3 where id=$1",[id,s.user,why]);return {rejected:true};
    }
-   const [u]=await tx.unsafe('select payload from qx_users where user_id=$1',[r.uid]);
+   const [u]=await tx.unsafe('select payload from '+userTable+' where user_id=$1',[r.uid]);
    const profile=u?.payload||{};
    if(!profile.NOMBRE||profile.ROL!=='ESPECIALISTA'||profile.ESTADO!=='ACTIVO')return {error:'La cuenta del especialista no está activa.',code:409};
    const requested=range(r.start_time,r.end_time);
    const busy=await busyFor(tx,o.day,true,mapCase);
    if(!o.open||o.day<today||!rooms.includes(o.room)||!available(o,busy,profile.NOMBRE,today,now).some(a=>a.start<=requested.start&&a.end>=requested.end))return {error:'La franja ya se ocupó, cerró o se cruza con otro turno del especialista.',code:409};
+   const cross=await d.across?.(tx,{fecha:o.day,hora:r.start_time,end:r.end_time,especialista:profile.NOMBRE});
+   if(cross)return {error:cross,code:409};
    const key=randomUUID();
    await tx.unsafe('insert into qx_program_slot(id,day,room,specialist,specialty,start_time,end_time) values($1,$2,$3,$4,$5,$6,$7)',[key,o.day,o.room,String(profile.NOMBRE).trim().toUpperCase(),String(profile.SERVICIO||'').trim().toUpperCase(),r.start_time,r.end_time]);
    await tx.unsafe("update qx_specialist_bid set status='APROBADA',slot_id=$2,decided_at=now(),decided_by=$3 where id=$1",[id,key,s.user]);

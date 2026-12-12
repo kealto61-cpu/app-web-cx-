@@ -77,8 +77,8 @@ export const logisticsRoles=[
 const logisticsSnapshot=(p:any)=>({day:labelText(p?.['FECHA CIRUGÍA'],10),hour:labelText(p?.['HORA PROGRAMADA'],5),room:labelText(p?.['SALA / QNO'],40),procedure:labelText(p?.PROCEDIMIENTO,240)});
 type LogisticsSchedule=ReturnType<typeof logisticsSnapshot>;
 const freshBatch=()=>randomUUID();
-async function signatureRef(tx:any,uid:string){
- const signatory=await requireLogisticsSignature(tx,uid);if(!signatory)return null;
+async function signatureRef(tx:any,uid:string,table='qx_logistics_signature'){
+ const signatory=await requireLogisticsSignature(tx,uid,table);if(!signatory)return null;
  const key=hash([uid,signatory.name,signatory.document,signatory.job,signatory.png]);
  await tx.unsafe('insert into qx_logistics_signature_snapshot(id,user_id,signatory) values($1,$2,$3::jsonb) on conflict do nothing',[key,uid,JSON.stringify(signatory)]);
  return key;
@@ -118,6 +118,15 @@ export async function notifyLogisticsChange(tx:any,id:string,prior:any,next:any,
   await insertEvent(tx,{id,category:r.category,items:r.items,schedule:notified,before:priorSchedule,eventType,batch:recordedBatch,actor:'Sistema',signature:null});
  }
 }
+export async function receiveSiteTransfer(db:any,id:string,prior:any,next:any,source:string,records:any[]){
+ const before=logisticsSnapshot(prior),after=logisticsSnapshot(next),batch=freshBatch();
+ for(const r of records){
+  const priorRoom=before.room||r.schedule_room||r.before_room||'';
+  await insertEvent(db,{id,category:r.category,items:r.items,schedule:after,
+   before:{...before,day:before.day||r.schedule_day||r.before_day||'',hour:before.hour||r.schedule_hour||r.before_hour||'',room:source+(priorRoom?' · '+priorRoom:'')},
+   eventType:'REPROGRAMADA',batch,actor:'Sistema',signature:null});
+ }
+}
 async function planBatch(db:any,day:string,kind:Category,lock=false){
  const rows=await db.unsafe(`select q.case_id,q.payload,m.items from qx_cases q left join qx_program_material_request m on m.case_id=q.case_id
   where q.surgery_date=$1 and coalesce(q.payload->>'ESTADO ACTUAL','') not in ('CANCELADO','ALTA','HOSPITALIZACIÓN')
@@ -140,7 +149,7 @@ const requestSelect=`select r.id::text as id,r.case_id as "caseId",r.category,r.
  coalesce(r.schedule_day,q.surgery_date) as day,coalesce(r.schedule_hour,q.surgery_time) as hour,
  coalesce(r.schedule_room,q.payload->>'SALA / QNO') as room,
  coalesce(r.procedure_snapshot,q.procedure_name) as procedure`;
-export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasPermission,json,body,audit}:any){
+export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasPermission,json,body,audit,signatureTable}:any){
  const path=url.pathname.slice('/api/pharmacy/'.length),method=req.method,origin=req.headers.get('origin');
  if(method!=='GET'&&origin){let allowed=false;try{const target=new URL(origin);allowed=['http:','https:'].includes(target.protocol)&&target.host===url.host}catch{}if(!allowed)return json({error:'Origen no autorizado.'},403)}
  const sender=hasPermission(permissions,'PROGRAMACION_EDITAR'),categories=roleCategories(s,hasPermission,permissions);
@@ -158,7 +167,7 @@ export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasP
     const plan=await planBatch(tx,day,kind,true);
     if(!plan||plan.token!==b.token)return {error:'El programa cambió. Actualice la vista previa.',status:409};
     if(!plan.cases.length)return {error:'No hay requerimientos para este destino.',status:400};
-    const signature=await signatureRef(tx,s.uid);
+    const signature=await signatureRef(tx,s.uid,signatureTable);
     if(!signature)return {error:signatureNeeded,status:409};
     const batch=freshBatch();let sent=0;
     for(const c of plan.cases)if(await insertEvent(tx,{...c,category:kind,batch,actor:s.user,signature}))sent++;
@@ -179,7 +188,7 @@ export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasP
    if(record?.version!==version)return {error:'Los requerimientos cambiaron. Vuelva a abrir el caso.',status:409};
    const groups=splitPharmacyRequest(record.items);
    if(!groups.size)return {error:'No hay líneas con destino Farmacia o Compras.',status:400};
-   const signature=await signatureRef(tx,s.uid);
+   const signature=await signatureRef(tx,s.uid,signatureTable);
    if(!signature)return {error:signatureNeeded,status:409};
    const sent:Category[]=[],batch=freshBatch(),schedule=logisticsSnapshot(cases[0].payload);
    for(const [category,items] of groups){if(await insertEvent(tx,{id,category,items,schedule,batch,actor:s.user,signature}))sent.push(category)}
@@ -192,7 +201,7 @@ export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasP
  if(path==='document'&&method==='GET'&&(categories.length||sender)){
   const id=labelText(url.searchParams.get('id'),18);if(!/^\d{1,18}$/.test(id))return json({error:'Solicitud no válida.'},400);
   const [row]=await sql.unsafe(requestSelect+`,ss.signatory as "sentSignature",rs.signatory as "receiptSignature"
-   from qx_pharmacy_request r join qx_cases q on q.case_id=r.case_id
+   from qx_pharmacy_request r left join qx_cases q on q.case_id=r.case_id
    left join qx_logistics_signature_snapshot ss on ss.id=r.sent_signature left join qx_logistics_signature_snapshot rs on rs.id=r.receipt_signature
    where r.id=$1::bigint and ($2 or r.category=any($3::text[]))`,[id,sender,categories]);
   return row?json({row}):json({error:'Solicitud no disponible.'},404);
@@ -208,7 +217,7 @@ export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasP
   const page=Math.min(10000,Math.max(0,parseInt(url.searchParams.get('page')||'0',10)||0));
   if(!categories.includes(category))return json({error:'No puede consultar esta bandeja.'},403);
   if(status&&!statusList.includes(status))return json({error:'Estado no válido.'},400);
-  const rows=await sql.unsafe(requestSelect+` from qx_pharmacy_request r join qx_cases q on q.case_id=r.case_id
+  const rows=await sql.unsafe(requestSelect+` from qx_pharmacy_request r left join qx_cases q on q.case_id=r.case_id
    where r.category=$1 and ($2='' or (r.status=$2 and r.superseded_at is null)) order by r.id desc limit 31 offset $3`,[category,status,page*30]);
   const own=categoryOwner(s.role,category);
   return json({rows:rows.slice(0,30).map((x:any)=>({...x,canReceive:own&&!x.superseded&&x.status==='NUEVA',canManage:own&&!x.superseded&&x.status==='EN_GESTION'})),more:rows.length>30,page});
@@ -221,7 +230,7 @@ export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasP
    const [row]=await tx.unsafe('select case_id,category,status,superseded_at from qx_pharmacy_request where id=$1::bigint for update',[id]);
    if(!row||!categories.includes(row.category)||!categoryOwner(s.role,row.category))return {error:'Solo el área destinataria puede firmar el recibido.',status:403};
    if(row.status!==previous||row.superseded_at)return {error:'La solicitud cambió. Actualice la bandeja.',status:409};
-   const signature=previous==='NUEVA'?await signatureRef(tx,s.uid):null;
+   const signature=previous==='NUEVA'?await signatureRef(tx,s.uid,signatureTable):null;
    if(previous==='NUEVA'&&!signature)return {error:signatureNeeded,status:409};
    await tx.unsafe(`update qx_pharmacy_request set status=$1,handled_by=$2,handled_at=now(),
     receipt_signature=coalesce($3,receipt_signature),received_at=case when $3::text is null then received_at else now() end where id=$4::bigint`,[next,s.user||'',signature,id]);

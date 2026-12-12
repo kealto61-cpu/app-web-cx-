@@ -131,7 +131,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   return json({ok:true,identity,canConfigure:true});
  }
  if(p==='format'){
-  if(read)return json({format:await readSystemConfig(formatKey,programDefaults),canConfigure:s.role==='SUPERADMIN'});
+  if(read)return json({format:{...await readSystemConfig(formatKey,programDefaults),site:d.site?.name||''},canConfigure:s.role==='SUPERADMIN'});
   if(req.method!=='POST')return json({error:'Método no permitido.'},405);
   if(s.role!=='SUPERADMIN')return permissionDenied('SUPERADMIN');
   if(Number(req.headers.get('content-length'))>8550000)return json({error:'Cada PDF debe pesar menos de 2 MB.'},413);
@@ -175,7 +175,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
    // Keep only the print view and stable routing information; never snapshot tracking tokens or attachments.
    const keys=[...new Set(['id','fecha','hora','paciente','procedimiento','especialista','qno','estado','equipos','instrumental','casaComercial',...print.columns])];
    const rows=cases.map((c:any)=>Object.fromEntries(keys.map(k=>[k,c[k]??''])));
-   const snapshot={date:day,rooms,format:{...print,issueLabel:'Rev. '+revision+' · Emitido '+issuedAt},rows};
+   const snapshot={site:d.site?.name||'',date:day,rooms,format:{...print,site:d.site?.name||'',issueLabel:'Rev. '+revision+' · Emitido '+issuedAt},rows};
    const templateJson=template?JSON.stringify(template):null;
    const digest=templateJson?createHash('sha256').update(templateJson).digest('hex'):null;
    if(digest)await tx.unsafe('insert into qx_program_publication_template(digest,data) values($1,$2::jsonb) on conflict do nothing',[digest,templateJson]);
@@ -187,12 +187,13 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   return json({ok:true,revision:result.revision},201);
  }
  if(p==='patient'){
+  const registry=d.registrySql||sql,registryTable=d.registryTable||'qx_program_patient';
   if(!canEdit)return permissionDenied(EDIT_ROLE);
   const b=read?Object.fromEntries(url.searchParams):await body(req);
   const document=bounded(b.document,64);
   if(!/^[\p{L}\p{N}][\p{L}\p{N} .-]{2,31}$/u.test(document))return json({error:'Ingrese el documento completo.'},400);
   if(read){
-   const r=await sql.unsafe('select document,name,phone,sex from qx_program_patient where document=$1',[document]);
+   const r=await registry.unsafe('select document,name,phone,sex from '+registryTable+' where document=$1',[document]);
    if(r.length)return json({patient:r[0]});
    const archived=await sql.unsafe('select payload from qx_cases where document=$1 order by updated_at desc limit 1',[document]);
    const x=archived[0]?mapCase(archived[0].payload):null;
@@ -201,7 +202,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   if(req.method!=='POST')return json({error:'Método no permitido.'},405);
   const name=upper(bounded(b.name,160)),phone=bounded(b.phone,40),sex=bounded(b.sex,24);
   if(!name)return json({error:'Ingrese el nombre completo.'},400);
-  await sql.unsafe('insert into qx_program_patient(document,name,phone,sex) values($1,$2,$3,$4) on conflict(document) do update set name=excluded.name,phone=excluded.phone,sex=excluded.sex,updated_at=now()',[document,name,phone,sex]);
+  await registry.unsafe('insert into '+registryTable+'(document,name,phone,sex) values($1,$2,$3,$4) on conflict(document) do update set name=excluded.name,phone=excluded.phone,sex=excluded.sex,updated_at=now()',[document,name,phone,sex]);
   await audit(s,'ACTUALIZAR FICHA','PROGRAMACIÓN','','Ficha de paciente');
   return json({ok:true,patient:{document,name,phone,sex}});
  }
@@ -234,6 +235,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   const day=bounded(b.date,16),room=upper(bounded(b.room,40)),specialist=upper(bounded(b.specialist,120)),specialty=upper(bounded(b.specialty,100)),start=bounded(b.start,8),end=bounded(b.end,8);
   if(!isProgramDay(day)||!room||!specialist||!(programMinute(start)<programMinute(end)))return json({error:'Complete fecha, sala, especialista y un rango de horas válido.'},400);
   if(!(await operationalConfig()).qnos.includes(room))return json({error:'El quirófano no está habilitado.'},400);
+  const checkAcross=d.across;
   const days=[day];
   if(!id&&b.repeatWeekly===true){
    const cursor=new Date(day+'T12:00:00Z'),month=day.slice(0,7);
@@ -248,6 +250,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
     const rows=await tx.unsafe('select room,specialist from qx_program_slot where id<>$1 and day=$2 and start_time<$3 and end_time>$4',[key,d,end,start]);
     if(rows.some((r:any)=>r.room===room))return d+': el quirófano ya tiene un bloque en ese horario.';
     if(rows.some((r:any)=>insensitive(r.specialist)===insensitive(specialist)))return d+': el especialista ya tiene un bloque en ese horario.';
+    const cross=await checkAcross?.(tx,{fecha:d,hora:start,end,especialista:specialist});if(cross)return d+': '+cross;
    }
    for(const [i,d] of days.entries())
     await tx.unsafe('insert into qx_program_slot(id,day,room,specialist,specialty,start_time,end_time) values($1,$2,$3,$4,$5,$6,$7) on conflict(id) do update set day=excluded.day,room=excluded.room,specialist=excluded.specialist,specialty=excluded.specialty,start_time=excluded.start_time,end_time=excluded.end_time',[i?randomUUID():key,d,room,specialist,specialty,start,end]);
@@ -345,7 +348,8 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
      const pending=await tx.unsafe('select pending_at from qx_program_pending where case_id=$1',[id]);
      if(!pending.length||pending[0].pending_at!==b.pendingAt)return {status:409,error:'El pendiente cambió. Actualice la lista.'};
     }else if(current.fecha!==b.originalDate||current.hora!==b.originalTime||current.qno!==b.originalRoom)return {status:409,error:'El caso cambió. Actualice la agenda y vuelva a intentar.'};
-    const conflict=await schedulingConflict(tx,mapCase,{...current,fecha:day,hora:time,qno:room},id);
+    const changed={...current,fecha:day,hora:time,qno:room};
+    const conflict=await schedulingConflict(tx,mapCase,changed,id)||await d.across?.(tx,changed);
     if(conflict)return {status:409,error:conflict};
     const next={...payload,'FECHA CIRUGÍA':day,'HORA PROGRAMADA':time,'SALA / QNO':room,'ESTADO ACTUAL':gridState,'ÚLTIMA ACTUALIZACIÓN WEB':nowBog(),'USUARIO ÚLTIMO MOVIMIENTO':s.user};
     await tx.unsafe('update qx_cases set surgery_date=$2,surgery_time=$3,payload=$4::jsonb,updated_at=now() where case_id=$1',[id,day,time,JSON.stringify(next)]);

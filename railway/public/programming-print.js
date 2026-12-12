@@ -130,7 +130,7 @@
     }
     const sections=groups.size?[...groups].map(([name,list])=>({name,rows:table(list)})):
       [{name:room||"Todos los quirófanos",rows:table(ordered)}];
-    return {title:config.title,institution:config.institution,code:config.code,version:config.version,publishedDate:dateLabel(config.publishedDate),date:dateLabel(date),issueLabel:tidy(format?.issueLabel,160),meta:ordered.length+" caso"+(ordered.length===1?"":"s"),head:config.columns.map(key=>columns[key]),sections,paper:config.paper,orientation:config.orientation,color:config.color,confidential:true};
+    return {title:config.title,institution:config.institution,code:config.code,version:config.version,publishedDate:dateLabel(config.publishedDate),date:dateLabel(date),issueLabel:[tidy(format?.site,80),tidy(format?.issueLabel,160)].filter(Boolean).join(" · "),meta:ordered.length+" caso"+(ordered.length===1?"":"s"),head:config.columns.map(key=>columns[key]),sections,paper:config.paper,orientation:config.orientation,color:config.color,confidential:true};
   }
   function buildGrid({rows=[],month,format}={}){
     const config=normalizedFormat(format||currentFormat?.()||readFormat());
@@ -145,7 +145,7 @@
       if(!byDay.has(entry.date))byDay.set(entry.date,[]);
       byDay.get(entry.date).push([dateLabel(entry.date),entry.room,entry.start,entry.end,entry.specialist,entry.specialty,entry.notes]);
     }
-    return {title:config.gridTitle,institution:config.institution,code:config.gridCode,version:config.gridVersion,publishedDate:dateLabel(config.gridPublishedDate),date:tidy(month,7),meta:src.length+" bloque"+(src.length===1?"":"s"),head:["Fecha","Quirófano","Inicio","Fin","Especialista","Especialidad","Observaciones"],
+    return {title:config.gridTitle,institution:config.institution,code:config.gridCode,version:config.gridVersion,publishedDate:dateLabel(config.gridPublishedDate),date:tidy(month,7),issueLabel:tidy(format?.site,80),meta:src.length+" bloque"+(src.length===1?"":"s"),head:["Fecha","Quirófano","Inicio","Fin","Especialista","Especialidad","Observaciones"],
       sections:[{name:"",rows:[...byDay.values()].flat()}],paper:config.paper,orientation:"landscape",color:config.color,confidential:false};
   }
   function elem(tag,string,cls){

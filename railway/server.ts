@@ -1,3 +1,7 @@
+import {AsyncLocalStorage} from 'node:async_hooks';
+import {simulationSchema} from './simulation-schema.ts';
+import {PRIMARY_SITE,ident,siteRows,initSites,siteAdmin,chooseSite,siteGrants,inSite,adaptSiteSql} from './sites.ts';
+import {transferCase,crossSiteConflict,crossSiteSpecialistBusy} from './site-transfer.ts';
 import {specialistRole,handleSpecialistAvailability} from './specialist-availability.ts';
 import {handleLogisticsSignature,logisticsSignatureSchema} from './logistics-signature.ts';
 import {handlePharmacy,pharmacySchema,logisticsRoles,notifyLogisticsChange} from './pharmacy.ts';
@@ -25,7 +29,11 @@ const sslOption=DATABASE_SSL==='disable'?false:'require';
 const setupSql=postgres(dbUrl,{ssl:sslOption,max:1});
 await setupSql.unsafe('create schema if not exists "'+DB_SCHEMA.replace(/"/g,'')+'"');
 await setupSql.end();
-const sql=postgres(dbUrl,{ssl:sslOption,max:8,types:DATABASE_JSON_TYPES,connection:{search_path:DB_SCHEMA}});
+const institutionDb=postgres(dbUrl,{ssl:sslOption,max:8,types:DATABASE_JSON_TYPES,connection:{search_path:DB_SCHEMA}});
+const localSite=new AsyncLocalStorage<any>();
+const database=()=>localSite.getStore()?.db||institutionDb;
+const sql={unsafe:(query:string,args:any[]=[])=>database().unsafe(query,args),begin:(f:any)=>database().begin(f)};
+const activeSite=()=>localSite.getStore()?.site;
 const PORT=Number(Bun.env.PORT||3000),SESSION_TTL=21600000;
 const SESSION_SECRET=String(Bun.env.SESSION_SECRET||"");
 const AUTH_PEPPER_V2=String(Bun.env.AUTH_PEPPER||Bun.env.RAILWAY_AUTH_PEPPER_V2||"");
@@ -41,7 +49,7 @@ const VAPID_PRIVATE_KEY=String(Bun.env.VAPID_PRIVATE_KEY||"").trim();
 const VAPID_SUBJECT=String(Bun.env.VAPID_SUBJECT||Bun.env.APP_PUBLIC_URL||(Bun.env.RAILWAY_PUBLIC_DOMAIN?("https://"+Bun.env.RAILWAY_PUBLIC_DOMAIN):"https://localhost")).trim();
 const PUSH_READY=false; // Alerts are limited to the open portal, as requested.
 if(PUSH_READY)webpush.setVapidDetails(VAPID_SUBJECT,VAPID_PUBLIC_KEY,VAPID_PRIVATE_KEY);
-await sql.unsafe(`
+const clinicalSchema=`
   create table if not exists qx_cases(
     case_id text primary key,
     surgery_date text not null default '',
@@ -126,7 +134,9 @@ await sql.unsafe(`
     last_seen_at timestamptz not null default now()
   );
   create index if not exists companion_push_case_idx on companion_push_subscriptions(case_id) where active=true;
-`);
+`;
+await sql.unsafe(clinicalSchema);
+await initSites(institutionDb,DB_SCHEMA);
 await initPasp(sql);await initApplicationSettings(sql);
 await repairSimulationJson(sql);
 const SECURITY_HEADERS={
@@ -386,8 +396,15 @@ function loginRateAllowed(req,server){
   return allowRate(loginAttempts,requestIp(req,server),30,10*60*1000);
 }
 async function findTrackingByCode(code){
-  const r=await sql.unsafe("select payload from qx_cases where tracking_token=$1 limit 1",[String(code||"")]);
-  return r[0]?.payload||null;
+ const main=await institutionDb.unsafe("select payload from qx_cases where tracking_token=$1 limit 1",[String(code||"")]);
+ if(main.length)return main[0].payload;
+ if(!/^[A-F0-9]{20}$/.test(String(code)))return null;
+ for(const site of await siteRows(institutionDb,DB_SCHEMA)){
+  if(site.id===PRIMARY_SITE)continue;
+  const rows=await institutionDb.unsafe('select payload from '+ident(site.namespace)+'.qx_cases where tracking_token=$1 limit 1',[code]);
+  if(rows.length)return rows[0].payload;
+ }
+ return null;
 }
 async function sendCompanionPush(caseId,payload,message,messageId){
   if(!PUSH_READY)return {sent:0,disabled:true};
@@ -458,8 +475,7 @@ async function patchUserRow(userId,payload,db=sql){
   await db.unsafe(`insert into qx_users(user_id,username,payload,updated_at) values($1,$2,$3::jsonb,now())
     on conflict(user_id) do update set username=excluded.username,payload=excluded.payload,updated_at=now()`,[id,username,JSON.stringify(payload)]);
 }
-async function bootstrapStandalone(){
-  await sql.unsafe(`create table if not exists case_attachments(
+const attachmentSchema=`create table if not exists case_attachments(
     id uuid primary key,
     case_id text not null default '',
     upload_context text not null,
@@ -471,8 +487,9 @@ async function bootstrapStandalone(){
     metadata jsonb not null,
     uploaded_by text not null,
     created_at timestamptz not null default now()
-  )`);
-
+  )`;
+async function bootstrapStandalone(){
+  await sql.unsafe(attachmentSchema);
   const superRole={'ID ROL':'SUPERADMIN','NOMBRE':'Superadministrador','ESTADO':'ACTIVO','PERMISOS JSON':'["*"]','SISTEMA':'SI'};
   await sql.unsafe("insert into qx_roles(role_id,payload) values('SUPERADMIN',$1::jsonb) on conflict(role_id) do update set payload=excluded.payload,updated_at=now()",[JSON.stringify(superRole)]);
 
@@ -560,10 +577,43 @@ async function rotateWeakTrackingTokensAtStartup(){
 await sql.unsafe(logisticsSignatureSchema);
 await sql.unsafe(pharmacySchema);
 await bootstrapStandalone();
+async function initSiteNamespace(raw:any,site:any,rooms?:string[]){
+ const ns=ident(site.namespace);
+ await raw.unsafe('create schema if not exists '+ns);
+ await raw.unsafe('set local search_path to '+ns);
+ for(const statement of [clinicalSchema,programmingSchema,attachmentSchema,logisticsSignatureSchema,pharmacySchema])await raw.unsafe(statement);
+ const adapted=adaptSiteSql(raw,site,DB_SCHEMA,simulationSchema);
+ if(DATA_MODE==='SIMULATED')await initPasp(adapted);
+ await initApplicationSettings(adapted);
+ if(rooms)await raw.unsafe("insert into qx_system_config(param,payload) values('QNO HABILITADOS',$1::jsonb)",[JSON.stringify({'PARÁMETRO':'QNO HABILITADOS','VALOR':JSON.stringify(rooms)})]);
+}
+async function crossConflict(_db:any,item:any){
+ const ctx=localSite.getStore();if(!ctx?.raw)return null;
+ return crossSiteConflict(ctx.raw,ctx.all,ctx.site,item,mapCase);
+}
+async function targetRooms(site:any){
+ return inSite(institutionDb,site,DB_SCHEMA,simulationSchema,(db)=>localSite.run({db,site},async()=>(await operationalConfig()).qnos));
+}
+async function siteSelection(account:any,url:URL){
+ const all=await siteRows(institutionDb,DB_SCHEMA);
+ return {all,site:chooseSite(all,account.payload,url.searchParams.get('site'))};
+}
+async function validSiteInput(input:any){
+ if(!Array.isArray(input)||!input.length||input.length>12||input.some(x=>typeof x!=='string'))return null;
+ const allowed=await siteRows(institutionDb,DB_SCHEMA),unique=[...new Set<string>(input)];
+ return unique.every(id=>allowed.some(s=>s.id===id))?unique:null;
+}
+for(const site of await siteRows(institutionDb,DB_SCHEMA))if(site.id!==PRIMARY_SITE)await institutionDb.begin(tx=>initSiteNamespace(tx,site));
+// Backfill demographics already on file; never overwrite a registered ficha or duplicate a document.
+await institutionDb.unsafe(`insert into qx_program_patient(document,name,phone,sex)
+ select distinct on(document) document,payload->>'PACIENTE',coalesce(payload->>'TELÉFONO',''),coalesce(payload->>'SEXO','')
+ from qx_cases where document<>'' and coalesce(payload->>'PACIENTE','')<>'' order by document,updated_at desc
+ on conflict(document) do nothing`);
+
 await rotateWeakTrackingTokensAtStartup();
 Bun.serve({port:PORT,async fetch(req,server){try{
  const url=new URL(req.url);if(url.pathname==='/api/programming/identity-public'&&req.method==='GET')return json({identity:normalizeProgrammingIdentity(await readSystemConfig('IDENTIDAD PROGRAMACION',identityDefaults))||identityDefaults});if(url.pathname==="/health"){await sql.unsafe('select 1');const count=await sql.unsafe('select count(*)::int as n from qx_pasp_care_catalog');return json({ok:true,version:'6.0.0-standalone',dataMode:DATA_MODE,schema:DB_SCHEMA,push:false,educationalCards:count[0].n});}if(url.pathname==="/")return html(PAGE);
- if(['/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
+ if(['/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
  if(url.pathname==='/api/care-guides-public'&&req.method==='GET'){const catalog=await sql.unsafe('select payload from qx_pasp_care_catalog'),dictionary=await sql.unsafe('select payload from qx_pasp_dictionary');return json(searchCare(catalog.map(r=>r.payload),dictionary.map(r=>r.payload),Object.fromEntries(url.searchParams),true));}
  if(url.pathname==='/api/application-settings/public'){const response=await handleApplicationSettings(req,url,{sql,session:null,json});if(response)return response;}
  if(url.pathname==="/sw.js")return textResponse(SW,"application/javascript; charset=utf-8");
@@ -628,11 +678,24 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    }
    return json({ok:true},200,{"set-cookie":"qx_session=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0"});
  }
+ const s=sess(req);if(!s)return json({error:"Sesión no autorizada o vencida."},401);const account=await findUserById(s.uid);if(!account||norm(account.payload['ESTADO'])!=='ACTIVO'||String(account.payload['VERSIÓN SESIÓN']||'1')!==String(s.ver||'1'))return json({error:'La sesión cambió. Inicie sesión nuevamente.'},401);
+ const permissions=await getRolePermissions(account.payload['ROL']);s.role=account.payload['ROL'];const mustChangePin=norm(account.payload['CAMBIO PIN REQUERIDO'])==='SI';
+ if(url.pathname==='/api/me')return json({valid:true,user:s.user,name:account.payload['NOMBRE']||s.name,role:s.role,permissions,mustChangePin,token:sha(cookies(req).qx_session)});
+ if(mustChangePin&&url.pathname!=='/api/change-pin')return json({error:'Debe cambiar el PIN temporal antes de continuar.'},403);
+ if(url.pathname==='/api/sites'||url.pathname==='/api/sites/rooms')return await siteAdmin(req,url,{db:institutionDb,root:DB_SCHEMA,account,s,body,json,audit,initialize:initSiteNamespace,rooms:targetRooms});
+ const institutionOnly=/^\/api\/(?:users(?:\/|$)|roles(?:-admin|\/|$)|change-pin$|programming\/identity$|logistics-signature$)/.test(url.pathname);
+ if(institutionOnly)return await dispatch();
+ const {site,all}=await siteSelection(account,url);
+ if(!site)return json({error:'No tiene acceso a la sede solicitada.'},403);
+ const write=req.method==='POST'&&(/^\/api\/(?:patient(?:\/|$)|case\/|programming\/|specialists\/|pharmacy\/|attachment$)/.test(url.pathname));
+ if(site.id===PRIMARY_SITE&&!write)return await localSite.run({db:institutionDb,site,all},dispatch);
+ return await inSite(institutionDb,site,DB_SCHEMA,simulationSchema,async(db,raw)=>{
+  if(write)await raw.unsafe('lock table '+ident(DB_SCHEMA)+'.qx_sites in share row exclusive mode');
+  return localSite.run({db,raw,site,all},dispatch);
+ });
+ async function dispatch(){
  if(url.pathname==="/api/attachment"&&req.method==="POST"){
-   const s=sess(req);if(!s)return json({error:"Sesión no autorizada o vencida."},401);
-   const account=await findUserById(s.uid);
-   if(!account||norm(account.payload["ESTADO"])!=="ACTIVO"||String(account.payload["VERSIÓN SESIÓN"]||"1")!==String(s.ver||"1")||norm(account.payload["CAMBIO PIN REQUERIDO"])==="SI")return json({error:"Inicie sesión con un acceso vigente antes de cargar soportes."},401);
-   const perms=await getRolePermissions(account.payload["ROL"]);
+   const perms=permissions;
    const fd=await req.formData(),f=fd.get("file");
    if(!(f instanceof File))return json({error:"No se recibió un archivo válido."},400);
    const caseId=String(fd.get("caseId")||"").trim(),context=String(fd.get("context")||"GENERAL").trim().toUpperCase().slice(0,80);
@@ -656,13 +719,14 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    await audit(s,"CARGA ARCHIVO","ARCHIVOS",caseId,String(f.name||"archivo")+" · "+f.size+" bytes");
    return json({ok:true,id,caseId,context,name:f.name,type:mime,size:f.size,sha256:digest});
  }
- const s=sess(req);if(!s)return json({error:"Sesión no autorizada o vencida."},401);const account=await findUserById(s.uid);if(!account||norm(account.payload['ESTADO'])!=='ACTIVO'||String(account.payload['VERSIÓN SESIÓN']||'1')!==String(s.ver||'1'))return json({error:'La sesión cambió. Inicie sesión nuevamente.'},401);
- const permissions=await getRolePermissions(account.payload['ROL']);s.role=account.payload['ROL'];const mustChangePin=norm(account.payload['CAMBIO PIN REQUERIDO'])==='SI';
- if(url.pathname==='/api/me')return json({valid:true,user:s.user,name:account.payload['NOMBRE']||s.name,role:s.role,permissions,mustChangePin,token:sha(cookies(req).qx_session)});
- if(mustChangePin&&url.pathname!=='/api/change-pin')return json({error:'Debe cambiar el PIN temporal antes de continuar.'},403);
+
+ if(url.pathname==='/api/programming/transfer'&&req.method==='POST'){
+  if(!hasPermission(permissions,'PROGRAMACION_EDITAR'))return permissionDenied('PROGRAMACION_EDITAR');
+  const ctx=localSite.getStore();return await transferCase(req,url,{...ctx,root:DB_SCHEMA,account,s,json,body,mapCase,nowBog,notifyLogisticsChange});
+ }
  if(url.pathname.startsWith('/api/specialists/')){
   if(s.role==='ESPECIALISTA'&&!permissions.includes('ESPECIALISTA_POSTULAR'))return permissionDenied('ESPECIALISTA_POSTULAR');
-  return await handleSpecialistAvailability(req,url,{sql,s,account,permissions,hasPermission,json,body,audit,operationalConfig,mapCase,nowBog});
+  return await handleSpecialistAvailability(req,url,{sql,s,account,permissions,hasPermission,json,body,audit,operationalConfig,mapCase,nowBog,userTable:ident(DB_SCHEMA)+'.qx_users',across:crossConflict,otherBusy:(prefix,name)=>{const ctx=localSite.getStore();return crossSiteSpecialistBusy(ctx.raw||institutionDb,ctx.all,ctx.site,prefix,name,mapCase)}});
  }
  if(s.role==='ESPECIALISTA'&&url.pathname!=='/api/change-pin')return permissionDenied('ESPECIALISTA_POSTULAR');
  if(url.pathname==='/api/indicator-print'){
@@ -682,8 +746,8 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   return json({error:"Método no permitido."},405);
  }
  if(url.pathname==='/api/logistics-signature')return await handleLogisticsSignature(req,url,{sql,s,permissions,hasPermission,json,body,audit});
- if(url.pathname.startsWith('/api/pharmacy/'))return await handlePharmacy(req,url,{sql,s,permissions,hasPermission,json,body,audit});
- if(url.pathname.startsWith('/api/programming/'))return await handleProgrammingWorkspace(req,url,{sql,s,permissions,hasPermission,permissionDenied,json,body,readSystemConfig,writeSystemConfig,operationalConfig,mapCase,outbox,audit,nowBog,randomUUID,notifyLogisticsChange});
+ if(url.pathname.startsWith('/api/pharmacy/'))return await handlePharmacy(req,url,{sql,s,permissions,hasPermission,json,body,audit,signatureTable:ident(DB_SCHEMA)+'.qx_logistics_signature'});
+ if(url.pathname.startsWith('/api/programming/'))return await handleProgrammingWorkspace(req,url,{sql,s,permissions,hasPermission,permissionDenied,json,body,readSystemConfig,writeSystemConfig,operationalConfig,mapCase,outbox,audit,nowBog,randomUUID,notifyLogisticsChange,registrySql:localSite.getStore()?.raw||institutionDb,registryTable:ident(DB_SCHEMA)+'.qx_program_patient',site:activeSite(),across:crossConflict});
  if(url.pathname==='/api/pasp/operated-cases'&&req.method==='GET'){if(DATA_MODE!=='SIMULATED')return json({error:'El módulo PASP está disponible solo con datos SIMULADOS en esta fase.'},503);if(!hasPermission(permissions,'CUIDADOS_POSTOP')&&!hasPermission(permissions,'PASP_LLAMADAS_REGISTRAR'))return permissionDenied('CUIDADOS_POSTOP');const rows=(await casesFor(url.searchParams.get('date')||'')).filter(p=>p.operado);return json({ok:true,rows,sourceKind:'SIMULADO'});}
  if(url.pathname==='/api/prophylaxis-rules'){const response=await handleProphylaxisConfiguration(req,url,{sql,session:s,json});if(response)return response;}
  if(['/api/application-settings','/api/indicator-definitions'].includes(url.pathname)){const response=await handleApplicationSettings(req,url,{sql,session:s,json});if(response)return response;}
@@ -759,7 +823,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  }
  if(url.pathname==="/api/users"&&req.method==="GET"){if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede administrar la configuración y los accesos."},403);
    const r=await sql.unsafe("select user_id,payload from qx_users order by lower(coalesce(payload->>'NOMBRE',payload->>'USUARIO',''))");
-   return json({rows:r.map(x=>({id:x.payload["ID USUARIO"]||"",usuario:x.payload["USUARIO"]||"",nombre:x.payload["NOMBRE"]||"",cargo:x.payload["CARGO"]||"",servicio:x.payload["SERVICIO"]||"",rol:x.payload["ROL"]||"",estado:x.payload["ESTADO"]||"",ultimoIngreso:x.payload["ÚLTIMO INGRESO"]||"",cambioPin:String(x.payload["CAMBIO PIN REQUERIDO"]||"").toUpperCase()==="SI"||String(x.payload["CAMBIO PIN REQUERIDO"]||"").toUpperCase()==="SÍ"}))});
+   return json({rows:r.map(x=>({id:x.payload["ID USUARIO"]||"",usuario:x.payload["USUARIO"]||"",nombre:x.payload["NOMBRE"]||"",cargo:x.payload["CARGO"]||"",servicio:x.payload["SERVICIO"]||"",rol:x.payload["ROL"]||"",sites:siteGrants(x.payload),estado:x.payload["ESTADO"]||"",ultimoIngreso:x.payload["ÚLTIMO INGRESO"]||"",cambioPin:String(x.payload["CAMBIO PIN REQUERIDO"]||"").toUpperCase()==="SI"||String(x.payload["CAMBIO PIN REQUERIDO"]||"").toUpperCase()==="SÍ"}))});
  }
  if(url.pathname==="/api/roles"&&req.method==="GET"){if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede administrar la configuración y los accesos."},403);
    const r=await sql.unsafe("select payload from qx_roles order by role_id");
@@ -804,17 +868,21 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  if(url.pathname==="/api/users"&&req.method==="POST"){if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede administrar la configuración y los accesos."},403);
    const b=await body(req),usuario=String(b.usuario||"").trim().toLowerCase(),nombre=String(b.nombre||"").trim(),rol=String(b.rol||"").trim().toUpperCase(),pin=String(b.pin||"");
    if(!/^[a-z0-9._-]{3,40}$/.test(usuario))return json({error:"Usuario inválido. Use 3–40 caracteres: letras, números, punto, guion o guion bajo."},400);
+   const grants=b.sites===undefined?[PRIMARY_SITE]:await validSiteInput(b.sites);
+   if(!grants)return json({error:"Seleccione al menos una sede autorizada."},400);
    if(!nombre)return json({error:"El nombre es obligatorio."},400);
    if(!validPin(pin))return json({error:"El PIN debe tener de 6 a 16 letras y números."},400);
    const dup=await sql.unsafe("select 1 from qx_users where username=$1 limit 1",[usuario]);if(dup.length)return json({error:"Ese usuario ya existe."},409);
    const validRoles=await sql.unsafe("select payload from qx_roles");if(!validRoles.some(x=>{const p=objectPayload(x.payload);return String(p["ID ROL"]||"").toUpperCase()===rol&&String(p["ESTADO"]||"ACTIVO").toUpperCase()==="ACTIVO"}))return json({error:"Rol no válido."},400);
    const salt=randomUUID().replace(/-/g,""),id="USR-"+randomUUID().slice(0,8).toUpperCase(),created=nowBog();
-   const u={"ID USUARIO":id,"USUARIO":usuario,"NOMBRE":nombre,"CARGO":String(b.cargo??"").trim().slice(0,120),"SERVICIO":String(b.servicio??"").trim().slice(0,120),"ROL":rol,"HASH PIN":hashRailwayPin(pin,salt),"ESTADO":"ACTIVO","CREADO EN":created,"CREADO POR":s.user,"ÚLTIMO INGRESO":"","ACTUALIZADO EN":created,"CAMBIO PIN REQUERIDO":b.forceChange||rol==="ESPECIALISTA"?"SI":"NO","SALT PIN":salt,"PIN ACTUALIZADO EN":created,"INTENTOS FALLIDOS":"0","BLOQUEADO HASTA":"","VERSIÓN SESIÓN":"1","ALGORITMO PIN":"RAILWAY_V2"};
+   const u={"ID USUARIO":id,"USUARIO":usuario,"NOMBRE":nombre,"SEDES AUTORIZADAS":grants,"CARGO":String(b.cargo??"").trim().slice(0,120),"SERVICIO":String(b.servicio??"").trim().slice(0,120),"ROL":rol,"HASH PIN":hashRailwayPin(pin,salt),"ESTADO":"ACTIVO","CREADO EN":created,"CREADO POR":s.user,"ÚLTIMO INGRESO":"","ACTUALIZADO EN":created,"CAMBIO PIN REQUERIDO":b.forceChange||rol==="ESPECIALISTA"?"SI":"NO","SALT PIN":salt,"PIN ACTUALIZADO EN":created,"INTENTOS FALLIDOS":"0","BLOQUEADO HASTA":"","VERSIÓN SESIÓN":"1","ALGORITMO PIN":"RAILWAY_V2"};
    await sql.unsafe("insert into qx_users(user_id,username,payload,updated_at) values($1,$2,$3::jsonb,now())",[id,usuario,JSON.stringify(u)]);await outbox("USUARIO",id,"CREAR",{"ID USUARIO":id,"USUARIO":usuario,"NOMBRE":nombre,"ROL":rol,"ESTADO":"ACTIVO"});await audit(s,"CREAR USUARIO","USUARIOS",id,usuario+" · "+rol);
    return json({ok:true,id});
  }
  if(url.pathname==="/api/users/update"&&req.method==="POST"){if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede administrar la configuración y los accesos."},403);
    const b=await body(req);
+   const grants=b.sites===undefined?undefined:await validSiteInput(b.sites);
+   if(grants===null)return json({error:"Seleccione al menos una sede autorizada."},400);
    const result:any=await sql.begin(async tx=>{
     const db=tx as unknown as typeof sql;
     await db.unsafe("lock table qx_users in share row exclusive mode");
@@ -830,9 +898,10 @@ Bun.serve({port:PORT,async fetch(req,server){try{
      const all=await db.unsafe("select payload from qx_users where payload->>'ROL'='SUPERADMIN'");
      if(activeSuperadmins(all).length<=1)return {error:"No se puede retirar el último Superadmin activo.",status:409};
     }
-    if(oldRole!==rol||oldState!==estado)u["VERSIÓN SESIÓN"]=String(Number(u["VERSIÓN SESIÓN"]||1)+1);
+    if(oldRole!==rol||oldState!==estado||(grants&&JSON.stringify(grants)!==JSON.stringify(siteGrants(u))))u["VERSIÓN SESIÓN"]=String(Number(u["VERSIÓN SESIÓN"]||1)+1);
     u["NOMBRE"]=nombre;u["CARGO"]=String(b.cargo??u["CARGO"]??"").trim().slice(0,120);
     u["SERVICIO"]=String(b.servicio??u["SERVICIO"]??"").trim().slice(0,120);
+    if(grants)u["SEDES AUTORIZADAS"]=grants;
     u["ROL"]=rol;u["ESTADO"]=estado;u["ACTUALIZADO EN"]=nowBog();
     await patchUserRow(hit.user_id,u,db);
     return {u,nombre,rol,estado};
@@ -935,8 +1004,10 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  if(url.pathname==="/api/patient"&&req.method==="POST"){if(!hasPermission(permissions,"PROGRAMACION_EDITAR"))return permissionDenied("PROGRAMACION_EDITAR");const b=await body(req);const support=validateSurgicalSupport(b);if(support.error)return json({error:support.error},400);const appointment=validateProgrammingAppointment(b);if(appointment.error)return json({error:appointment.error},400);const pcfg=await operationalConfig();if(b.qno&&!pcfg.qnos.includes(String(b.qno).trim().toUpperCase()))return json({error:"QNO no habilitado."},400);if(!b.fecha||!b.hora||!b.documento||!b.paciente||!b.procedimiento)return json({error:"Fecha, hora, documento, paciente y procedimiento son obligatorios."},400);if(!isProgramDay(String(b.fecha))||!Number.isFinite(programMinute(String(b.hora))))return json({error:"Fecha u hora de cirugía inválida."},400);const id="QX-"+String(b.fecha).replace(/-/g,"")+"-"+randomBytes(4).toString("hex").toUpperCase(),track="SEG-"+String(b.fecha).replace(/-/g,"")+"-"+randomBytes(3).toString("hex").toUpperCase(),token=await uniqueTrackingToken();const p={...support.payload,"ID CASO":id,"FECHA CIRUGÍA":safeDate(b.fecha),"HORA PROGRAMADA":String(b.hora).slice(0,5),"DOCUMENTO":String(b.documento).trim(),"TELÉFONO":String(b.telefono||"").trim(),"PACIENTE":String(b.paciente).trim().toUpperCase(),"EDAD":b.edad||"","SEXO":b.sexo||"","PROCEDIMIENTO":String(b.procedimiento).trim().toUpperCase(),"ESPECIALIDAD":String(b.especialidad||"").trim().toUpperCase(),"ESPECIALISTA":String(b.especialista||"").trim().toUpperCase(),"SALA / QNO":String(b.qno||"").toUpperCase(),"ESTADO ACTUAL":"PROGRAMADO","OBSERVACIONES":b.observaciones||"","TIPO DE ATENCIÓN":b.tipoAtencion||"","CAMA / UBICACIÓN PROGRAMADA":b.cama||"","FECHA CITA POP":appointment.fechaCitaPop,"HORA CITA POP":appointment.horaCitaPop,"CUPS":b.cups||"","UVR":b.uvr||"","TIEMPO QX ESTIMADO (MIN)":b.tiempoQx||"","RECURSOS / ALERTAS PREQUIRÚRGICAS":b.recursos||"","CÓDIGO SEGUIMIENTO":track,"TOKEN SEGUIMIENTO":token,"CREADO SEGUIMIENTO":nowBog(),"FUENTE DE PROGRAMACIÓN":"RAILWAY","ÚLTIMA ACTUALIZACIÓN WEB":nowBog()};const conflict=await sql.begin(async tx=>{
  const db=tx as unknown as typeof sql;
  await db.unsafe("lock table qx_cases in share row exclusive mode");
- const reason=await schedulingConflict(db,mapCase,mapCase(p));if(reason)return reason;
- await saveCasePayload(p,db);return null;
+ const reason=await schedulingConflict(db,mapCase,mapCase(p))||await crossConflict(db,mapCase(p));if(reason)return reason;
+ await saveCasePayload(p,db);
+ await (localSite.getStore()?.raw||db).unsafe('insert into '+ident(DB_SCHEMA)+'.qx_program_patient(document,name,phone,sex) values($1,$2,$3,$4) on conflict(document) do nothing',[p['DOCUMENTO'],p['PACIENTE'],p['TELÉFONO'],String(p['SEXO'])]);
+ return null;
 });if(conflict)return json({error:conflict},409);await outbox("PACIENTE",id,"CREAR",p);await audit(s,"CREAR PACIENTE","PROGRAMACIÓN",id,"Nuevo paciente");const notice=await autoNotifyCompanion(s,id,"PROGRAMADO");return json({ok:true,id,trackingCode:track,case:notice||mapCase(p)})}
  if(url.pathname==="/api/bulk"&&req.method==="POST")return json({error:"La carga masiva ya no está disponible. Programe cada caso en la agenda."},410);
  if(url.pathname==="/api/profilaxis-catalog"){
@@ -955,5 +1026,6 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  if(url.pathname==="/api/reinterventions"){if(!hasPermission(permissions,"REINTERVENCIONES_REVISAR"))return permissionDenied("REINTERVENCIONES_REVISAR");const date=safeDate(url.searchParams.get("date")||""),end=new Date(date+"T12:00:00Z"),start=new Date(end.getTime()-30*86400000),a=start.toISOString().slice(0,10);const r=await sql.unsafe("select payload from qx_cases where surgery_date>=$1 and surgery_date<=$2 order by document,surgery_date",[a,date]);const list=r.map(x=>mapCase(x.payload)),by={};list.forEach(x=>{if(x.documento)(by[x.documento]||(by[x.documento]=[])).push(x)});const rows=[];Object.values(by).forEach(arr=>{for(let i=1;i<arr.length;i++){const p=arr[i-1],n=arr[i],d=Math.round((new Date(n.fecha)-new Date(p.fecha))/86400000);if(d>=0&&d<30)rows.push({paciente:n.paciente,documento:n.documento,fechaPrevia:p.fecha,fechaNueva:n.fecha,dias:d,especialidad:n.especialidad})}});return json({total:rows.length,reviewed:0,pending:rows.length,rows})}
  if(url.pathname==="/api/download"){if(!hasPermission(permissions,"DESCARGAS"))return permissionDenied("DESCARGAS");const date=safeDate(url.searchParams.get("date")||""),period=String(url.searchParams.get("period")||"DIA").toUpperCase(),type=String(url.searchParams.get("type")||"PROGRAMACION").toUpperCase();let rows;if(period==="MES"){const ym=date.slice(0,7),r=await sql.unsafe("select payload from qx_cases where left(surgery_date,7)=$1 order by surgery_date,surgery_time",[ym]);rows=r.map(x=>mapCase(x.payload))}else rows=await casesFor(date);if(type==="ACTIVOS")rows=rows.filter(x=>!["ALTA","HOSPITALIZACIÓN","CANCELADO"].includes(x.estado));if(type==="EJECUTADAS")rows=rows.filter(x=>x.operado);if(type==="FINALIZADOS")rows=rows.filter(x=>["ALTA","HOSPITALIZACIÓN"].includes(x.estado));if(type==="CANCELADOS")rows=rows.filter(x=>x.estado==="CANCELADO");const dlCfg=await operationalConfig();if(dlCfg.qnos.includes(type))rows=rows.filter(x=>norm(x.qno)===norm(type));let headers=["Fecha","Hora","Paciente","Documento","Procedimiento","Especialidad","Especialista","QNO","Estado","Tipo atención","Observaciones"],data=rows.map(x=>[x.fecha,x.hora,x.paciente,x.documento,x.procedimiento,x.especialidad,x.especialista,x.qno,x.estado,x.tipoAtencion,x.observaciones]);if(type==="TIEMPOS_QNO"){headers=["Fecha","Hora","Paciente","QNO","Prepa→QNO (min)","QNO→Recuperación (min)","Tiempo muerto QNO (min)"];data=rows.map(x=>[x.fecha,x.hora,x.paciente,x.qno,x.tPrepa,x.tQnoRec,x.tMuerto])}if(type==="PROFILAXIS"){headers=["Fecha","Hora","Paciente","Documento","QNO","Administrada","Medicamento","Hora profilaxis","Minutos a incisión","Clasificación"];data=rows.map(x=>[x.fecha,x.hora,x.paciente,x.documento,x.qno,x.prof,x.antibiotico,x.profHora,x.profMin,x.clasif])}const csv=[headers,...data].map(r=>r.map(csvCell).join(",")).join("\n"),name="Cirugia_"+type.replace(/\s+/g,"_")+"_"+date+".csv";await audit(s,"DESCARGA","REPORTES","",type+" "+period);return new Response("\ufeff"+csv,{headers:{"content-type":"text/csv; charset=utf-8","content-disposition":"attachment; filename=\""+name+"\"","x-filename":name,"cache-control":"no-store"}})}
  return json({error:"Not found"},404);
+ }
 }catch(error){console.error('request_failed',error?.code||error?.name||'error');return json({error:error?.status?error.message:'No se pudo completar la acción. Intente nuevamente.'},error?.status||500)} }});
 console.log("APP WEB CX Railway 5.9 PASP operational",PORT,"push",PUSH_READY?"enabled":"disabled","storage","domain-separated");
