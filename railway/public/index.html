@@ -2038,7 +2038,7 @@ function currentChief(required=true){
 }
 function patientBed(p){return String(p.cama??"").trim()||"Sin registrar"}
 function clinicalFileReviewMarkup(p){
-  const format=value=>{const stamp=new Date(value);return Number.isNaN(stamp.valueOf())?'':stamp.toLocaleString('es-CO',{timeZone:'America/Bogota',dateStyle:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});};
+  const format=value=>{const stamp=new Date(value);return Number.isNaN(stamp.valueOf())?'':stamp.toLocaleString('es-CO',{timeZone:'America/Bogota',year:'2-digit',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});};
   if(!Array.isArray(p.docReviews))return '';
   return p.docReviews.map(item=>{
     const count=Number(item.confirmed)||0, downloads=Number(item.downloaded)||0;
