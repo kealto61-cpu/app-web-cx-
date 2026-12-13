@@ -118,7 +118,7 @@
     '</td><td>'+pair([c.fecha,c.hora].filter(Boolean).join(' '),c.qno||[c.priorDate,c.priorTime,c.priorRoom].filter(Boolean).join(' · '))+
     '</td><td>'+pair(c.estado,c.reason)+'</td><td><button type="button" class="btn soft sm" data-registry-record="'+e(c.id)+'">Ver ficha</button>'+
     (c.canEditCase?'<button type="button" class="btn soft sm" data-registry-edit="'+e(c.id)+'">Editar</button>':'')+
-    (c.canSchedule||c.canReschedule?'<button type="button" class="btn soft sm" data-program-restore="'+e(c.id)+'">'+(c.canSchedule?'Programar':'Reprogramar')+'</button>':'')+'</td></tr>').join('');
+    (c.canSchedule||c.canReschedule?'<button type="button" class="btn soft sm" data-program-restore="'+e(c.id)+'">'+(c.canReschedule?'Reprogramar':'Programar')+'</button>':'')+'</td></tr>').join('');
   }catch(e){if(n===pendingSeq)$('pendingStatus').textContent=e.message}
  }
  function switchPanel(panel){
@@ -203,10 +203,11 @@
  function openMove(id,fromRegistry=false){
   const p=(fromRegistry?pending:hooks.rows()).find(x=>x.id===id);
   if(!canEdit()||!p||(fromRegistry?!(p.canSchedule||p.canReschedule):p.estado!=='PROGRAMADO'))return;
-  $('programMoveTitle').textContent=p.pendingAt?'Programar caso':'Reprogramar caso';
+  $('programMoveTitle').textContent=p.canReschedule?'Reprogramar caso':fromRegistry?'Programar caso':'Cambiar horario';
+  $('programMoveSave').textContent=p.canReschedule?'Reprogramar':fromRegistry?'Programar':'Guardar horario';
   $('programMoveModal')._record=p;$('programMoveLabel').textContent=p.paciente+' · '+[p.fecha||p.priorDate,p.hora||p.priorTime].filter(Boolean).join(' · ');
   set('moveDate',p.fecha||$('date').value);set('moveHour',String(p.hora||p.priorTime||'').slice(0,5));
-  const sites=(window.QxSites?.sites()||[]).filter(s=>!p.legacyPending||s.id===window.QxSites?.siteId());
+  const sites=(window.QxSites?.sites()||[]).filter(s=>!(p.legacyPending||p.canReschedule)||s.id===window.QxSites?.siteId());
   $('moveSiteField').hidden=sites.length<2;
   $('moveSite').replaceChildren(...(window.QxSites?.options(sites,window.QxSites.siteId())||[]));
   const d=Number(p.tiempoQx)||0;set('moveDurationHours',d?Math.floor(d/60):'');set('moveDurationMinutes',d?d%60:'');
@@ -410,10 +411,10 @@
     if(!h.validity.valid||!m.validity.valid||!Number.isInteger(total)||total<1||total>1440)throw Error('Indica la duración de la cirugía en horas y minutos.');
     duration={tiempoQx:total};
    }
-   const res=await post(transfer?'transfer':p.pendingAt?'restore':'move',{...duration,id:p.id,pendingAt:p.pendingAt,originalDate:p.fecha,originalTime:p.hora,originalRoom:p.qno,date:$('moveDate').value,time:$('moveHour').value,room:$('moveRoom').value,target,reason:$('moveSiteReason').value});
+   const res=await post(transfer?'transfer':p.canReschedule?'reschedule':p.pendingAt?'restore':'move',{...duration,id:p.id,pendingAt:p.pendingAt,originalDate:p.fecha,originalTime:p.hora,originalRoom:p.qno,date:$('moveDate').value,time:$('moveHour').value,room:$('moveRoom').value,target,reason:$('moveSiteReason').value});
    hooks.close('programMoveModal');
    if(!transfer)set('date',$('moveDate').value);
-   if(mode==='registry')await loadPending();else{switchPanel('agenda');await hooks.reload();}status(transfer?'Caso trasladado a '+res.site.name+'.':p.pendingAt?'Pendiente programado.':'Caso reprogramado.');
+   if(mode==='registry')await loadPending();else{switchPanel('agenda');await hooks.reload();}status(transfer?'Caso trasladado a '+res.site.name+'.':p.canReschedule?'Caso reprogramado. Publica el programa para que aparezca en Operativo.':p.pendingAt||mode==='registry'?'Caso programado.':'Horario actualizado.');
   });
   refresh();
  }

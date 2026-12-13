@@ -7,6 +7,7 @@ const formatKey = 'FORMATO PROGRAMA QUIRURGICO';
 const identityKey = 'IDENTIDAD PROGRAMACION';
 const gridState = 'PROGRAMADO';
 const pendingState = 'PENDIENTE PROGRAMACIÓN';
+const cancelledState = 'CANCELADO';
 export const programmingSchema = `
 create table if not exists qx_program_patient(
  document text primary key, name text not null, phone text not null default '',
@@ -295,7 +296,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
    const found=result[0];
    if(!found)return json({error:'No existe esa revisión.'},404);
    const {snapshot,template,...metadata}=found;
-   const {approvedDocuments,...publicView}=snapshot;
+   const {approvedDocuments,schedulingKeys,...publicView}=snapshot;
    const approved=url.searchParams.get('format')==='FR-CE-002';
    const rows=approved?(publicView.rows||[]).map((r:any)=>({...r,documento:approvedDocuments?.[r.id]??r.documento??''})):publicView.rows;
    return json({versions,publication:{...metadata,...publicView,rows,format:{...snapshot.format,template:template||null}}});
@@ -317,7 +318,8 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
    const keys=[...new Set(['id','fecha','hora','paciente','procedimiento','especialista','qno','estado','equipos','instrumental','casaComercial','cups','edad','horaIngreso','horaIngresoFecha','telefono','anestesia','anestesiologo','asegurador','lateralidad','insumos','procedimientosAdicionales','especialidad','tiempoQx','observaciones',...print.columns])];
    const rows=cases.map((c:any)=>Object.fromEntries(keys.map(k=>[k,c[k]??''])));
    const approvedDocuments=Object.fromEntries(cases.map(c=>[c.id,c.documento||'']));
-   const snapshot={approvedDocuments,site:d.site?.name||'',date:day,rooms,format:{...print,site:d.site?.name||'',issueLabel:'Rev. '+revision+' · Emitido '+issuedAt},rows};
+   const schedulingKeys=Object.fromEntries(source.filter(r=>r.payload['ID REPROGRAMACIÓN']).map(r=>[r.payload['ID CASO'],r.payload['ID REPROGRAMACIÓN']]));
+   const snapshot={approvedDocuments,schedulingKeys,site:d.site?.name||'',date:day,rooms,format:{...print,site:d.site?.name||'',issueLabel:'Rev. '+revision+' · Emitido '+issuedAt},rows};
    const templateJson=template?JSON.stringify(template):null;
    const digest=templateJson?createHash('sha256').update(templateJson).digest('hex'):null;
    if(digest)await tx.unsafe('insert into qx_program_publication_template(digest,data) values($1,$2::jsonb) on conflict do nothing',[digest,templateJson]);
@@ -465,7 +467,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
  if(p==='registry'&&read){
   if(!canEdit)return permissionDenied(EDIT_ROLE);
   const filter=url.searchParams.get('status')||'all';
-  if(!['all','pending','scheduled'].includes(filter))return json({error:'Selecciona un estado válido.'},400);
+  if(!['all','pending','reschedule','scheduled'].includes(filter))return json({error:'Selecciona un estado válido.'},400);
   const q=insensitive(bounded(url.searchParams.get('q'),100));
   const specialty=insensitive(bounded(url.searchParams.get('specialty'),100));
   const cups=upper(bounded(url.searchParams.get('cups'),50));
@@ -480,20 +482,35 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
     q.payload->>'TIEMPO QX ESTIMADO (MIN)' as "tiempoQx",p.prior_day as "priorDate",p.prior_time as "priorTime",p.prior_room as "priorRoom",p.reason,
     case when q.payload->>'ESTADO ACTUAL'=$2 and q.surgery_date='' then coalesce(p.pending_at,'legacy:'||q.updated_at::text) end as "pendingAt",
     (q.payload->>'ESTADO ACTUAL'=$2 and q.surgery_date='' and p.case_id is null) as "legacyPending",
-    upper(coalesce(q.payload->>'OPERADO','')) in ('TRUE','SI','SÍ','1') as operado
+    f.operado,f.eligible_cancel as "eligibleCancel",f.published
     from qx_cases q left join qx_program_pending p on p.case_id=q.case_id
+    cross join lateral (select
+     upper(coalesce(q.payload->>'OPERADO','')) in ('TRUE','SI','SÍ','1') as operado,
+     q.payload->>'ESTADO ACTUAL'='CANCELADO'
+       and coalesce(q.payload->>'HORA INICIO CIRUGÍA / INCISIÓN','')=''
+       and coalesce(q.payload->>'HORA INICIO ANESTESIA','')=''
+       and exists(select 1 from qx_cancellations c where c.case_id=q.case_id) as eligible_cancel,
+     exists(select 1 from (
+       select snapshot from qx_program_publication where day=q.surgery_date order by revision desc limit 1
+     ) revision where revision.snapshot->'rows' @> jsonb_build_array(jsonb_build_object(
+       'id',q.case_id,'hora',q.surgery_time,'qno',coalesce(q.payload->>'SALA / QNO',''),'estado','PROGRAMADO'))
+       and coalesce(revision.snapshot->'schedulingKeys'->>q.case_id,'')=coalesce(q.payload->>'ID REPROGRAMACIÓN','')) as published
+    ) f
     where q.document<>'' and coalesce(q.payload->>'PACIENTE','')<>''
-      and ($1='all' or $1='pending' and q.surgery_date='' and q.payload->>'ESTADO ACTUAL'=$2
-                  or $1='scheduled' and q.surgery_date<>'')
+      and ($1='all' or $1='pending' and not f.operado and (
+          q.surgery_date='' and q.payload->>'ESTADO ACTUAL'=$2
+          or q.surgery_date<>'' and q.payload->>'ESTADO ACTUAL'='PROGRAMADO' and not f.published)
+        or $1='reschedule' and f.eligible_cancel and not f.operado
+        or $1='scheduled' and q.surgery_date<>'')
       and position($3 in translate(upper(concat_ws(' ',q.document,q.payload->>'PACIENTE',q.procedure_name)),'ÁÉÍÓÚÜÑ','AEIOUUN'))>0
       and position($4 in translate(upper(coalesce(q.payload->>'ESPECIALIDAD','')),'ÁÉÍÓÚÜÑ','AEIOUUN'))>0
       and position($5 in upper(coalesce(q.payload->>'CUPS','')))>0
     order by (q.surgery_date='') asc,q.surgery_date desc,q.surgery_time asc,q.case_id limit 51 offset $6`,
    [filter,pendingState,q,specialty,cups,page*50]);
-  const rows=list.slice(0,50).map(({operado,...row}:any)=>({...row,
+  const rows=list.slice(0,50).map(({operado,eligibleCancel,published,...row}:any)=>({...row,
    canEditCase:!operado&&(row.estado===gridState||(row.estado===pendingState&&Boolean(row.pendingAt))),
-   canSchedule:!operado&&row.estado===pendingState&&Boolean(row.pendingAt),
-   canReschedule:!operado&&row.estado===gridState&&isProgramDay(row.fecha)}));
+   canSchedule:!operado&&(row.estado===pendingState&&Boolean(row.pendingAt)||row.estado===gridState&&isProgramDay(row.fecha)&&!published),
+   canReschedule:!operado&&eligibleCancel===true}));
   return json({rows,hasMore:list.length>50,page});
  }
  if(p==='pending'&&read){
@@ -541,8 +558,8 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   await audit(s,'RETIRAR A PENDIENTES','PROGRAMACIÓN',id,result.c.fecha+' '+result.c.hora+(reason?' · '+reason:' · Borrador'));
   return json({ok:true,id});
  }
- if((p==='move'||p==='restore')&&req.method==='POST'){
-  const restoring=p==='restore';
+ if(['move','restore','reschedule'].includes(p)&&req.method==='POST'){
+  const restoring=p==='restore',rescheduling=p==='reschedule';
   const b=await body(req),id=bounded(b.id,128),day=bounded(b.date,16),time=bounded(b.time,8),room=upper(bounded(b.room,40));
   if(!id||!isProgramDay(day)||!Number.isFinite(programMinute(time)))return json({error:'Seleccione una fecha y hora válidas.'},400);
   const requestedDuration=optionalDuration(b.tiempoQx);
@@ -553,7 +570,11 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
     const rows=await tx.unsafe('select payload,updated_at::text as version from qx_cases where case_id=$1 for update',[id]);
     if(!rows.length)return {status:404,error:'Caso no encontrado.'};
     const payload=rows[0].payload,current=mapCase(payload);
-    if(current.estado!==(restoring?pendingState:gridState)||current.operado)return {status:409,error:restoring?'Este caso no está pendiente. Actualice la lista.':'Solo se puede mover un caso que aún esté programado.'};
+    if(current.estado!==(restoring?pendingState:rescheduling?cancelledState:gridState)||current.operado)return {status:409,error:restoring?'Este caso no está pendiente. Actualice la lista.':rescheduling?'Solo se pueden reprogramar casos cancelados en Operativo.':'Solo se puede mover un caso que aún esté programado.'};
+    if(rescheduling){
+     const [cancelled]=await tx.unsafe('select 1 from qx_cancellations where case_id=$1 limit 1',[id]);
+     if(!cancelled||current.horaInicioCirugia||current.horaAnestesia)return {status:409,error:'Este caso no se puede reprogramar desde la Base de pacientes.'};
+    }
     if(restoring){
      const pending=await tx.unsafe('select pending_at from qx_program_pending where case_id=$1',[id]);
      const expectedPending=pending[0]?.pending_at??(!current.fecha&&rows[0].version?'legacy:'+rows[0].version:null);
@@ -569,6 +590,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
     const conflict=await schedulingConflict(tx,mapCase,changed,id)||await d.across?.(tx,changed);
     if(conflict)return {status:409,error:conflict};
     const next={...payload,...admissionFields(day,time),'FECHA CIRUGÍA':day,'HORA PROGRAMADA':time,'SALA / QNO':room,'TIEMPO QX ESTIMADO (MIN)':changed.tiempoQx||'','ESPECIALISTA':changed.especialista,'ESPECIALIDAD':changed.especialidad,'ESTADO ACTUAL':gridState,'ÚLTIMA ACTUALIZACIÓN WEB':nowBog(),'USUARIO ÚLTIMO MOVIMIENTO':s.user};
+    if(rescheduling)Object.assign(next,{'ID REPROGRAMACIÓN':randomUUID(),'ESTADO ANTERIOR':cancelledState,'CANCELAR':'FALSE','MOTIVO SELECCIONADO CANCELACIÓN':'','MOTIVO ESPECÍFICO CANCELACIÓN':'','FECHA/HORA ÚLTIMO MOVIMIENTO':nowBog()});
     await tx.unsafe('update qx_cases set surgery_date=$2,surgery_time=$3,payload=$4::jsonb,updated_at=now() where case_id=$1',[id,day,time,JSON.stringify(next)]);
     if(restoring)await tx.unsafe('delete from qx_program_pending where case_id=$1',[id]);
    await d.notifyLogisticsChange?.(tx,id,payload,next,'REPROGRAMADA');
@@ -576,7 +598,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   });
   if(result.error)return json({error:result.error},result.status);
   await outbox('PACIENTE',id,'EDITAR',result.next);
-  await audit(s,restoring?'PROGRAMAR PENDIENTE':'REPROGRAMAR CASO','PROGRAMACIÓN',id,result.current.fecha+' '+result.current.hora+' → '+day+' '+time+' · '+room);
+  await audit(s,restoring?'PROGRAMAR PENDIENTE':rescheduling?'REPROGRAMAR CANCELADO':'CAMBIAR HORARIO','PROGRAMACIÓN',id,result.current.fecha+' '+result.current.hora+' → '+day+' '+time+' · '+room);
   return json({ok:true,case:mapCase(result.next)});
  }
  if(p==='print'&&req.method==='POST'){

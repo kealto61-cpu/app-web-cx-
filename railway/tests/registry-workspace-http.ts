@@ -27,7 +27,7 @@ try{
  const summary=await api('programming/registry?site=principal&q=FICT-QX-12&status=all');
  assert.equal(summary.rows.length,2);assert.equal(summary.rows[0].id,scheduled.id);assert.equal(summary.rows[0].especialidad,'UROLOGÍA');
  assert.equal(summary.rows[0].telefono,'0000000');assert.equal(summary.rows[0].edad,'45');assert.equal(summary.rows[0].fecha,day);
- assert.deepEqual([summary.rows[0].canEditCase,summary.rows[0].canReschedule,summary.rows[0].canSchedule],[true,true,false]);
+ assert.deepEqual([summary.rows[0].canEditCase,summary.rows[0].canReschedule,summary.rows[0].canSchedule],[true,false,true]);
  assert.deepEqual([summary.rows[1].canEditCase,summary.rows[1].canSchedule,summary.rows[1].canReschedule],[true,true,false]);
  const retrieved=(await api('programming/registry-case?id='+pending.id)).case;
  assert.equal(retrieved.documento,'FICT-QX-126');
@@ -55,7 +55,26 @@ try{
  await api('programming/restore',{...schedule,pendingAt:'legacy:stale'},409);
  assert.equal((await api('programming/restore',{...schedule,pendingAt:current.pendingAt})).case.hora,'10:00');
  const moved=(await api('programming/registry?status=scheduled&q=FICT-QX-126')).rows[0];
- assert.equal(moved.canReschedule,true);assert.equal(moved.canSchedule,false);
+ assert.equal(moved.canReschedule,false);assert.equal(moved.canSchedule,true);
+ const getQueue=async status=>(await api('programming/registry?status='+status+'&q=FICT-QX-125')).rows;
+ const getOperative=async()=>(await api('board?scope=operativo&date='+day)).rows;
+ const rebook={id:scheduled.id,date:day,time:'08:00',room:'QNO 1',originalDate:day,originalTime:'08:00',originalRoom:'QNO 1'};
+ await api('programming/reschedule',rebook,409);
+ await api('programming/publication',{date:day,expectedRevision:0},201);
+ assert.equal((await getQueue('pending')).length,0);
+ await api('case/cancel',{id:scheduled.id,jefeTurno:'Jefatura ficticia',momento:'Antes de preparar',causa:'Logística',motivo:'Motivo ficticio',atribuible:'Institución'});
+ assert.equal((await getQueue('pending')).length,0);
+ assert.equal((await getQueue('reschedule'))[0].canReschedule,true);
+ await api('programming/reschedule?site='+site,rebook,404);
+ assert.equal((await api('programming/reschedule',rebook)).case.estado,'PROGRAMADO');
+ assert.equal((await getQueue('reschedule')).length,0);
+ assert.equal((await getQueue('pending'))[0].canSchedule,true);
+ assert(!(await getOperative()).some(x=>x.id===scheduled.id));
+ await api('programming/publication',{date:day,expectedRevision:1},201);
+ assert((await getOperative()).some(x=>x.id===scheduled.id));
+ assert.equal((await getQueue('pending')).length,0);
+ const history=await engine.query('select count(*)::int as total from qx_simulation.qx_cancellations where case_id=$1',[scheduled.id]);
+ assert.equal(history.rows[0].total,1);
 
  console.log('PASÓ: edición sin datos de seguimiento, programación de pendientes incluso anteriores, reprogramación y aislamiento por sede.');
  process.exit(0);
