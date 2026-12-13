@@ -407,3 +407,67 @@ body{font-family:var(--qx-ui-font,system-ui,-apple-system,"Segoe UI",Arial,sans-
 #patientModal .qx-case-requirement button{min-height:38px}
 #patientModal .qx-patient-notes{grid-column:1/-1}
 #patientModal .qx-patient-notes textarea{display:block;width:100%;min-height:84px;resize:vertical}
+
+/* Interfaz: los acentos, fondos y bordes se derivan de Identidad.
+   Los estados clínicos, avisos de error y formatos impresos conservan su semántica. */
+@media screen{
+ .qx-institution-ui{
+  --qx-control-accent:var(--qx-ui-accent,#17615e);
+  --qx-control-ink:color-mix(in srgb,var(--qx-control-accent) 85%,black);
+  --qx-control-surface:color-mix(in srgb,var(--qx-ui-background,#f2f7f7) 24%,white);
+  --qx-control-tint:color-mix(in srgb,var(--qx-control-accent) 8%,var(--qx-control-surface));
+  --qx-control-hover:color-mix(in srgb,var(--qx-control-accent) 13%,var(--qx-control-surface));
+  --qx-control-line:color-mix(in srgb,var(--qx-control-accent) 23%,var(--qx-control-surface));
+  --qx-control-shade:color-mix(in srgb,var(--qx-control-ink) 66%,transparent);
+  --qx-control-scroll:color-mix(in srgb,var(--qx-control-accent) 66%,var(--qx-control-surface));
+  --line:var(--qx-control-line);--line2:var(--qx-control-tint);
+  --soft:var(--qx-control-tint);--qx-active:var(--qx-control-hover);
+  --qx-surface:var(--qx-control-surface);
+  --program-chart-header:var(--qx-control-tint);
+  --primary:var(--qx-control-accent);
+ }
+ .qx-institution-ui .modal.show{background:var(--qx-control-shade)}
+ .qx-institution-ui dialog[id]::backdrop{background:var(--qx-control-shade)}
+ .qx-institution-ui :is(.modal .modal-card,dialog[id]:not(#qx-print-report)){
+  background:var(--qx-control-surface);color:var(--text);border-color:var(--qx-control-line)
+ }
+ .qx-institution-ui :is(.modal .modal-head,dialog[id] .qx-spec-heading){border-color:var(--qx-control-line)}
+ .qx-institution-ui :is(.modal h3,dialog[id] h2,dialog[id] h3){color:var(--text)}
+ .qx-institution-ui :is(.modal .field,dialog[id] .field) :is(label,legend){color:var(--text)}
+ .qx-institution-ui :is(.modal,dialog[id],main .toolbar,.qx-specialist-toolbar) :is(input:not([type=color],[type=checkbox],[type=radio],[type=hidden]),select,textarea){
+  background-color:var(--qx-control-surface);border-color:var(--qx-control-line);color:var(--text)
+ }
+ .qx-institution-ui :is(.modal,dialog[id],main) :is(input[type=checkbox],input[type=radio],progress){accent-color:var(--qx-control-accent)}
+ .qx-institution-ui :is(.modal,dialog[id],main) :is(button,summary,input,select,textarea,a,[tabindex]):focus-visible{
+  outline:2px solid var(--qx-control-accent);outline-offset:2px
+ }
+ .qx-institution-ui :is(.modal,dialog[id],main .view) :is(.btn.red,.btn.green,.btn.amber,.btn.soft):not([aria-pressed=true]){
+  background:var(--qx-control-tint);color:var(--qx-control-ink)
+ }
+ .qx-institution-ui :is(.modal,dialog[id],main .view) :is(.btn.red,.btn.green,.btn.amber,.btn.soft):not([aria-pressed=true]):hover{
+  background:var(--qx-control-hover)
+ }
+ /* La acción destructiva conserva texto explícito, no depende de un color. */
+ .qx-institution-ui #cancelModal #confirmCancel{
+  background:var(--qx-control-accent);color:white;border:1px solid var(--qx-control-ink)
+ }
+ .qx-institution-ui #cancelModal #confirmCancel:not(:disabled):hover{background:var(--qx-control-ink)}
+ .qx-institution-ui #cancelModal :is([data-close],#confirmCancel):disabled{opacity:.65}
+ .qx-institution-ui #view-programacion #qxAgendaTable td:last-child .btn{background:transparent;color:var(--qx-control-ink)}
+ .qx-institution-ui #view-programacion #qxAgendaTable td:last-child .btn:hover{background:var(--qx-control-hover)}
+ .qx-institution-ui main .view :is(.panel,.metric,.lane,.table-wrap){border-color:var(--qx-control-line)}
+ .qx-institution-ui main .view :is(.panel,.metric,.table-wrap){background-color:var(--qx-control-surface)}
+ .qx-institution-ui main .view :is(.lane,.qx-spec-patient-schedule){background:var(--qx-control-tint);border-color:var(--qx-control-line)}
+ .qx-institution-ui .modal .intraop-calc>div{background:var(--qx-control-tint);border-color:var(--qx-control-line)}
+ .qx-institution-ui main .view table th{background:var(--qx-control-tint);color:var(--text)}
+ .qx-institution-ui main .view tbody tr:hover td{background-color:var(--qx-control-tint)}
+ .qx-institution-ui :is(.qx-spec-modules,.pasp-submodule-tabs,#qxPharmacyTabs,.subnav,.companion-care-tabs) :is(button.active,button[aria-pressed=true]){
+  background:var(--qx-control-hover);border-color:var(--qx-control-line);color:var(--qx-control-ink)
+ }
+ .qx-institution-ui :is(#view-operativo,.modal,dialog[id],.view .table-wrap,.qx-spec-request-scroll,#qxMonthlyRoster){
+  scrollbar-color:var(--qx-control-scroll) var(--qx-control-tint)
+ }
+ .qx-institution-ui #view-operativo :is(.lane-list,.op-scroll-shell,.recovery-panel){scrollbar-color:var(--qx-control-scroll) var(--qx-control-tint)}
+ .qx-institution-ui #view-operativo ::-webkit-scrollbar-track{background:var(--qx-control-tint)}
+ .qx-institution-ui #view-operativo ::-webkit-scrollbar-thumb{background:var(--qx-control-scroll);border-color:var(--qx-control-tint)}
+}
