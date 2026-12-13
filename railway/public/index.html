@@ -834,23 +834,26 @@ header .logo{
  <p id="qxSpecBidStatus" role="status"></p>
 </dialog>
 <dialog id="qxSpecManage" class="panel qx-specialist-dialog" aria-labelledby="qxSpecManageTitle">
- <div class="qx-spec-heading"><h2 id="qxSpecManageTitle">Solicitudes de especialistas</h2><button type="button" class="btn soft sm" data-qx-specialist-dismiss="qxSpecManage">Cerrar</button></div>
+ <div class="qx-spec-heading"><h2 id="qxSpecManageTitle">Malla de solicitudes de especialistas</h2><button type="button" class="btn soft sm" data-qx-specialist-dismiss="qxSpecManage">Cerrar</button></div>
  <div class="qx-specialist-toolbar"><label>Mes <input type="month" id="qxSpecManageMonth"></label><button type="button" class="btn soft sm" id="qxSpecManageRefresh">Actualizar</button></div>
  <p id="qxSpecManageStatus" role="status"></p>
  <section class="qx-specialist-pane" id="qxSpecManageCalendarPane"><h3>Malla de solicitudes</h3>
-  <div class="qx-spec-inbox-layout"><div id="qxSpecManageGrid"></div><div id="qxSpecManageDay" aria-label="Solicitudes del día"></div></div>
+  <div id="qxSpecManageGrid" class="qx-spec-request-scroll" tabindex="0" aria-label="Malla mensual"></div>
  </section>
+
+ <details class="qx-specialist-pane qx-spec-offer-settings"><summary>Habilitar cupos de quirófano</summary>
+  <form id="qxSpecOfferForm" class="qx-specialist-toolbar">
+   <label>Periodo <select id="qxSpecOfferMode"><option value="month">Todo el mes</option><option value="day">Una fecha</option></select></label>
+   <label id="qxSpecOfferDateField" hidden>Fecha <input type="date" id="qxSpecOfferDate" disabled></label>
+   <label>Quirófano <select id="qxSpecOfferRoom" required></select></label>
+   <label>Desde <input type="text" data-qx-clock inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Hora de 00:00 a 23:59" id="qxSpecOfferStart" value="07:00" required></label><label>Hasta <input type="text" data-qx-clock inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Hora de 00:00 a 23:59" id="qxSpecOfferEnd" value="19:00" required></label>
+   <label class="qx-spec-repeat"><input type="checkbox" id="qxSpecOfferRepeat"> Repetir semanalmente este mes</label>
+   <button type="submit" class="btn" id="qxSpecOpenOffer">Habilitar mes</button>
+  </form><p id="qxSpecOfferResult" role="status"></p>
+  <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Quirófano</th><th>Horario</th><th>Acción</th></tr></thead><tbody id="qxSpecOffers"></tbody></table></div>
+ </details>
  <section class="qx-specialist-pane" id="qxSpecManageListPane"><h3 id="qxSpecManageListTitle">Cancelaciones</h3>
   <div class="table-wrap"><table><thead><tr><th>Especialista</th><th>Fecha y horario</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="qxSpecInbox"></tbody></table></div>
- </section>
- <section class="qx-specialist-pane"><h3>Franjas para postularse</h3>
-  <form id="qxSpecOfferForm" class="qx-specialist-toolbar">
-   <label>Fecha <input type="date" id="qxSpecOfferDate" required></label><label>Quirófano <select id="qxSpecOfferRoom" required></select></label>
-   <label>Desde <input type="text" data-qx-clock inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Hora de 00:00 a 23:59" id="qxSpecOfferStart" value="07:00" required></label><label>Hasta <input type="text" data-qx-clock inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Hora de 00:00 a 23:59" id="qxSpecOfferEnd" value="13:00" required></label>
-   <label class="qx-spec-repeat"><input type="checkbox" id="qxSpecOfferRepeat"> Repetir semanalmente este mes</label>
-   <button type="submit" class="btn" id="qxSpecOpenOffer">Abrir franja</button>
-  </form>
-  <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Quirófano</th><th>Horario</th><th>Acción</th></tr></thead><tbody id="qxSpecOffers"></tbody></table></div>
  </section>
 </dialog>
 <section class="view" id="view-farmacia">

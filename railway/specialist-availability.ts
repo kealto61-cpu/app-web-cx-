@@ -52,6 +52,44 @@ const detailQuery=`select b.id,b.offer_id as "offerId",o.day as date,coalesce(sl
  b.slot_id as "slotId",b.cancel_status as "cancelStatus",b.cancel_reason as "cancelReason",b.cancel_response as "cancelResponse",b.submitted_at as "submittedAt",b.decided_at as "decidedAt",b.decided_by as "decidedBy"`;
 const joins=' from qx_specialist_bid b join qx_specialist_offer o on o.id=b.offer_id left join qx_program_slot sl on sl.id=b.slot_id';
 const userFields=`,u.payload->>'NOMBRE' as specialist,u.payload->>'SERVICIO' as specialty`;
+type OfferSkipReason='PASADA'|'INICIADA'|'TURNO_EXISTENTE'|'FRANJA_ABIERTA'|'FRANJA_CERRADA';
+function monthlyOfferDates(month:string,weekdays:number[]){
+ const wanted=new Set(weekdays),dates:string[]=[];
+ const day=new Date(month+'-01T12:00:00Z');
+ for(let i=1;i<=31;i++){
+  const key=month+'-'+String(i).padStart(2,'0');
+  day.setUTCDate(i);
+  if(day.getUTCDate()!==i)break;
+  if(wanted.has(day.getUTCDay()||7))dates.push(key);
+ }
+ return dates;
+}
+async function openMonthlyOffers(db:any,s:any,{month,weekdays,room,start,end,today,now}:{month:string;weekdays:number[];room:string;start:string;end:string;today:string;now:string}){
+ const dates=monthlyOfferDates(month,weekdays),createdDates:string[]=[],skipped:{date:string;reason:OfferSkipReason}[]=[];
+ const eligible=dates.some(day=>day>today||(day===today&&start>now));
+ if(!eligible)return {createdDates,skipped:dates.map(date=>({date,reason:date<today?'PASADA':'INICIADA'}))};
+ return db.begin(async(tx:any)=>{
+  // The approval and manual-grid writes acquire the slot lock before offers.
+  // Hold both through the scans and all inserts so a new assignment or offer
+  // cannot slip in between validation and creation.
+  await tx.unsafe('lock table qx_program_slot in share mode');
+  await tx.unsafe('lock table qx_specialist_offer in share row exclusive mode');
+  const args=[month+'-%',room,end,start];
+  const offers=await tx.unsafe('select day,open from qx_specialist_offer where day like $1 and room=$2 and start_time<$3 and end_time>$4',args);
+  const assignments=await tx.unsafe('select day from qx_program_slot where day like $1 and room=$2 and start_time<$3 and end_time>$4',args);
+  const openDays=new Set(offers.filter((o:any)=>o.open).map((o:any)=>o.day));
+  const closedDays=new Set(offers.filter((o:any)=>!o.open).map((o:any)=>o.day));
+  const assignedDays=new Set(assignments.map((o:any)=>o.day));
+  for(const date of dates){
+   const reason:OfferSkipReason|undefined=date<today?'PASADA':date===today&&start<=now?'INICIADA':
+      assignedDays.has(date)?'TURNO_EXISTENTE':openDays.has(date)?'FRANJA_ABIERTA':closedDays.has(date)?'FRANJA_CERRADA':undefined;
+   if(reason){skipped.push({date,reason});continue;}
+   await tx.unsafe('insert into qx_specialist_offer(id,day,room,start_time,end_time,created_by) values($1,$2,$3,$4,$5,$6)',[randomUUID(),date,room,start,end,s.user]);
+   createdDates.push(date);
+  }
+  return {createdDates,skipped};
+ });
+}
 export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
  const {sql,s,userTable='qx_users',permissions,hasPermission,json,body,audit,operationalConfig,mapCase,nowBog}=d;
  const specialist=s.role==='ESPECIALISTA',admin=!specialist&&hasPermission(permissions,'PROGRAMACION_EDITAR');
@@ -135,6 +173,16 @@ export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
    });
    if(!closed)return json({error:'La franja ya está cerrada o no existe.'},409);
    await audit(s,'CERRAR FRANJA','MALLA DE ESPECIALISTAS',id,'Postulaciones cerradas');return json({ok:true});
+  }
+  if(Object.hasOwn(b||{},'month')||Object.hasOwn(b||{},'weekdays')){
+   const month=limit(b?.month,7),weekdays=b?.weekdays;
+   if(b?.date||b?.repeatWeekly===true||!isProgramDay(month+'-01')||!rooms.includes(room)||!(programMinute(start)<programMinute(end))||
+      !Array.isArray(weekdays)||weekdays.length<1||weekdays.length>7||weekdays.some((day:unknown)=>typeof day!=='number'||!Number.isInteger(day)||day<1||day>7))
+    return json({error:'Seleccione un mes válido, los días de la semana y una franja para un quirófano habilitado.'},400);
+   const result=await openMonthlyOffers(sql,s,{month,weekdays,room,start,end,today,now});
+   const count=result.createdDates.length;
+   if(count)await audit(s,'ABRIR FRANJAS MENSUALES','MALLA DE ESPECIALISTAS','',room+' · '+result.createdDates.join(', '));
+   return json({ok:true,count,created:count,...result},count?201:200);
   }
   if(!isProgramDay(day)||day<today||!rooms.includes(room)||!(programMinute(start)<programMinute(end))||(day===today&&start<=now))return json({error:'Seleccione un quirófano habilitado y una franja futura válida.'},400);
   const dates=[day];

@@ -151,3 +151,52 @@ test('bandeja muestra solo salas que cubren toda la solicitud y explica cambios 
  expect((await call(admin,'offers',{id:config.id,action:'close'})).status).toBe(200);
  expect(await inbox()).toMatchObject({eligibleRooms:[],approvalIssue:expect.stringContaining('No hay una franja abierta')});
 });
+
+test('apertura mensual ISO omite fechas pasadas o iniciadas y conserva turnos y ofertas',async()=>{
+ const month='2029-02',today='2029-02-12',opts={nowBog:()=>today+' 09:00:00'};
+ const block={room:'QNO 1',start:'08:00',end:'11:00',month,weekdays:[1,2,5]};
+ const openedDate='2029-02-13',closedDate='2029-02-16',assignedDate='2029-02-20';
+ for(const date of [openedDate,closedDate]){
+  expect((await call(admin,'offers',{date,room:block.room,start:'08:00',end:'11:00'},opts)).status).toBe(201);
+ }
+ const [closed]=await sql.unsafe('select * from qx_specialist_offer where day=$1',[closedDate]);
+ expect((await call(admin,'offers',{action:'close',id:closed.id},opts)).status).toBe(200);
+ await sql.unsafe(`insert into qx_program_slot(id,day,room,specialist,specialty,start_time,end_time)
+  values($1,$2,$3,'Persona ficticia','Especialidad','10:00','12:00')`,[crypto.randomUUID(),assignedDate,block.room]);
+ const selected=await call(admin,'offers',block,opts);
+ expect(selected.status).toBe(201);
+ expect(selected.data).toMatchObject({count:4,created:4,createdDates:['2029-02-19','2029-02-23','2029-02-26','2029-02-27']});
+ expect(selected.data.skipped).toEqual([
+  {date:'2029-02-02',reason:'PASADA'},{date:'2029-02-05',reason:'PASADA'},{date:'2029-02-06',reason:'PASADA'},
+  {date:'2029-02-09',reason:'PASADA'},{date:today,reason:'INICIADA'},{date:openedDate,reason:'FRANJA_ABIERTA'},
+  {date:closedDate,reason:'FRANJA_CERRADA'},{date:assignedDate,reason:'TURNO_EXISTENTE'}
+ ]);
+ const [stillClosed]=await sql.unsafe('select * from qx_specialist_offer where day=$1',[closedDate]);
+ expect(stillClosed).toEqual({...closed,open:false});
+ expect(await sql.unsafe('select id from qx_specialist_offer where day=$1',[assignedDate])).toHaveLength(0);
+ expect(await sql.unsafe('select id from qx_program_slot where day=$1',[assignedDate])).toHaveLength(1);
+ const repeated=await call(admin,'offers',block,opts);
+ expect(repeated.status).toBe(200);expect(repeated.data.created).toBe(0);
+ expect((await call(a,'offers',block,opts)).status).toBe(403);
+ for(const variant of [{month:'2029-13'},{weekdays:[]},{weekdays:[0]},{weekdays:['1']},{start:'25:00'},{date:today},{repeatWeekly:true}]){
+  expect((await call(admin,'offers',{...block,...variant},opts)).status).toBe(400);
+ }
+});
+
+test('apertura mensual rollback completo si falla una de las escrituras',async()=>{
+ const month='2032-02',room='QNO 1',start='07:00',end='09:00';
+ expect(await sql.unsafe('select id from qx_specialist_offer where day like $1',[month+'-%'])).toHaveLength(0);
+ const failing={...sql,begin:(callback:any)=>sql.begin(async(tx:any)=>{
+  let inserts=0;
+  return callback({...tx,unsafe:(query:string,args:any[])=>{
+   if(query.startsWith('insert into qx_specialist_offer')&&++inserts===2)throw Error('Fallo sintético');
+   return tx.unsafe(query,args);
+  }});
+ })};
+ await expect(call(admin,'offers',{month,room,start,end,weekdays:[1,7]},{sql:failing})).rejects.toThrow('Fallo sintético');
+ expect(await sql.unsafe('select id from qx_specialist_offer where day like $1',[month+'-%'])).toHaveLength(0);
+ const retried=await call(admin,'offers',{month,room,start,end,weekdays:[1,7]});
+ expect(retried.status).toBe(201);
+ expect(retried.data.createdDates).toContain('2032-02-29');
+ expect(retried.data.createdDates.every((day:string)=>/^2032-02-/.test(day))).toBe(true);
+});
