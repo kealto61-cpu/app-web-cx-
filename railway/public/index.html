@@ -853,8 +853,8 @@ header .logo{
  <div class="qx-spec-heading"><h2 id="qxSpecManageTitle">Malla de solicitudes de especialistas</h2><button type="button" class="btn soft sm" data-qx-specialist-dismiss="qxSpecManage">Cerrar</button></div>
  <div class="qx-specialist-toolbar"><label>Mes <input type="month" id="qxSpecManageMonth"></label><button type="button" class="btn soft sm" id="qxSpecManageRefresh">Actualizar</button></div>
  <p id="qxSpecManageStatus" role="status"></p>
- <section class="qx-specialist-pane" id="qxSpecManageCalendarPane"><h3>Malla de solicitudes</h3>
-  <div id="qxSpecManageGrid" class="qx-spec-request-scroll" tabindex="0" aria-label="Malla mensual"></div>
+ <section class="qx-specialist-pane" id="qxSpecManageCalendarPane"><h3>Pendientes de asignar y aprobar</h3>
+  <div id="qxSpecManageGrid" class="qx-spec-request-scroll" tabindex="0" aria-label="Solicitudes pendientes"></div>
  </section>
 
  <details class="qx-specialist-pane qx-spec-offer-settings"><summary>Habilitar cupos de quirófano</summary>
@@ -866,8 +866,8 @@ header .logo{
    <fieldset id="qxSpecOfferWeekdays" class="qx-spec-offer-weekdays"><legend>Días de la semana</legend><label><input type="checkbox" value="1" checked> Lun</label><label><input type="checkbox" value="2" checked> Mar</label><label><input type="checkbox" value="3" checked> Mié</label><label><input type="checkbox" value="4" checked> Jue</label><label><input type="checkbox" value="5" checked> Vie</label><label><input type="checkbox" value="6" > Sáb</label><label><input type="checkbox" value="7" > Dom</label></fieldset>
    <button type="submit" class="btn" id="qxSpecOpenOffer">Habilitar mes</button>
   </form><p id="qxSpecOfferResult" role="status"></p>
-  <div id="qxSpecOffers" aria-label="Calendario de franjas habilitadas"></div>
  </details>
+ <section class="qx-specialist-pane"><h3>Malla por quirófano</h3><div id="qxSpecOffers" aria-label="Malla mensual por quirófano"></div></section>
  <section class="qx-specialist-pane" id="qxSpecManageListPane"><h3 id="qxSpecManageListTitle">Cancelaciones</h3>
   <div class="table-wrap"><table><thead><tr><th>Especialista</th><th>Fecha y horario</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="qxSpecInbox"></tbody></table></div>
  </section>
@@ -932,8 +932,8 @@ header .logo{
     <div class="qx-companion-brand"><img class="public-companion-logo" id="qxCompanionLogo" alt="" hidden><strong id="qxCompanionInstitution" hidden></strong></div>
     <div class="companion-care-tabs"><button type="button" class="btn soft active" data-companion-panel="tracking" aria-pressed="true">Seguimiento</button><button type="button" class="btn soft" data-companion-panel="care" aria-pressed="false">Cuidados POP</button></div>
     <div id="companionTrackingPanel"><h2>Seguimiento quirúrgico</h2>
-    <p>Ingrese el código temporal entregado por el servicio para consultar el estado de su familiar.</p>
-    <div class="trackrow"><input id="trackCode" inputmode="text" autocomplete="off" autocapitalize="characters" maxlength="20" placeholder="Token de seguimiento" aria-label="Token de seguimiento"><button type="button" class="btn qx-query-icon" id="trackBtn" aria-label="Consultar seguimiento" title="Consultar seguimiento"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></svg></button></div>
+    <p>Escanea el QR individual de la ficha e ingresa el código de 6 dígitos. Válido el día de la cirugía.</p>
+    <div class="trackrow"><input id="trackCode" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" placeholder="Código de 6 dígitos" aria-label="Código de seguimiento"><button type="button" class="btn qx-query-icon" id="trackBtn" aria-label="Consultar seguimiento" title="Consultar seguimiento"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></svg></button></div>
     <div id="trackResult" aria-live="polite" aria-atomic="true"></div>
     <div id="trackLiveControls" class="hidden" style="margin-top:12px">
       <p id="trackLiveStatus" role="status"></p>
@@ -1097,10 +1097,11 @@ header .logo{
 <div class="modal-head"><div><span class="kicker">PROGRAMACIÓN</span><h2>Base de pacientes</h2></div><div class="program-tabbar"><button type="button" class="btn" id="newPatient">Agregar paciente</button><a class="btn soft sm" id="registryBack" href="/?view=programacion">Volver a la agenda</a></div></div>
 <section id="programPending" aria-labelledby="programPendingTitle"><h3 id="programPendingTitle">Pacientes de la sede</h3>
 <form id="pendingSearch" class="program-tabbar">
-<input id="pendingProcedure" type="search" placeholder="Nombre, documento o procedimiento" aria-label="Buscar paciente, documento o procedimiento">
+<input id="pendingProcedure" type="search" placeholder="Nombre o documento" aria-label="Buscar por nombre o documento">
+<input id="pendingProcedureName" placeholder="Procedimiento" aria-label="Filtrar por procedimiento">
 <input id="pendingCups" placeholder="CUPS" aria-label="Filtrar por CUPS">
 <input id="registryFilterSpecialty" placeholder="Especialidad" aria-label="Filtrar por especialidad">
-<select id="registryFilterStatus" aria-label="Estado"><option value="pending">Pendiente de programar</option><option value="reschedule">Pendiente de reprogramar</option></select>
+<select id="registryFilterStatus" aria-label="Estado"><option value="all">Todos los estados</option><option value="pending">Pendiente de programar</option><option value="reschedule">Pendiente de reprogramar</option><option value="PROGRAMADO">Programado</option><option value="PREPARACIÓN">Preparación</option><option value="QUIRÓFANO">Quirófano</option><option value="RECUPERACIÓN">Recuperación</option><option value="ALTA">Alta</option><option value="HOSPITALIZACIÓN">Hospitalización</option><option value="CANCELADO">Cancelado</option></select>
 <button type="submit" class="btn">Buscar</button></form>
 <div id="pendingStatus" role="status"></div><div class="panel table-wrap"><table><thead><tr><th>Paciente / documento</th><th>Especialidad / especialista</th><th>Procedimiento / CUPS</th><th>Contacto / edad</th><th>Fecha / quirófano</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="pendingBody"></tbody></table></div>
 <div class="program-tabbar"><button type="button" class="btn soft sm" id="pendingPrev" disabled>Anterior</button><button type="button" class="btn soft sm" id="pendingNext" disabled>Siguiente</button></div></section>
@@ -1158,7 +1159,7 @@ header .logo{
 </dialog>
 <dialog id="qxFirstAccessReceipt" class="panel" aria-labelledby="qxFirstAccessReceiptTitle" style="width:min(92vw,520px);max-height:86vh;overflow:auto">
 <h2 id="qxFirstAccessReceiptTitle">Credenciales de primer ingreso</h2>
-<p>Entrega la contraseña temporal en privado. Solo se muestra aquí y vence en 24 horas.</p>
+<p>Entrega la contraseña de primer ingreso en privado. Solo se muestra aquí, vence en 24 horas y se usa una vez.</p>
 <dl id="qxFirstAccessReceiptData"></dl><button type="button" class="btn" id="qxCloseFirstAccessReceipt">Listo</button>
 </dialog>
 <script src="/administrative-cases.js"></script><script src="/account-security.js"></script><script src="/first-access.js"></script><script src="/user-profile-fields.js"></script><script src="/postop.js"></script><script src="/settings.js"></script><script src="/order-reader.js"></script><script src="/approved-formats.js"></script><script src="/pdf-identity.js"></script><script src="/pasp-pdf-template.js"></script><script src="/pasp-pdf.js"></script><script src="/programming-print.js"></script><script src="/programming-template.js"></script><script src="/programming-workspace.js"></script><script src="/programming-materials.js"></script><script src="/pharmacy.js"></script><script src="/logistics-signature.js"></script><script src="/logistics-batches.js"></script><script src="/programming-chrome.js"></script><script src="/programming-indicators.js"></script><script src="/report-packages.js"></script><script src="/specialist-availability.js"></script><script src="/sites.js"></script><script>
@@ -1850,7 +1851,7 @@ async function parseAnyBulkFile(file){
 function gasLocation(){const parameters=Object.fromEntries(new URLSearchParams(location.search));return Promise.resolve({parameter:parameters,parameters,hash:location.hash});}
 async function api(url,opt={}){
   const response=await fetch(window.QxSites?.requestUrl(url)||url,{...opt,credentials:'same-origin',headers:{'content-type':'application/json',...(opt.headers||{})}});
-  const data=await response.json();if(!response.ok)throw new Error(data.error||'No se pudo completar la acción.');
+  const data=await response.json();if(!response.ok){const error=new Error(data.error||'No se pudo completar la acción.');if(Array.isArray(data.cases))error.cases=data.cases;throw error;}
   if(url.startsWith('/api/login')&&data.token){state.sessionToken=data.token;sessionStorage.setItem('QX_TOKEN',data.token)}
   if(url.startsWith('/api/me')&&data.token){state.sessionToken=data.token;sessionStorage.setItem('QX_TOKEN',data.token)}
   if(url.startsWith('/api/logout')){state.sessionToken='';sessionStorage.removeItem('QX_TOKEN')}
@@ -1919,7 +1920,7 @@ function applyPatientReply(reply,expectedId){
   if(patient.fecha===date){if(index>=0)rows[index]={...rows[index],...patient};else rows.push(patient)}
   else if(index>=0)rows.splice(index,1);
   rows.sort((a,b)=>String(a.hora||'').localeCompare(String(b.hora||'')));state.patients=rows;
-  if(state.trackingDate===patient.fecha){const trackingIndex=state.trackingRows.findIndex(row=>row.id===patient.id);if(trackingIndex>=0)state.trackingRows[trackingIndex]={...state.trackingRows[trackingIndex],...patient};else state.trackingRows.push(patient)}
+  if(state.trackingDate===patient.fecha){const trackingIndex=state.trackingRows.findIndex(row=>row.id===patient.id);if(trackingIndex>=0)state.trackingRows[trackingIndex]={...state.trackingRows[trackingIndex],...patient};}
   else if(state.trackingDate)state.trackingRows=state.trackingRows.filter(row=>row.id!==patient.id);
   renderPatientCache();return true;
 }
@@ -2317,6 +2318,7 @@ function chooseCompanionPanel(panel){
   if(panel==='care'){if(!careControl('public','results').innerHTML)searchCareGuides('public');careControl('public','query').focus()}
 }
 
+const companionPrivateLink=new URLSearchParams(location.hash.slice(1)).get('acceso')||'';
 const liveTracking={code:'',epoch:0,timer:null,last:null,inFlight:false,sound:false,audio:null};
 function trackingDisplay(d){
   const patient=d.paciente?'<div class="statusbox"><strong>Paciente:</strong> '+esc(d.paciente)+'</div>':'';
@@ -2372,7 +2374,7 @@ async function refreshLiveTracking(epoch,initial=false){
   if(epoch!==liveTracking.epoch||liveTracking.inFlight||!liveTracking.code)return;
   const code=liveTracking.code;liveTracking.inFlight=true;
   try{
-    const data=await api('/api/tracking?code='+encodeURIComponent(code)+'&client='+encodeURIComponent(trackingClientId()));
+    const data=await api('/api/tracking',{method:'POST',body:JSON.stringify({pin:code,link:companionPrivateLink})});
     if(epoch!==liveTracking.epoch||code!==liveTracking.code)return;
     const previous=liveTracking.last;
     $('trackResult').innerHTML=trackingDisplay(data);trackingUpdated(previous,data);liveTracking.last=data;
@@ -2388,14 +2390,15 @@ async function refreshLiveTracking(epoch,initial=false){
   }
 }
 async function track(){
-  const code=$('trackCode').value.toUpperCase().replace(/[^A-F0-9]/g,'').slice(0,20);$('trackCode').value=code;
-  if(!/^[A-F0-9]{20}$/.test(code)){stopLiveTracking();$('trackResult').innerHTML='<div class="notice">Ingrese un token de seguimiento válido.</div>';return}
+  const code=$('trackCode').value.trim();
+  if(!companionPrivateLink){stopLiveTracking();$('trackResult').textContent='Escanea el QR individual que te entregó el personal.';return}
+  if(!/^\d{6}$/.test(code)){stopLiveTracking();$('trackResult').textContent='Digita los 6 números del código de seguimiento.';return}
   if(code!==liveTracking.code){stopLiveTracking();liveTracking.code=code;$('trackResult').innerHTML='Consultando...';}
   if(liveTracking.timer!==null){clearTimeout(liveTracking.timer);liveTracking.timer=null}
   await refreshLiveTracking(liveTracking.epoch,true);
 }
 
-function trackingPortalUrl(){return new URL('/?follow=1',location.origin).href;}
+function trackingPortalUrl(key){const url=new URL('/?follow=1',location.origin);if(key)url.hash=new URLSearchParams({acceso:key}).toString();return url.href;}
 async function ensureTrackingPortalUrl(){
   try{return trackingPortalUrl()}catch(e){}
   const info=await gasCall("apiWebAppInfo",[]);
@@ -2415,8 +2418,8 @@ function filteredTrackingRows(){
   const words=norm(query).split(" ").filter(Boolean);if(!words.length)return rows;
   const compact=norm(query).replace(/ /g,"");
   return rows.filter(patient=>{
-    const text=norm([patient.paciente,patient.documento,patient.token].filter(value=>value!=null).join(" "));
-    return words.every(word=>text.includes(word))||[patient.documento,patient.token].some(value=>norm(value).replace(/ /g,"").includes(compact));
+    const text=norm([patient.paciente,patient.documento,patient.pin].filter(value=>value!=null).join(" "));
+    return words.every(word=>text.includes(word))||[patient.documento,patient.pin].some(value=>norm(value).replace(/ /g,"").includes(compact));
   });
 }
 function clearTrackingSearch(){
@@ -2428,14 +2431,15 @@ function renderTrackingTable(){
   if($("trackingSearchCount"))$("trackingSearchCount").textContent=rows.length+" de "+all.length+" pacientes";
   body.innerHTML=rows.length?rows.map(p=>{
     const active=!["ALTA","HOSPITALIZACIÓN","CANCELADO"].includes(p.estado);
-    return '<tr data-case-id="'+esc(p.id)+'"><td>'+esc(p.hora||"")+'</td><td><b>'+esc(p.paciente||"")+'</b></td><td>'+esc(p.documento||"—")+'</td><td>'+(active?'<span class="tracking-code">'+esc(p.token||"—")+'</span>':'<span class="tracking-token">Inactivo</span>')+'</td><td>'+esc(p.estado||"")+'</td><td>'+esc(p.aviso||"—")+(p.avisoFecha?'<div class="tracking-token">'+esc(p.avisoFecha)+'</div>':'')+'</td><td>'+(active?'<button class="btn soft sm" onclick="copyTrackingCode(\''+p.id+'\')">Copiar token</button> <button class="btn soft sm notify-badge" onclick="openCompanionNotify(\''+p.id+'\')">Notificar</button>':'—')+'</td></tr>';
+    return '<tr data-case-id="'+esc(p.id)+'"><td>'+esc(p.hora||"")+'</td><td><b>'+esc(p.paciente||"")+'</b></td><td>'+esc(p.documento||"—")+'</td><td>'+(active?'<span class="tracking-code">'+esc(p.pin||"—")+'</span>':'<span class="tracking-token">Inactivo</span>')+'</td><td>'+esc(p.estado||"")+'</td><td>'+esc(p.aviso||"—")+(p.avisoFecha?'<div class="tracking-token">'+esc(p.avisoFecha)+'</div>':'')+'</td><td>'+(active?'<button class="btn soft sm" onclick="copyTrackingCode(\''+p.id+'\')">Copiar código y enlace</button> <button class="btn soft sm notify-badge" onclick="openCompanionNotify(\''+p.id+'\')">Notificar</button>':'—')+'</td></tr>';
   }).join(""):'<tr><td colspan="7">'+(all.length?'No hay pacientes que coincidan con la búsqueda.':'No hay pacientes para la fecha seleccionada.')+'</td></tr>';
 }
 async function copyTrackingCode(id){
-  const p=(state.trackingRows||[]).find(x=>x.id===id),code=String(p?.token||"");
-  if(!code)return;
-  try{await navigator.clipboard.writeText(code);appAlert("Código "+code+" copiado.");}
-  catch(e){prompt("Código temporal:",code);}
+  const p=(state.trackingRows||[]).find(x=>x.id===id),code=String(p?.pin||"");
+  if(!code||!p.privateLink)return;
+  const instructions=trackingPortalUrl(p.privateLink)+' — Código: '+code;
+  try{await navigator.clipboard.writeText(instructions);appAlert("Enlace privado y código copiados.");}
+  catch(e){prompt("Enlace privado y código:",instructions);}
 }
 async function copyTrackingPortal(){
   const url=trackingPortalUrl();
@@ -2475,10 +2479,9 @@ async function downloadCompanionCards(){
   if(button){button.disabled=true;button.textContent="Preparando fichas..."}
   try{
     const data=await api("/api/tracking-admin?date="+encodeURIComponent(date));
-    const rows=(data.rows||[]).filter(p=>/^[A-F0-9]{20}$/.test(String(p.token||""))&&!["ALTA","HOSPITALIZACIÓN","CANCELADO"].includes(String(p.estado||"").trim().toUpperCase()));
+    const rows=(data.rows||[]).filter(p=>/^\d{6}$/.test(String(p.pin||""))&&Boolean(p.privateLink)&&!["ALTA","HOSPITALIZACIÓN","CANCELADO"].includes(String(p.estado||"").trim().toUpperCase()));
     if(!rows.length){appAlert("No hay pacientes activos con token para "+date+". Seleccione una fecha con programación.");return}
-    const url=await ensureTrackingPortalUrl();
-    const qr=await window.QRCode.toDataURL(url,{width:500,margin:4,errorCorrectionLevel:"M"});
+    const qr=await Promise.all(rows.map(p=>window.QRCode.toDataURL(trackingPortalUrl(p.privateLink),{width:500,margin:4,errorCorrectionLevel:"M"})));
     if(!state.session||state.sessionToken!==sessionToken)throw new Error("La sesión cambió. Inicie sesión y vuelva a descargar las fichas.");
     const doc=createCompanionCardsPdf(rows,qr,date);
     if($("date").value===date){state.trackingDate=date;state.trackingRows=data.rows||[];renderTrackingTable()}

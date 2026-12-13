@@ -494,3 +494,31 @@ body{font-family:var(--qx-ui-font,system-ui,-apple-system,"Segoe UI",Arial,sans-
 #qxGestDialog h3,#qxGestDialog h4{margin:.25rem 0}
 #qxGestDialog .qx-gest-section{border-top:1px solid var(--line);margin-top:.75rem;padding-top:.65rem}
 #qxGestDialog input[readonly]{background:var(--soft);color:var(--text)}
+
+/* User administration and the first-access receipt share the institution's controls. */
+@media screen{
+ :is(#userModal,#resetPinModal,#qxFirstAccessReceipt){
+  --qx-user-accent:var(--qx-control-accent,var(--qx-ui-accent,#17615e));
+  --qx-user-ink:var(--qx-control-ink,color-mix(in srgb,var(--qx-user-accent) 85%,black));
+  --qx-user-surface:var(--qx-control-surface,color-mix(in srgb,var(--qx-ui-background,#f2f7f7) 24%,white));
+  --qx-user-line:var(--qx-control-line,color-mix(in srgb,var(--qx-user-accent) 23%,var(--qx-user-surface)));
+  --qx-user-tint:var(--qx-control-tint,color-mix(in srgb,var(--qx-user-accent) 8%,var(--qx-user-surface)));
+  --qx-user-hover:var(--qx-control-hover,color-mix(in srgb,var(--qx-user-accent) 13%,var(--qx-user-surface)));
+ }
+ :is(#userModal,#resetPinModal) :is(.modal-actions,.modal-head) button[data-close]{
+  background:var(--qx-user-tint);color:var(--qx-user-ink);border:1px solid var(--qx-user-line)
+ }
+ #userModal .modal-actions #uDeactivate{
+  background:var(--qx-user-surface);color:var(--qx-user-ink);border:1px solid currentColor
+ }
+ :is(#userModal,#resetPinModal) :is(.modal-actions,.modal-head) button[data-close]:not(:disabled):hover,
+ #userModal .modal-actions #uDeactivate:not(:disabled):hover{background:var(--qx-user-hover)}
+ :is(#userModal,#resetPinModal,#qxFirstAccessReceipt) :is(#saveUserBtn,#saveResetPinBtn,#qxCloseFirstAccessReceipt){
+  background:var(--qx-user-ink);color:white;border:1px solid var(--qx-user-ink)
+ }
+ :is(#userModal,#resetPinModal,#qxFirstAccessReceipt) :is(#saveUserBtn,#saveResetPinBtn,#qxCloseFirstAccessReceipt):not(:disabled):hover{
+  background:color-mix(in srgb,var(--qx-user-ink) 86%,black)
+ }
+ #qxFirstAccessReceipt{background:var(--qx-user-surface);color:var(--qx-ui-text,#172b34);border:1px solid var(--qx-user-line)}
+ #qxFirstAccessReceipt::backdrop{background:var(--qx-control-shade,color-mix(in srgb,var(--qx-user-ink) 66%,transparent))}
+}

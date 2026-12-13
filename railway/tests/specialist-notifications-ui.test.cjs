@@ -44,7 +44,8 @@ function fixture(location){
   if(url.includes('/availability')&&url.includes('2030-01'))return {slots:[
    {date:'2030-01-12',start:'07:00',end:'10:00'},{date:'2030-01-14',start:'14:00',end:'17:00'}
   ],unavailable:[{date:'2030-01-12',start:'10:00',end:'12:00'}],today:'2030-01-01',requests:[]};
-  return {slots:[],requests:month==='2027-02'?february:month==='2027-03'?march:january,today:'2027-01-01',rooms:['QNO 1']};
+  return {slots:[],requests:month==='2027-02'?february.map(r=>({...r,roomOptions:[{room:'QNO 1',reason:''},{room:'QNO 2',reason:'Ocupado'},{room:'QNO 3',reason:'Sin franja habilitada'}]})):month==='2027-03'?march:january,
+   booked:month==='2027-02'?february.filter(r=>r.status==='APROBADA').map(r=>({...r,approvedBidId:r.id})):[],today:'2027-01-01',rooms:['QNO 1','QNO 2','QNO 3']};
  };
  const context=vm.createContext({document:doc,window,MutationObserver:class{observe(){}},Option:class{constructor(text,value){this.text=text;this.value=value;}},setTimeout,clearTimeout,URL,URLSearchParams});
  vm.runInContext(asset,context);
@@ -61,7 +62,10 @@ test('Malla notifications open from the current form, choose pending month, filt
  assert.equal($('qxSpecManageMonth').value,'2027-02');
  assert.match($('qxSpecInbox').innerHTML,/Cancelación activa.*Aprobar cancelación/);
  assert.doesNotMatch($('qxSpecInbox').innerHTML,/Solicitud nueva|Otro pendiente/);
- assert.match($('qxSpecManageGrid').innerHTML,/Quirófano.*Franja horaria.*data-date-column="2027-02-10".*data-date-column="2027-02-13"/);
+ assert.doesNotMatch($('qxSpecManageGrid').innerHTML,/<table|Atendido|Cancelación activa/);
+ assert.match($('qxSpecManageGrid').innerHTML,/value="QNO 1">QNO 1.*value="QNO 2" disabled>QNO 2 · Ocupado.*value="QNO 3" disabled>QNO 3 · Sin franja habilitada/);
+ assert.match($('qxSpecOffers').innerHTML,/Cancelación activa.*Atendido/);
+ assert.doesNotMatch($('qxSpecOffers').innerHTML,/Solicitud nueva|Otro pendiente/);
  assert.match($('qxSpecManageGrid').innerHTML,/Solicitud nueva.*08:00–10:00.*Aceptar.*Otro pendiente.*Aceptar/);
  assert.match($('qxSpecOffers').innerHTML,/qx-spec-offer-calendar/);
  assert.doesNotMatch($('qxSpecOffers').innerHTML,/<tr/);

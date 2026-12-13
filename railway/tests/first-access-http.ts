@@ -25,8 +25,8 @@ try{
  const issuedAfter=Date.now();
  const result=await api('users',base,true);assert.equal(result.status,200);
  const issued=result.body.firstAccess;
- assert.match(issued.temporary,/^\d{6}$/);
- assert(issued.expiresAt>=issuedAfter+15*60000&&issued.expiresAt<=Date.now()+15*60000);
+ assert.match(issued.temporary,/^[A-Za-z0-9_-]{16}$/);
+ assert(issued.expiresAt>=issuedAfter+24*60*60000&&issued.expiresAt<=Date.now()+24*60*60000);
  assert.equal(issued.activation,undefined);
  const row=(await engine.query<any>("select payload from qx_users where username='sample.staff'")).rows[0].payload;
  assert.match(row['HASH PIN'],/^\$argon2id\$/);
@@ -47,7 +47,7 @@ try{
  assert.equal((await api('login',{user:base.usuario,pin:issued.temporary})).status,401);
  const staff=await api('login',{user:base.usuario,pin:'Ab3!z#'});assert.equal(staff.status,200);assert.equal(staff.body.mustChangePin,false);
  const reset=await api('users/reset-pin',{id:result.body.id,firstAccess:true},true);
- assert.equal(reset.status,200);assert.match(reset.body.firstAccess.temporary,/^\d{6}$/);
+ assert.equal(reset.status,200);assert.match(reset.body.firstAccess.temporary,/^[A-Za-z0-9_-]{16}$/);
  assert.equal(reset.body.firstAccess.activation,undefined);
  const expired=(await engine.query<any>("select payload from qx_users where username='sample.staff'")).rows[0].payload;
  expired['VENCIMIENTO PIN TEMPORAL']=Date.now()-1;

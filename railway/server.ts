@@ -448,7 +448,7 @@ function renderCompanionMessage(template,payload){
     .replace(/\s+([.,;:])/g,"$1")
     .trim();
 }
-const trackingAttempts=new Map();
+const trackingAttempts=new Map(),companionPinFailures=new Map(),companionRefreshes=new Map();
 const loginAttempts=new Map();
 function requestIp(req,server){
   try{return String(server?.requestIP(req)?.address||"unknown")}catch{return "unknown"}
@@ -479,6 +479,19 @@ async function findTrackingByCode(code){
   if(rows.length)return rows[0].payload;
  }
  return null;
+}
+const companionLinkScope='QX acompañante: enlace privado v1';
+function companionCard(token:string){
+ if(!/^[A-F0-9]{20}$/.test(token))return {pin:'',privateLink:''};
+ const pin=String(createHmac('sha256',AUTH_PEPPER_V2).update('QX acompañante PIN v1:'+token).digest().readUIntBE(0,6)%1000000).padStart(6,'0');
+ return {pin,privateLink:sealSecret(token,AUTH_PEPPER_V2,companionLinkScope)};
+}
+function companionCardToken(link:unknown,pin:unknown){
+ if(typeof pin!=='string'||!/^\d{6}$/.test(pin)||typeof link!=='string'||link.length>150||!/^[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{22}$/.test(link))return '';
+ let token='';try{token=openSecret(link,AUTH_PEPPER_V2,companionLinkScope)}catch{return '';}
+ if(!/^[A-F0-9]{20}$/.test(token))return '';
+ const expected=String(createHmac('sha256',AUTH_PEPPER_V2).update('QX acompañante PIN v1:'+token).digest().readUIntBE(0,6)%1000000).padStart(6,'0');
+ return timingSafeEqual(Buffer.from(pin),Buffer.from(expected))?token:'';
 }
 async function sendCompanionPush(caseId,payload,message,messageId){
   if(!PUSH_READY)return {sent:0,disabled:true};
@@ -854,11 +867,23 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    return json({ok:true});
  }
  if(url.pathname==="/api/tracking"){
-   if(!trackingRateAllowed(req,server))return json({error:"Demasiados intentos. Intente nuevamente más tarde."},429);
-   const code=String(url.searchParams.get("code")||"").toUpperCase().replace(/[^A-F0-9]/g,"").slice(0,20);
-   if(!/^[A-F0-9]{20}$/.test(code)){await authDelay();return json({error:"Código de seguimiento inválido o no disponible."},404)}
+   if(!['GET','POST'].includes(req.method))return json({error:'Método no permitido.'},405);
+   const secured=req.method==='POST';
+   if(secured&&!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
+   if(secured&&Number(req.headers.get('content-length'))>1024)return json({error:'Solicitud no válida.'},413);
+   if(!secured&&!trackingRateAllowed(req,server))return json({error:'Demasiados intentos. Intente nuevamente más tarde.'},429);
+   const input=secured?await body(req):null;
+   const peer=requestIp(req,server),linkKey=typeof input?.link==='string'&&input.link.length<=150?'link:'+sha(input.link):'missing',peerKey='peer:'+peer;
+   const locked=(key:string,limit:number)=>{const hit=companionPinFailures.get(key);return hit&&Date.now()-hit.started<10*60*1000&&hit.count>=limit;};
+   if(secured&&(locked(linkKey,8)||locked(peerKey,25)))return json({error:'Demasiados intentos. Intente nuevamente más tarde.'},429);
+   const code=secured?companionCardToken(input?.link,input?.pin):String(url.searchParams.get("code")||"").trim().toUpperCase();
+   if(!/^[A-F0-9]{20}$/.test(code)){
+    if(secured){allowRate(companionPinFailures,linkKey,8,10*60*1000);allowRate(companionPinFailures,peerKey,25,10*60*1000);}
+    await authDelay();return json({error:"Código de seguimiento inválido o no disponible."},404);
+   }
+   if(secured&&!allowRate(companionRefreshes,peer+':'+sha(code),100,10*60*1000))return json({error:'Demasiadas actualizaciones. Espera un momento.'},429);
    const payload=await findTrackingByCode(code);
-   if(!payload){await authDelay();return json({error:"Código de seguimiento inválido o no disponible."},404)}
+   if(!payload||(secured&&String(payload["FECHA CIRUGÍA"]||"")!==nowBog().slice(0,10))){await authDelay();return json({error:"Código de seguimiento inválido o no disponible."},404)}
    const c=mapCase(payload),terminal=["ALTA","HOSPITALIZACIÓN"].includes(c.estado)||["ALTA","HOSPITALIZACIÓN"].includes(String(c.destino||"").toUpperCase());
    if(c.estado==="PENDIENTE PROGRAMACIÓN")return json({ok:true,estadoPublico:"",actualizado:c.actualizado,active:false,terminal:false,aviso:"",avisoFecha:""});
    return json({ok:true,estadoPublico:terminal?"":publicState(c.estado,c.destino),actualizado:c.avisoFecha||c.actualizado,active:!terminal&&trackingActiveState(c.estado),terminal,aviso:c.aviso||"",avisoFecha:c.avisoFecha||""});
@@ -1306,7 +1331,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    return json({ok:true,...(issued?{usuario:u['USUARIO'],firstAccess:{temporary:issued.temporary,expiresAt:issued.expiresAt}}:{})});
  }
 
- if(url.pathname==="/api/tracking-admin"){if(!(hasPermission(permissions,"OPERACION_VER")||hasPermission(permissions,"PROGRAMACION_VER")))return permissionDenied("OPERACION_VER");const rows=await ensureTrackingForDate(s,url.searchParams.get("date")||"");return json({rows:rows.map(x=>({id:x.id,hora:x.hora,paciente:x.paciente,documento:x.documento,edad:x.edad,codigo:x.codigo,token:x.token,estado:x.estado,aviso:x.aviso||"",avisoFecha:x.avisoFecha||""}))})}
+ if(url.pathname==="/api/tracking-admin"){if(!(hasPermission(permissions,"OPERACION_VER")||hasPermission(permissions,"PROGRAMACION_VER")))return permissionDenied("OPERACION_VER");const rows=await ensureTrackingForDate(s,url.searchParams.get("date")||"");return json({rows:rows.map(x=>({id:x.id,hora:x.hora,paciente:x.paciente,documento:x.documento,edad:x.edad,codigo:x.codigo,...companionCard(x.token),estado:x.estado,aviso:x.aviso||"",avisoFecha:x.avisoFecha||""}))})}
  if(url.pathname==="/api/board"){
   const planning=hasPermission(permissions,"PROGRAMACION_VER");
   if(!(hasPermission(permissions,"OPERACION_VER")||planning||hasPermission(permissions,"OPERACION_FLUJO")))return permissionDenied("OPERACION_VER");

@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const STAFF_ROLES = new Set(['AUXILIAR','AUXILIAR_ENFERMERIA','AUXILIAR_DE_ENFERMERIA','ENFERMERIA','ENFERMERO','ENFERMERA','OPERADOR','OPERATIVO','ASISTENCIAL','GESTOR_ADMINISTRATIVO','PROGRAMACION','FARMACIA','COMPRAS','CENTRAL_ESTERILIZACION','CENTRAL']);
 const MEDICAL_ROLES = new Set(['ESPECIALISTA','MEDICO','MEDICO_GENERAL','MEDICO_ESPECIALISTA','ANESTESIOLOGO','CIRUJANO']);
@@ -10,10 +10,10 @@ export const supportsFirstAccess = (role:unknown) => STAFF_ROLES.has(firstRole(r
 
 export const TEMPORARY_PIN_EXPIRES_FIELD='VENCIMIENTO PIN TEMPORAL';
 export const TEMPORARY_PIN_USED_FIELD='CÓDIGO TEMPORAL UTILIZADO';
-export const TEMPORARY_PIN_MAX_AGE=15*60*1000;
+export const TEMPORARY_PIN_MAX_AGE=24*60*60*1000;
 export function issueTemporaryPin(now=Date.now()){
  // Uniform, independent of the institution and the user's personal data.
- return {temporary:String(randomInt(0,1_000_000)).padStart(6,'0'),expiresAt:now+TEMPORARY_PIN_MAX_AGE};
+ return {temporary:randomBytes(12).toString('base64url'),expiresAt:now+TEMPORARY_PIN_MAX_AGE};
 }
 export function temporaryPinUsable(expiresAt:unknown,now=Date.now()){
  return expiresAt===undefined||(typeof expiresAt==='number'&&Number.isSafeInteger(expiresAt)&&expiresAt>now);

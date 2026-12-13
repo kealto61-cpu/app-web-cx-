@@ -63,12 +63,12 @@
    brandedLabel(doc,brand,(p.codigo?p.codigo+' · ':'')+stamp,x+4,y+18,{size:6});
    brandedLabel(doc,brand,'Paciente: '+String(p.paciente||'Paciente'),x+4,y+23,{maxWidth:82,size:brand.body*.63,variant:'bold'});
    brandedLabel(doc,brand,'Documento: '+String(p.documento||'—')+'   ·   Edad: '+(p.edad?String(p.edad)+' años':'—'),x+4,y+28,{maxWidth:82,size:brand.body*.54});
-   brandedLabel(doc,brand,'TOKEN',x+40,y+35,{size:7.5,ink:brand.accent,variant:'bold'});
-   const token=String(p.token??'');brandedLabel(doc,brand,token,x+40,y+43,{maxWidth:48,size:10,ink:brand.accent,variant:'bold'});
-   doc.addImage(qr,'PNG',x+4,y+32,31,31,'tracking-general','FAST');
+   brandedLabel(doc,brand,'CÓDIGO DE SEGUIMIENTO',x+40,y+35,{size:7.5,ink:brand.accent,variant:'bold'});
+   const token=String(p.pin??'');brandedLabel(doc,brand,token,x+40,y+43,{maxWidth:48,size:10,ink:brand.accent,variant:'bold'});
+   doc.addImage(qr[i],'PNG',x+4,y+32,31,31,'tracking-'+i,'FAST');
    doc.setTextColor(...brand.ink);doc.setFont(brand.font,'normal');doc.setFontSize(6);
-   brandedLabel(doc,brand,'Escanee el QR general e ingrese',x+40,y+50,{size:6});
-   brandedLabel(doc,brand,'este token de seguimiento.',x+40,y+54,{size:6});
+   brandedLabel(doc,brand,'Escanea este QR e ingresa',x+40,y+50,{size:6});
+   brandedLabel(doc,brand,'el código de 6 dígitos.',x+40,y+54,{size:6});
    brandedLabel(doc,brand,'Uso exclusivo del acompañante.',x+40,y+60,{size:6,variant:'italic'});
   });
   return doc;
@@ -81,8 +81,8 @@
   brandedLabel(doc,brand,'Seguimiento del proceso quirúrgico',105,46,{align:'center',size:15,maxWidth:166,ink:brand.accent,variant:'bold'});
   doc.addImage(qr,'PNG',40,65,130,130,'tracking-general','FAST');
   doc.setTextColor(...brand.ink);doc.setFont(brand.font,'normal');doc.setFontSize(brand.body);
-  brandedLabel(doc,brand,'Escanee el código QR e ingrese el token de seguimiento',105,215,{align:'center',size:brand.body,maxWidth:175});
-  brandedLabel(doc,brand,'entregado por el personal de cirugía.',105,222,{align:'center',size:brand.body,maxWidth:175});
+  brandedLabel(doc,brand,'Para consultar, escanea el QR individual de la ficha',105,215,{align:'center',size:brand.body,maxWidth:175});
+  brandedLabel(doc,brand,'que entrega el personal de cirugía.',105,222,{align:'center',size:brand.body,maxWidth:175});
   return doc;
  }
  globalThis.QxPdfIdentity={identity,drawLogo,fitLine,brandedLabel,tokenCards,generalQr};

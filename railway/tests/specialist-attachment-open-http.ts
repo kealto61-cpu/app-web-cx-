@@ -52,10 +52,25 @@ try{
   {name:'firma-invalida.pdf',mime:'application/pdf',bytes:Buffer.from('<html>Fixture of invalid signature</html>')}
  ];
  for(const asset of assets){
-  const f=new FormData();f.set('caseId',c.id);f.set('context','PATIENT_NEW');f.set('file',new File([asset.bytes],asset.name,{type:asset.mime}));
+  const f=new FormData();f.set('caseId',c.id);f.set('context','PATIENT_NEW');f.set('displayName','Soporte ficticio '+asset.name);f.set('file',new File([asset.bytes],asset.name,{type:asset.mime}));
   asset['id']=(await read('/api/attachment',admin,f)).id;
  }
  const assigned=await cookie('assigned.test',specPin),notAssigned=await cookie('unassigned.test',specPin);
+ const filesUri='/api/programming/case-files?case='+encodeURIComponent(c.id);
+ assert.deepEqual((await read(filesUri,admin)).files.map(x=>x.name),assets.map(x=>'Soporte ficticio '+x.name));
+ await api(filesUri,'',undefined,401);await api(filesUri,assigned,undefined,403);
+ const otherSite=(await read('/api/sites',admin,{name:'Sede sin documentos',rooms:['QNO 1']},201)).site.id;
+ await api(filesUri+'&site='+otherSite,admin,undefined,404);
+ for(const a of assets){
+  const fileUri='/api/programming/case-file?'+new URLSearchParams({case:c.id,id:a['id']});
+  const disposition=await api(fileUri,admin);
+  assert.match(disposition.headers.get('content-disposition')!,/^attachment/);
+  assert.deepEqual(Buffer.from(await disposition.arrayBuffer()),a.bytes);
+  const reject=a.name==='firma-invalida.pdf';
+  const preview=await api(fileUri+'&preview=1',admin,undefined,reject?415:200);
+  if(!reject){assert.equal(preview.headers.get('content-type'),a.mime);assert.match(preview.headers.get('cache-control')!,/no-store/);assert.deepEqual(Buffer.from(await preview.arrayBuffer()),a.bytes);}
+  await api(fileUri+'&site='+otherSite,admin,undefined,404);
+ }
  const snapshot=(await read('/api/specialists/program?date='+day,assigned)).program;
  assert.equal(snapshot.length,1);assert.equal(snapshot[0].patient,c.paciente);
  assert.deepEqual((await read('/api/specialists/program?date='+day,notAssigned)).program,[]);

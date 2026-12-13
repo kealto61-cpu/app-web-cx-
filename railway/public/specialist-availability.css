@@ -99,3 +99,15 @@ button.qx-spec-slot[aria-pressed=true],.qx-spec-calendar-key span:nth-child(3){b
 .qx-spec-return-icon svg{width:16px;height:16px;pointer-events:none}
 #qxSpecReturn{width:min(500px,calc(100vw - 24px))}
 .qx-spec-action-error{flex-basis:100%;font-weight:650}
+#qxSpecManageGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:.45rem;padding:.45rem}
+#qxSpecManageGrid .qx-spec-request-card{min-width:0;margin:0}
+.qx-spec-offer-calendar .qx-spec-offer-card{padding:.32rem .36rem}
+.qx-spec-room-slot{display:grid;gap:.12rem;padding:.22rem 0;border-top:1px solid var(--line,#dbe2e9)}
+.qx-spec-room-slot>span{font-variant-numeric:tabular-nums;white-space:nowrap}
+.qx-spec-room-actions{display:flex;flex-wrap:wrap;gap:.2rem}
+.qx-spec-room-action.btn{display:inline-grid;place-items:center;width:27px;height:27px;min-height:27px;padding:0;margin:0}
+.qx-spec-room-action svg{width:15px;height:15px;pointer-events:none}
+#qxSpecBlockCases,#qxSpecEditBlock{width:min(540px,calc(100vw - 24px))}
+#qxSpecBlockCasesList{display:grid;gap:.5rem;padding:0;list-style:none}
+#qxSpecBlockCasesList li{display:flex;align-items:center;justify-content:space-between;gap:.5rem;border-bottom:1px solid var(--line,#dbe2e9);padding:.4rem 0}
+#qxSpecBlockCasesList small{display:block}

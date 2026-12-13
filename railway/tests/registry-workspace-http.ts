@@ -23,7 +23,7 @@ try{
  await api('login',{user:'demo',pin});
  const row={documento:'FICT-QX-125',paciente:'Paciente ficticio único',cups:'012345',procedimiento:'Procedimiento ficticio',especialidad:'Urología',telefono:'0000000',edad:'45',sexo:'F'};
  const scheduled=await api('patient',{...row,fecha:day,hora:'08:00',qno:'QNO 1'});
- const pending=await api('patient',{...row,documento:'FICT-QX-126',paciente:'Paciente ficticio pendiente',especialidad:'Cirugía general',pending:true},201);
+ const pending=await api('patient',{...row,documento:'FICT-QX-126',paciente:'Paciente ficticio pendiente',especialidad:'Cirugía general',pending:true,procedimientosAdicionales:[{cups:'654321',procedimiento:'Exploración adicional',lateralidad:'Derecha'}]},201);
  const summary=await api('programming/registry?site=principal&q=FICT-QX-12&status=all');
  assert.equal(summary.rows.length,2);assert.equal(summary.rows[0].id,scheduled.id);assert.equal(summary.rows[0].especialidad,'UROLOGÍA');
  assert.equal(summary.rows[0].telefono,'0000000');assert.equal(summary.rows[0].edad,'45');assert.equal(summary.rows[0].fecha,day);
@@ -39,6 +39,11 @@ try{
  assert.ok(!JSON.stringify(summary).includes('trackingCode')&&!JSON.stringify(summary).includes('TOKEN SEGUIMIENTO'));
  assert.equal((await api('programming/registry?site=principal&status=pending&q=FICT-QX-12&specialty=cirugia&cups=012345')).rows.length,1);
  assert.equal((await api('programming/registry?site=principal&status=scheduled&q=FICT-QX-12')).rows.length,1);
+ const combined=new URLSearchParams({q:'pendiente FICT-QX-126',procedure:'exploracion',cups:'654321',specialty:'cirugia',caseStatus:'PENDIENTE PROGRAMACIÓN'});
+ assert.deepEqual((await api('programming/registry?'+combined)).rows.map(x=>x.id),[pending.id]);
+ combined.set('cups','012345');assert.equal((await api('programming/registry?'+combined)).rows.length,0);
+ combined.set('cups','654321');combined.set('caseStatus','ALTA');assert.equal((await api('programming/registry?'+combined)).rows.length,0);
+
  assert.equal((await api('programming/patient?document=FICT-QX-125')).patient.specialty,'UROLOGÍA');
  const ficha={document:row.documento,name:row.paciente,phone:row.telefono,sex:'F',documentType:'CC',age:'45',specialty:'Urología'};
  assert.equal((await api('programming/patient',ficha)).patient.documentType,'CC');
@@ -65,6 +70,10 @@ try{
  await api('case/cancel',{id:scheduled.id,jefeTurno:'Jefatura ficticia',momento:'Antes de preparar',causa:'Logística',motivo:'Motivo ficticio',atribuible:'Institución'});
  assert.equal((await getQueue('pending')).length,0);
  assert.equal((await getQueue('reschedule'))[0].canReschedule,true);
+ await api('programming/registry-case?id='+scheduled.id,undefined,409);
+ const cancelled=(await api('programming/registry-case?view=1&id='+scheduled.id)).case;
+ assert.equal(cancelled.estado,'CANCELADO');assert.equal(cancelled.tipoDocumento,'CC');assert(!Object.hasOwn(cancelled,'token'));
+
  await api('programming/reschedule?site='+site,rebook,404);
  assert.equal((await api('programming/reschedule',rebook)).case.estado,'PROGRAMADO');
  assert.equal((await getQueue('reschedule')).length,0);

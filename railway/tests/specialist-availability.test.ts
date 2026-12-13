@@ -60,6 +60,13 @@ test('rechazos, cierres y cruces con la agenda respetan alcance y no exponen dat
  expect(rows.map((x:any)=>[x.start,x.end])).toEqual([['07:00','08:00'],['09:00','13:00']]);
  const first=await post(a,rows[0].date,'07:00','08:00'),second=await post(b,rows[0].date,'09:00','13:00');
  expect((await call(admin,'decision',{id:first.data.id,action:'reject',reason:'Requiere otro horario'})).status).toBe(200);
+ const offer=(await availability(admin)).data.slots.find((r:any)=>r.date==='2026-12-17');
+ const blocked=await call(admin,'offers',{id:offer.id,action:'close'});
+ expect(blocked.status).toBe(409);
+ expect(blocked.data.cases[0].patient).toBe('Nombre jamás visible');
+ expect((await call(a,'block-cases?kind=offer&id='+offer.id)).status).toBe(403);
+ expect((await call(admin,'block-cases?kind=offer&id='+offer.id)).data.cases[0].patient).toBe('Nombre jamás visible');
+ await sql.unsafe('delete from qx_cases where surgery_date=$1',['2026-12-17']);
  expect((await call(admin,'offers',{id:(await availability(admin)).data.slots.find((r:any)=>r.date==='2026-12-17').id,action:'close'})).status).toBe(200);
  expect((await availability(a)).data.requests.find((r:any)=>r.id===first.data.id).reason).toBe('Requiere otro horario');
  expect((await availability(b)).data.requests.find((r:any)=>r.id===second.data.id).status).toBe('PENDIENTE');
@@ -137,17 +144,21 @@ test('bandeja muestra solo salas que cubren toda la solicitud y explica cambios 
  expect(request.status).toBe(201);
  const id=request.data.id;
  const inbox=async()=> (await availability(admin)).data.requests.find((r:any)=>r.id===id);
- expect(await inbox()).toMatchObject({eligibleRooms:['QNO 1'],approvalIssue:''});
+ expect(await inbox()).toMatchObject({eligibleRooms:['QNO 1'],approvalIssue:'',
+  roomOptions:[{room:'QNO 1',reason:''},{room:'QNO 2',reason:'Sin franja habilitada'}]});
+ expect((await open(day,'QNO 2','10:00','13:00')).status).toBe(201); // Adjacent fragments do not cover 08:00–10:00 in one room.
  expect((await availability(a)).data.requests.find((r:any)=>r.id===id).eligibleRooms).toBeUndefined();
  const stale=await call(admin,'decision',{id,action:'approve',room:'QNO 2'});
  expect(stale.status).toBe(409);
  expect(stale.data.error).toContain('QNO 1');
  await sql.unsafe('insert into qx_cases values($1,$2::jsonb)',[day,JSON.stringify({fecha:day,hora:'09:30',tiempoQx:15,estado:'PROGRAMADO',qno:'QNO 1'})]);
- expect(await inbox()).toMatchObject({eligibleRooms:[],approvalIssue:expect.stringContaining('ocupados')});
+ expect(await inbox()).toMatchObject({eligibleRooms:[],approvalIssue:expect.stringContaining('ocupados'),
+  roomOptions:[{room:'QNO 1',reason:'Ocupado'},{room:'QNO 2',reason:'Sin franja habilitada'}]});
  const rejectedRoom=await call(admin,'decision',{id,action:'approve',room:'QNO 1'});
  expect(rejectedRoom.status).toBe(409);
  expect(rejectedRoom.data.error).toContain('ocupados');
  const config=(await availability(admin)).data.slots.find((r:any)=>r.date===day&&r.room==='QNO 1');
+ await sql.unsafe('delete from qx_cases where surgery_date=$1',[day]);
  expect((await call(admin,'offers',{id:config.id,action:'close'})).status).toBe(200);
  expect(await inbox()).toMatchObject({eligibleRooms:[],approvalIssue:expect.stringContaining('No hay una franja abierta')});
 });
@@ -228,4 +239,53 @@ test('la cancelación de una franja ya retirada se puede aprobar sin motivo y re
  expect((await call(admin,'cancel-decision',{id,action:'approve'})).status).toBe(200);
  expect((await call(admin,'cancel-decision',{id,action:'approve'})).data.repeated).toBe(true);
  expect((await availability(a,'2033-01')).data.requests.find((r:any)=>r.id===id)).toMatchObject({status:'CANCELADA',cancelStatus:'APROBADA'});
+});
+
+
+test('dos quirófanos disponibles, bloque aprobado editable y protegido mientras tenga pacientes',async()=>{
+ const day='2027-08-16';
+ for(const room of conf.qnos)expect((await open(day,room)).status).toBe(201);
+ const request=await post(a,day,'08:00','10:00');
+ expect(request.status).toBe(201);
+ const id=request.data.id;
+ const inbox=await availability(admin,'2027-08');
+ expect(inbox.data.requests.find((r:any)=>r.id===id)).toMatchObject({eligibleRooms:conf.qnos,
+  roomOptions:conf.qnos.map(room=>({room,reason:''}))});
+ expect(inbox.data.booked).toHaveLength(0);
+ const approved=await call(admin,'decision',{id,action:'approve',room:'QNO 1'});
+ expect(approved.status).toBe(200);
+ const patch={id,date:day,room:'QNO 2',start:'08:30',end:'10:00'};
+ const payload={id:'caso-ficticio',paciente:'Paciente ficticio',fecha:day,hora:'07:45',tiempoQx:45,estado:'PROGRAMADO',qno:'QNO 1'};
+ await sql.unsafe('insert into qx_cases values($1,$2::jsonb)',[day,JSON.stringify(payload)]);
+ const conflicts=[{id:payload.id,patient:payload.paciente,date:day,time:payload.hora,status:payload.estado,canMove:true}];
+ expect((await call(admin,'block-cases?kind=approved&id='+id)).data.cases).toEqual(conflicts);
+ expect(await call(admin,'edit-block',patch)).toMatchObject({status:409,data:{cases:conflicts}});
+ expect(await call(admin,'return-hours',{id,reason:'Corrección'})).toMatchObject({status:409,data:{cases:conflicts}});
+ expect((await availability(admin,'2027-08')).data.booked).toMatchObject([{room:'QNO 1',specialist:'ANA DEMO',start:'08:00'}]);
+ await sql.unsafe('update qx_cases set payload=$2::jsonb where surgery_date=$1',[day,JSON.stringify({...payload,estado:'CANCELADO'})]);
+ expect((await call(admin,'edit-block',patch)).status).toBe(200);
+ expect((await availability(admin,'2027-08')).data.booked).toMatchObject([{room:'QNO 2',specialist:'ANA DEMO',start:'08:30'}]);
+ expect((await availability(a,'2027-08')).data.requests.find((r:any)=>r.id===id)).toMatchObject({room:'QNO 2',start:'08:30',end:'10:00'});
+});
+
+test('editar cupo sin casos actualiza el calendario; manual no puede editarse ni borrarse con un paciente',async()=>{
+ const day='2027-09-20';
+ expect((await open(day)).status).toBe(201);
+ const offer=(await availability(admin,'2027-09')).data.slots[0];
+ expect((await call(admin,'offers',{action:'edit',id:offer.id,date:day,room:'QNO 2',start:'10:00',end:'12:00'})).status).toBe(200);
+ expect((await availability(admin,'2027-09')).data.slots).toMatchObject([{id:offer.id,room:'QNO 2',start:'10:00'}]);
+ const gridWrite=async(path:string,payload?:any)=>{
+  const u=new URL('https://qx.example/api/programming/'+path);
+  const r=await handleProgrammingWorkspace(new Request(u,payload?{method:'POST',body:JSON.stringify(payload)}:{}),u,{...common,s:admin,permissions:['PROGRAMACION_EDITAR']});
+  return {status:r.status,data:await r.json()};
+ };
+ const block=await gridWrite('grid',{date:day,room:'QNO 2',start:'10:00',end:'12:00',specialist:'Cirujana demo',specialty:'Cirugía'});
+ expect(block.status).toBe(200);
+ const p={id:'caso-bloqueado',paciente:'Paciente ficticio',fecha:day,hora:'11:00',tiempoQx:25,estado:'PROGRAMADO',qno:'QNO 2'};
+ await sql.unsafe('insert into qx_cases values($1,$2::jsonb)',[day,JSON.stringify(p)]);
+ const id=block.data.id;
+ expect((await gridWrite('block-cases?id='+id)).data.cases).toMatchObject([{id:p.id,canMove:true}]);
+ expect((await gridWrite('grid',{action:'delete',id})).status).toBe(409);
+ expect((await gridWrite('grid',{id,date:day,room:'QNO 2',start:'10:00',end:'13:00',specialist:'Cirujana demo',specialty:'Cirugía'})).status).toBe(409);
+ expect((await call(admin,'offers',{action:'edit',id:offer.id,date:day,room:'QNO 1',start:'10:00',end:'12:00'})).status).toBe(409);
 });

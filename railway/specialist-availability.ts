@@ -1,6 +1,6 @@
 import {handleSpecialistCases} from './specialist-cases.ts';
 import {randomUUID} from 'node:crypto';
-import {isProgramDay,programMinute} from './programming-workspace.ts';
+import {isProgramDay,programMinute,overlappingBlockCases,blockPatientsError,blockHasStarted} from './programming-workspace.ts';
 
 export const specialistRole={'ID ROL':'ESPECIALISTA','NOMBRE':'Especialista','DESCRIPCIÓN':'Consulta franjas, envía postulaciones y ve solo su programa publicado.','ESTADO':'ACTIVO','PERMISOS JSON':'[]','SISTEMA':'SI'};
 type Range={start:number,end:number};
@@ -38,15 +38,20 @@ function available(offer:any,busy:any[],name:string,today:string,now:string,isAn
 }
 function approvalOptions(day:string,start:string,end:string,name:string,specialty:string,today:string,now:string,rooms:string[],offers:any[],busy:any[]){
  const requested=range(start,end),isAnesthesia=anesthesia(specialty);
- if(day<today||(day===today&&start<=now))return {eligibleRooms:[],approvalIssue:'El horario solicitado ya comenzó o terminó.'};
- if(!name)return {eligibleRooms:[],approvalIssue:'El perfil del especialista no tiene nombre registrado.'};
+ const allBlocked=(approvalIssue:string,short:string)=>({eligibleRooms:[] as string[],approvalIssue,roomOptions:rooms.map(room=>({room,reason:short}))});
+ if(day<today||(day===today&&start<=now))return allBlocked('El horario solicitado ya comenzó o terminó.','Horario pasado');
+ if(!name)return allBlocked('El perfil del especialista no tiene nombre registrado.','Falta el perfil');
  const sameDay=busy.filter(b=>b.day===day);
  if(sameDay.some(b=>normalize(b.specialist)===normalize(name)&&intersects(b,requested)))
-  return {eligibleRooms:[],approvalIssue:'El especialista ya tiene un turno o una cirugía que se cruza con este horario.'};
+  return allBlocked('El especialista ya tiene un turno o una cirugía que se cruza con este horario.','Cruce del especialista');
  const windows=offers.filter(o=>o.day===day&&o.open&&rooms.includes(o.room)&&programMinute(o.start_time)<=requested.start&&programMinute(o.end_time)>=requested.end);
- const eligibleRooms=rooms.filter(room=>windows.some(o=>o.room===room&&available(o,sameDay,name,today,now,isAnesthesia).some(f=>f.start<=requested.start&&f.end>=requested.end)));
+ const roomOptions=rooms.map(room=>{
+  const matching=windows.filter(o=>o.room===room);
+  return {room,reason:!matching.length?'Sin franja habilitada':matching.some(o=>available(o,sameDay,name,today,now,isAnesthesia).some(f=>f.start<=requested.start&&f.end>=requested.end))?'':'Ocupado'};
+ });
+ const eligibleRooms=roomOptions.filter(x=>!x.reason).map(x=>x.room);
  const approvalIssue=eligibleRooms.length?'':windows.length?'Los quirófanos con franja habilitada ya están ocupados para parte del horario solicitado.':'No hay una franja abierta que cubra todo el horario solicitado.';
- return {eligibleRooms,approvalIssue};
+ return {eligibleRooms,approvalIssue,roomOptions};
 }
 const detailQuery=`select b.id,b.offer_id as "offerId",o.day as date,coalesce(sl.room,nullif(b.assigned_room,''),'') as room,b.start_time as start,b.end_time as end,b.status,b.reason,
  b.slot_id as "slotId",b.cancel_status as "cancelStatus",b.cancel_reason as "cancelReason",b.cancel_response as "cancelResponse",b.submitted_at as "submittedAt",b.decided_at as "decidedAt",b.decided_by as "decidedBy"`;
@@ -137,6 +142,14 @@ export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
     group by left(o.day,7) order by month`,[today]);
   return json({pending,total:pending.reduce((sum:number,r:any)=>sum+Number(r.total),0)});
  }
+ if(req.method==='GET'&&path==='block-cases'){
+  if(!admin)return json({error:'Solo Programación puede revisar estas franjas.'},403);
+  const id=url.searchParams.get('id')||'',kind=url.searchParams.get('kind');
+  if(!isId(id)||!['offer','approved'].includes(kind||''))return json({error:'Franja inválida.'},400);
+  const [block]=await sql.unsafe(kind==='offer'?'select * from qx_specialist_offer where id=$1':"select sl.* from qx_program_slot sl join qx_specialist_bid b on sl.id=b.slot_id where b.id=$1 and b.status='APROBADA'",[id]);
+  if(!block)return json({error:'La franja ya no existe.'},404);
+  return json({cases:await overlappingBlockCases(sql,block,mapCase)});
+ }
  if(req.method==='GET'&&path==='availability'){
   const month=url.searchParams.get('month')||'';
   if(!isProgramDay(month+'-01'))return json({error:'Seleccione un mes válido.'},400);
@@ -160,7 +173,10 @@ export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
    .map(r=>({date:o.day,start:clock(r.start),end:clock(r.end)})))):undefined;
   const inbox=admin?requests.map((r:any)=>r.status==='PENDIENTE'?{...r,...approvalOptions(r.date,r.start,r.end,r.specialist,r.specialty,today,now,rooms,offers,busy)}
    :{...r,canReturn:r.status==='APROBADA'&&Boolean(r.slotId)&&(r.date>today||(r.date===today&&r.start>now))}):requests;
-  return json({slots,requests:inbox,unavailable,rooms:admin?rooms:undefined,today,month});
+  const booked=admin?await sql.unsafe(`select sl.id,sl.day as date,sl.room,sl.specialist,sl.specialty,sl.specialist_uid as "specialistUid",sl.start_time as start,sl.end_time as end,
+     b.id as "approvedBidId",b.cancel_status as "cancelStatus" from qx_program_slot sl left join qx_specialist_bid b on b.slot_id=sl.id and b.status='APROBADA'
+     where sl.day like $1 order by sl.day,sl.room,sl.start_time`,[prefix]):undefined;
+  return json({slots,requests:inbox,unavailable,booked,rooms:admin?rooms:undefined,today,now,month});
  }
  if(req.method!=='POST')return json({error:'Método no permitido.'},405);
  const origin=req.headers.get('origin');
@@ -168,14 +184,32 @@ export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
  const b=await body(req);
  if(path==='offers'&&admin){
   const day=limit(b?.date,10),room=limit(b?.room,40),start=limit(b?.start,5),end=limit(b?.end,5),id=limit(b?.id,36);
-  if(b?.action==='close'){
+  if(b?.action==='close'||b?.action==='edit'){
+   const edit=b.action==='edit';
    if(!isId(id))return json({error:'Franja inválida.'},400);
-   const closed=await sql.begin(async(tx:any)=>{
-    const hit=await tx.unsafe('update qx_specialist_offer set open=false where id=$1 and open returning id',[id]);
-    return hit.length;
+   if(edit&&(!isProgramDay(day)||!rooms.includes(room)||!(programMinute(start)<programMinute(end))||blockHasStarted({day,start_time:start},today+' '+now)))
+    return json({error:'Seleccione un quirófano habilitado y una franja futura válida.'},400);
+   const result=await sql.begin(async(tx:any)=>{
+    await tx.unsafe('lock table qx_cases in share row exclusive mode');
+    await tx.unsafe('lock table qx_program_slot in share row exclusive mode');
+    await tx.unsafe('lock table qx_specialist_offer in share row exclusive mode');
+    const [old]=await tx.unsafe('select * from qx_specialist_offer where id=$1 for update',[id]);
+    if(!old?.open)return {error:'La franja ya está cerrada o no existe.'};
+    const cases=await overlappingBlockCases(tx,old,mapCase);if(cases.length)return {error:blockPatientsError,cases};
+    if(blockHasStarted(old,today+' '+now))return {error:'La franja ya inició.'};
+    if(edit){
+     if((await tx.unsafe("select 1 from qx_specialist_bid where offer_id=$1 and status in ('PENDIENTE','APROBADA')",[id])).length)
+      return {error:'Resuelve las solicitudes pendientes o ajusta el turno aprobado desde su propia tarjeta.'};
+     if((await tx.unsafe('select id from qx_specialist_offer where id<>$1 and day=$2 and room=$3 and (open and start_time<$5 and end_time>$4 or start_time=$4 and end_time=$5)',[id,day,room,start,end])).length)
+      return {error:'Ya existe una franja para ese horario.'};
+     const destinationCases=await overlappingBlockCases(tx,{day,room,start_time:start,end_time:end},mapCase);if(destinationCases.length)return {error:blockPatientsError,cases:destinationCases};
+     await tx.unsafe('update qx_specialist_offer set day=$2,room=$3,start_time=$4,end_time=$5 where id=$1',[id,day,room,start,end]);
+    }else await tx.unsafe('update qx_specialist_offer set open=false where id=$1',[id]);
+    return {ok:true};
    });
-   if(!closed)return json({error:'La franja ya está cerrada o no existe.'},409);
-   await audit(s,'CERRAR FRANJA','MALLA DE ESPECIALISTAS',id,'Postulaciones cerradas');return json({ok:true});
+   if(result.error)return json(result,409);
+   await audit(s,edit?'EDITAR FRANJA':'CERRAR FRANJA','MALLA DE ESPECIALISTAS',id,edit?day+' · '+room:'Postulaciones cerradas');
+   return json(result);
   }
   if(Object.hasOwn(b||{},'month')||Object.hasOwn(b||{},'weekdays')){
    const month=limit(b?.month,7),weekdays=b?.weekdays;
@@ -257,6 +291,39 @@ export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
   await audit(s,'SOLICITAR CANCELACIÓN DE TURNO','MALLA DE ESPECIALISTAS',id,reason);
   return json({ok:true},201);
  }
+ if(path==='edit-block'&&admin){
+  const id=limit(b?.id,36),room=normalize(b?.room),start=limit(b?.start,5),end=limit(b?.end,5),day=limit(b?.date,10);
+  if(!isId(id)||!rooms.includes(room)||!(programMinute(start)<programMinute(end))||!isProgramDay(day)||blockHasStarted({day,start_time:start},today+' '+now))
+   return json({error:'Seleccione un quirófano habilitado y una franja futura válida.'},400);
+  const result=await sql.begin(async(tx:any)=>{
+   await tx.unsafe('lock table qx_cases in share row exclusive mode');
+   await tx.unsafe('lock table qx_program_slot in share row exclusive mode');
+   const [bid]=await tx.unsafe("select * from qx_specialist_bid where id=$1 and status='APROBADA' for update",[id]);
+   if(!bid)return {error:'El turno ya no está en la malla.'};
+   const [slot]=await tx.unsafe('select * from qx_program_slot where id=$1',[bid.slot_id]);
+   if(!slot)return {error:'El turno ya no está en la malla.'};
+   const linkedCases=await overlappingBlockCases(tx,slot,mapCase);if(linkedCases.length)return {error:blockPatientsError,cases:linkedCases};
+   if(blockHasStarted(slot,today+' '+now))return {error:'El turno ya inició.'};
+   if(bid.cancel_status==='PENDIENTE')return {error:'Resuelve primero la solicitud de cancelación.'};
+   // Do not silently expand or move the availability submitted by the specialist.
+   if(day!==slot.day||start<bid.start_time||end>bid.end_time)return {error:'Para ampliar o cambiar la fecha, devuelve las horas y solicita una nueva postulación.'};
+   const target={day,room,start_time:start,end_time:end};
+   const cases=await overlappingBlockCases(tx,target,mapCase);if(cases.length)return {error:blockPatientsError,cases};
+   const others=await tx.unsafe('select * from qx_program_slot where id<>$1 and day=$2 and start_time<$3 and end_time>$4',[slot.id,day,end,start]);
+   if(others.some((r:any)=>(normalize(r.room)===room&&anesthesia(r.specialty)===anesthesia(slot.specialty))||normalize(r.specialist)===normalize(slot.specialist)))
+    return {error:'El quirófano o el especialista ya tiene un turno en ese horario.'};
+   const cross=await d.across?.(tx,{fecha:day,hora:start,end,especialista:slot.specialist});
+   if(cross)return {error:cross};
+   if(room!==normalize(slot.room)&&!(await tx.unsafe('select id from qx_specialist_offer where day=$1 and room=$2 and open and start_time<=$3 and end_time>=$4',[day,room,start,end])).length)
+    return {error:'Ese quirófano no tiene una franja habilitada para el horario.'};
+   await tx.unsafe('update qx_program_slot set room=$2,start_time=$3,end_time=$4 where id=$1',[slot.id,room,start,end]);
+   await tx.unsafe('update qx_specialist_bid set assigned_room=$2,start_time=$3,end_time=$4 where id=$1',[id,room,start,end]);
+   return {ok:true};
+  });
+  if(result.error)return json(result,409);
+  await audit(s,'EDITAR TURNO APROBADO','MALLA DE ESPECIALISTAS',id,day+' · '+room+' · '+start+'–'+end);
+  return json(result);
+ }
  if((path==='cancel-decision'||path==='return-hours')&&admin){
   const returning=path==='return-hours',id=limit(b?.id,36),action=returning?'approve':b?.action,reason=limit(b?.reason,240);
   if(!isId(id)||!['approve','reject'].includes(action))return json({error:'Decisión inválida.'},400);
@@ -274,13 +341,8 @@ export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
     // A legacy cancellation can still be resolved when its slot was already removed.
     if(slot){
      if(slot.day<today||(slot.day===today&&slot.start_time<=now))return {error:'El turno ya inició. Registra el cambio por el flujo operativo.'};
-     const cases=await tx.unsafe('select payload from qx_cases where surgery_date=$1',[slot.day]);
-     const linked=cases.map((x:any)=>mapCase(x.payload)).some((c:any)=>{
-      const start=programMinute(c.hora),end=start+Math.max(1,Number(c.tiempoQx)||1);
-      return normalize(c.qno)===normalize(slot.room)&&!['CANCELADO','CANCELADA','PENDIENTE PROGRAMACION'].includes(normalize(c.estado))
-        &&intersects({start,end},range(slot.start_time,slot.end_time));
-     });
-     if(linked)return {error:'Hay pacientes programados en esa franja. Reubícalos antes de retirarla.'};
+     const cases=await overlappingBlockCases(tx,slot,mapCase);
+     if(cases.length)return {error:'Hay pacientes programados en esa franja. Reubícalos antes de retirarla.',cases};
      await tx.unsafe('delete from qx_program_slot where id=$1',[bid.slot_id]);
     }
    }

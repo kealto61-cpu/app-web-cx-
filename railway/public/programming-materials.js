@@ -44,6 +44,26 @@
   if(button.disabled)return;button.disabled=true;
   try{await work()}catch(e){alert(e.message,'error')}finally{button.disabled=false}
  };
+ async function loadCaseFiles(id,target,active=()=>true){
+  target.replaceChildren(node('span','Cargando documentos…'));
+  try{
+   const result=await api('/api/programming/case-files?'+new URLSearchParams({case:id}));
+   if(!active())return;
+   const list=node('ul');list.className='qx-case-file-list';
+   for(const file of result.files||[]){
+    const item=node('li'),query=new URLSearchParams({case:id,id:file.id}),link='/api/programming/case-file?'+query;
+    item.append(node('span',file.name||'Documento'));
+    if(file.preview){
+     const preview=node('a','Abrir');preview.className='btn soft sm';
+     preview.href=window.QxSites?.requestUrl(link+'&preview=1')||link+'&preview=1';
+     preview.target='_blank';preview.rel='noopener noreferrer';item.append(preview);
+    }
+    const download=node('a','Descargar');download.className='btn soft sm';download.href=window.QxSites?.requestUrl(link)||link;
+    download.download='';item.append(download);list.append(item);
+   }
+   target.replaceChildren(list.childElementCount?list:node('span','Sin documentos adjuntos.'));
+  }catch(e){if(active())target.replaceChildren(node('span',e.message||'No se pudieron cargar los documentos.'));}
+ }
  function addItem(item={}){
   const rows=$('materialItems');if(rows.children.length>=30)return alert('Máximo 30 requerimientos por caso.','error');
   const row=node('fieldset');row.className='program-fields';row.append(node('legend','Requerimiento'));
@@ -90,6 +110,7 @@
   $('materialSave').hidden=!canEdit();$('materialSendPharmacy').hidden=!canEdit();$('materialSendPharmacy').disabled=true;$('materialAdd').hidden=!canEdit();
   $('materialSave').disabled=true;$('materialAdd').disabled=true;$('materialState').textContent='Cargando…';
   open('programMaterialModal');
+  void loadCaseFiles(id,$('materialFiles'),()=>n===epoch&&$('programMaterialModal').classList.contains('show'));
   try{
    const r=await api('/api/programming/materials?id='+encodeURIComponent(id));
    if(n!==epoch||!$('programMaterialModal').classList.contains('show'))return;
@@ -123,7 +144,7 @@
    close('programMaterialModal');alert(delivery.sent.length?(source.selected.length?'Solicitud enviada a '+source.selected.map(x=>options[x].destination).join(', ')+'.':'Solicitud enviada.'):'Estos requerimientos ya se habían enviado.','success');
   }else{close('programMaterialModal');alert('Requerimientos guardados.','success');}
  }
- function clear(){if(sendPicker?.open)sendPicker.close();epoch++;record=null;$('materialItems').replaceChildren();$('materialCase').textContent='';$('materialState').textContent='';$('materialReportPreview').replaceChildren();$('materialReportState').textContent=''}
+ function clear(){if(sendPicker?.open)sendPicker.close();epoch++;record=null;$('materialFiles').replaceChildren();$('materialItems').replaceChildren();$('materialCase').textContent='';$('materialState').textContent='';$('materialReportPreview').replaceChildren();$('materialReportState').textContent=''}
  function reportModel(data,kind,destination,f){
   const isPurchase=kind==='purchase';
   return {
@@ -213,6 +234,9 @@
  }
  function mount(o){
   ({api,alert,open,close,format,canEdit}=o);
+  const files=node('section');files.className='panel';files.append(node('h4','Documentos adjuntos'));
+  const fileList=node('div');fileList.id='materialFiles';fileList.setAttribute('aria-live','polite');files.append(fileList);
+  $('materialItems').after(files);
   $('materialAdd').onclick=()=>{const preset=options[record?.selected?.[0]];addItem(preset?{type:preset.type,destination:preset.destination}:{type:'Insumo',destination:'Farmacia'});};
   $('materialSave').onclick=e=>on(e.currentTarget,save);
   buildSendPicker();
@@ -252,7 +276,7 @@
   $('materialReportPrint').onclick=e=>request(e.currentTarget,'materials');
   $('materialPurchasePrint').onclick=e=>request(e.currentTarget,'purchase');
  }
- const exports={mount,edit,clear,chooseDelivery,reportModel,supplyForm,approvedSupply};
+ const exports={mount,edit,clear,chooseDelivery,reportModel,supplyForm,approvedSupply,loadCaseFiles};
  if(typeof window!=='undefined')window.QxProgramMaterials=exports;
  if(typeof module!=='undefined')module.exports=exports;
 })();
