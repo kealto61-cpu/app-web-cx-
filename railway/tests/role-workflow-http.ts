@@ -138,6 +138,7 @@ try{
  as('programacion.demo');
  await request('/api/programming/grid',200,{date:paspDay,room:'QNO 1',specialist:surgeon,specialty:'CIRUGÍA GENERAL',start:'14:00',end:'17:00'});
  const historic=(await request('/api/patient',200,{fecha:paspDay,hora:'15:00',documento:document,paciente:name,procedimiento:procedure,qno:'QNO 1',cups:'123456',tiempoQx:'60'})).case;
+ await request('/api/programming/publication',201,{date:paspDay,expectedRevision:0});
  as('enfermeria.demo');
  await request('/api/case/finish',409,{id:historic.id,destino:'ALTA',jefeTurno:chief});
  const chiefRows=(await request('/api/turn-chief-options')).rows;

@@ -37,8 +37,20 @@ try{
  const c=(await request('/api/patient',200,{fecha:day,hora:'15:00',documento:document,paciente:name,procedimiento:procedure,qno:'QNO 1',cups:'123456',tiempoQx:'60',medicoOrdenante:'ORDENANTE FICTICIO'})).case;
  assert.equal(c.especialista,surgeon);
  const previous=(await request('/api/programming/publication?date='+day)).publication;assert.equal(previous,null);
+ const before=await request('/api/board?date='+day+'&scope=operativo');
+ assert.equal(before.publishedRevision,null);assert.deepEqual(before.rows,[]);
+ assert((await request('/api/board?date='+day)).rows.some(x=>x.id===c.id&&!x.operationalPublished));
+ await request('/api/case/move',409,{id:c.id,destino:'PREPARACIÓN',jefeTurno:chief});
+
  await request('/api/programming/publication',201,{date:day,expectedRevision:0});
  const pub=(await request('/api/programming/publication?date='+day)).publication;assert.equal(pub.revision,1);assert(pub.rows.some(row=>row.id===c.id||row.procedimiento===procedure));
+ const after=(await request('/api/patient',200,{fecha:day,hora:'10:00',documento:'FICT-QX-DRAFT-02',paciente:'CASO FICTICIO NO PUBLICADO',procedimiento:'ENSAYO BORRADOR',qno:'QNO 2',cups:'123457',tiempoQx:'30'})).case;
+ assert((await request('/api/board?date='+day)).rows.some(x=>x.id===after.id));
+ const operational=await request('/api/board?date='+day+'&scope=operativo');
+ assert.equal(operational.publishedRevision,1);assert.deepEqual(operational.rows.map(x=>x.id),[c.id]);
+ await request('/api/case/move',409,{id:after.id,destino:'PREPARACIÓN',jefeTurno:chief});
+ await request('/api/case/qno',409,{id:c.id,qno:'QNO 2',jefeTurno:chief});
+
  await request('/api/case/finish',409,{id:c.id,destino:'ALTA',jefeTurno:chief});
  for(const state of ['PREPARACIÓN','QUIRÓFANO','RECUPERACIÓN']){
   const x=await request('/api/case/move',200,{id:c.id,destino:state,jefeTurno:chief});assert.equal(x.estado,state);

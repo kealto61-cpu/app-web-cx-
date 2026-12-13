@@ -190,11 +190,40 @@ async function saveCasePayload(p,db=sql){
   return p;
 }
 async function casesFor(date){const d=safeDate(date);const r=await sql.unsafe("select payload from qx_cases where surgery_date=$1 order by surgery_time",[d]);return r.map(x=>mapCase(x.payload))}
+async function operationalPublication(db,day){
+ const [row]=await db.unsafe('select revision,snapshot from qx_program_publication where day=$1 order by revision desc limit 1',[day]);
+ const entries=Array.isArray(row?.snapshot?.rows)?row.snapshot.rows:[];
+ return {revision:row?.revision??null,cases:new Map(entries.filter(x=>x?.id&&x.estado!=='CANCELADO').map(x=>[x.id,x]))};
+}
+function inOperationalPublication(row,publication){
+ const item=publication.cases.get(row.id);
+ return Boolean(item&&item.fecha===row.fecha&&String(item.hora||'').slice(0,5)===String(row.hora||'').slice(0,5)&&norm(item.qno)===norm(row.qno)&&
+   (!item.tiempoQx||!row.tiempoQx||Number(item.tiempoQx)===Number(row.tiempoQx)));
+}
+function operationalRows(rows){return rows.filter(row=>row.estado!=='PENDIENTE PROGRAMACIÓN'&&(row.estado!=='PROGRAMADO'||row.operationalPublished===true))}
 function metrics(rows){const m={total:rows.length,programado:0,preparacion:0,quirofano:0,recuperacion:0,finalizados:0,cancelados:0,operados:0};rows.forEach(r=>{if(r.estado==="PROGRAMADO")m.programado++;if(r.estado==="PREPARACIÓN")m.preparacion++;if(r.estado==="QUIRÓFANO")m.quirofano++;if(r.estado==="RECUPERACIÓN")m.recuperacion++;if(["ALTA","HOSPITALIZACIÓN"].includes(r.estado)||["ALTA","HOSPITALIZACIÓN"].includes(norm(r.destino)))m.finalizados++;if(r.estado==="CANCELADO")m.cancelados++;if(r.operado)m.operados++});return m}
 async function findCase(id){const r=await sql.unsafe("select case_id,payload from qx_cases where case_id=$1 limit 1",[String(id||"")]);return r[0]||null}
 async function audit(s,action,module,id,detail,result="OK"){try{const p={"MARCA TEMPORAL":nowBog(),"USUARIO":s?.user||"SISTEMA","ROL":s?.role||"SISTEMA","ACCIÓN":action,"ID CASO":id||"","MÓDULO":module,"DETALLE":detail||"","RESULTADO":result,"VERSIÓN":"RAILWAY-5.9-PASP"};await sql.unsafe("insert into qx_audit_log(payload) values($1::jsonb)",[JSON.stringify(p)])}catch{}}
 async function outbox(entity,id,action,payload){try{await sql.unsafe("insert into qx_event_outbox(entity_type,entity_id,action,payload) values($1,$2,$3,$4::jsonb)",[entity,id||"",action,JSON.stringify(payload)])}catch{}}
-async function updateCase(s,id,patch,action){const hit=await findCase(id);if(!hit)throw new Error("Paciente no encontrado.");const old=hit.payload,p=Object.assign({},old,patch,{"FECHA/HORA ÚLTIMO MOVIMIENTO":nowBog(),"USUARIO ÚLTIMO MOVIMIENTO":s.user||"Railway","ÚLTIMA ACTUALIZACIÓN WEB":nowBog(),"ESTADO ANTERIOR":old["ESTADO ACTUAL"]||""});await saveCasePayload(p);await outbox("PACIENTE",id,action,p);await audit(s,action,"OPERACIÓN",id,JSON.stringify(patch));return mapCase(p)}
+async function updateCase(s,id,patch,action,expectedState=''){
+ const apply=async(db,old)=>{const p=Object.assign({},old,patch,{"FECHA/HORA ÚLTIMO MOVIMIENTO":nowBog(),"USUARIO ÚLTIMO MOVIMIENTO":s.user||"Railway","ÚLTIMA ACTUALIZACIÓN WEB":nowBog(),"ESTADO ANTERIOR":old["ESTADO ACTUAL"]||""});await saveCasePayload(p,db);return p;};
+ let p;
+ if(expectedState){
+  p=await sql.begin(async db=>{
+   await db.unsafe('lock table qx_program_publication in share mode');
+   const [hit]=await db.unsafe('select payload from qx_cases where case_id=$1 for update',[id]);
+   if(!hit)throw Object.assign(Error('Paciente no encontrado.'),{status:404});
+   const row=mapCase(hit.payload);
+   if(row.estado!==expectedState)throw Object.assign(Error('El caso cambió. Actualiza el tablero.'),{status:409});
+   if(row.estado==='PROGRAMADO'&&!inOperationalPublication(row,await operationalPublication(db,row.fecha)))throw Object.assign(Error('El caso no figura en el programa publicado con ese horario y quirófano.'),{status:409});
+   return apply(db,hit.payload);
+  });
+ }else{
+  const hit=await findCase(id);if(!hit)throw new Error("Paciente no encontrado.");
+  p=await apply(sql,hit.payload);
+ }
+ await outbox("PACIENTE",id,action,p);await audit(s,action,"OPERACIÓN",id,JSON.stringify(patch));return mapCase(p);
+}
 async function addMovement(s,p,from,to){const row={"MARCA TEMPORAL":nowBog(),"ID CASO":p["ID CASO"]||"","DOCUMENTO":p["DOCUMENTO"]||"","PACIENTE":p["PACIENTE"]||"","ORIGEN":from||"","DESTINO":to||"","USUARIO":s.user||"","ROL":s.role||"","QNO":p["SALA / QNO"]||"","OBSERVACIÓN":"Railway"};await sql.unsafe("insert into qx_movements(case_id,payload) values($1,$2::jsonb)",[String(p["ID CASO"]||""),JSON.stringify(row)])}
 async function uniqueTrackingToken(){
   for(let i=0;i<60;i++){
@@ -1191,7 +1220,15 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  }
 
  if(url.pathname==="/api/tracking-admin"){if(!(hasPermission(permissions,"OPERACION_VER")||hasPermission(permissions,"PROGRAMACION_VER")))return permissionDenied("OPERACION_VER");const rows=await ensureTrackingForDate(s,url.searchParams.get("date")||"");return json({rows:rows.map(x=>({id:x.id,hora:x.hora,paciente:x.paciente,documento:x.documento,edad:x.edad,codigo:x.codigo,token:x.token,estado:x.estado,aviso:x.aviso||"",avisoFecha:x.avisoFecha||""}))})}
- if(url.pathname==="/api/board"){if(!(hasPermission(permissions,"OPERACION_VER")||hasPermission(permissions,"PROGRAMACION_VER")||hasPermission(permissions,"OPERACION_FLUJO")))return permissionDenied("OPERACION_VER");const rows=await casesFor(url.searchParams.get("date")||""),config=await operationalConfig();return json({rows:await enrichClinicalFileReviews(sql,await enrichProgramPrint(sql,rows)),metrics:metrics(rows),config})}
+ if(url.pathname==="/api/board"){
+  const planning=hasPermission(permissions,"PROGRAMACION_VER");
+  if(!(hasPermission(permissions,"OPERACION_VER")||planning||hasPermission(permissions,"OPERACION_FLUJO")))return permissionDenied("OPERACION_VER");
+  const day=safeDate(url.searchParams.get('date')||''),scope=url.searchParams.get('scope')||'';
+  const [raw,config,published]=await Promise.all([casesFor(day),operationalConfig(),operationalPublication(sql,day)]);
+  const all=raw.map(row=>({...row,operationalPublished:inOperationalPublication(row,published)}));
+  const rows=scope==='operativo'||!planning?operationalRows(all):all;
+  return json({rows:await enrichClinicalFileReviews(sql,await enrichProgramPrint(sql,rows)),metrics:metrics(rows),config,publishedRevision:published.revision});
+ }
  if(url.pathname==="/api/case/move"&&req.method==="POST"){if(!canMoveCases(permissions))return permissionDenied("OPERACION_FLUJO");
   const b=await body(req),hit=await findCase(b.id);if(!hit)return json({error:"Paciente no encontrado."},404);
   const jefe=await selectedChief(b);if(!jefe)return json({error:"Debe registrar el Jefe de turno antes de mover al paciente."},400);
@@ -1208,7 +1245,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
     if(to==="RECUPERACIÓN")patch["RECUPERACIÓN"]="TRUE";
     if(["ALTA","HOSPITALIZACIÓN"].includes(to)){patch["DESTINO POSTOP"]=to;patch["OBSERVACIÓN EGRESO / HOSPITALIZACIÓN"]=String(b.observacion||"");}
   }
-  let c=await updateCase(s,b.id,patch,"MOVER PACIENTE");await addMovement(s,Object.assign({},hit.payload,patch),from,to);const notice=await autoNotifyCompanion(s,b.id,to);if(notice)c=notice;return json(c)
+  let c=await updateCase(s,b.id,patch,"MOVER PACIENTE",from);await addMovement(s,Object.assign({},hit.payload,patch),from,to);const notice=await autoNotifyCompanion(s,b.id,to);if(notice)c=notice;return json(c)
 }
  if(url.pathname==="/api/case/intraoperative"&&req.method==="POST"){
   if(!canMoveCases(permissions))return permissionDenied("OPERACION_FLUJO");
@@ -1220,6 +1257,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  if(url.pathname==="/api/case/qno"&&req.method==="POST"){if(!canMoveCases(permissions))return permissionDenied("OPERACION_FLUJO");const b=await body(req),q=String(b.qno||"").toUpperCase(),jefe=await selectedChief(b);if(!jefe)return json({error:"Debe registrar el Jefe de turno."},400);const cfg=await operationalConfig();if(!cfg.qnos.includes(q))return json({error:"QNO inválido o no habilitado."},400);const id=String(b.id||""),done=await sql.begin(async(tx:any)=>{
   const [row]=await tx.unsafe('select payload from qx_cases where case_id=$1 for update',[id]);
   if(!row)return null;
+  if(row.payload['ESTADO ACTUAL']==='PROGRAMADO'&&norm(row.payload['SALA / QNO'])!==norm(q))throw Object.assign(Error('Cambia el quirófano desde Programación y publica el ajuste.'),{status:409});
   const stamp=nowBog(),p={...row.payload,"SALA / QNO":q,"ENFERMERO JEFE":jefe,"ID USUARIO ENFERMERO JEFE":String(b.jefeUsuarioId||""),"ÚLTIMA ACTUALIZACIÓN WEB":stamp,"USUARIO ÚLTIMO MOVIMIENTO":s.user};
   await saveCasePayload(p,tx);await notifyLogisticsChange(tx,id,row.payload,p,'REPROGRAMADA');return p;
  });if(!done)return json({error:"Paciente no encontrado."},404);
