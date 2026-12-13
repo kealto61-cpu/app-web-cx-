@@ -121,8 +121,8 @@
     const ordered=[...selected].sort((a,b)=>String(a.hora??"").localeCompare(String(b.hora??""))||String(a.paciente??"").localeCompare(String(b.paciente??""),"es"));
     const configured=forPrint?config.columns.filter(key=>key!=="estado"):config.columns;
     const selectedFields=configured.length?configured:defaults.columns.filter(key=>key!=="estado");
-    const fields=forPrint&&!selectedFields.includes("hora")?["hora",...selectedFields]:selectedFields;
-    const table=list=>list.map(p=>fields.map(key=>p[key]??""));
+    const fields=forPrint?[...new Set(["hora",...selectedFields,"especialista"])]:selectedFields;
+    const table=list=>list.map(p=>fields.map(key=>forPrint&&key==="especialista"?tidy(p[key])||"Sin asignar":p[key]??""));
     const groups=new Map();
     if(!room&&config.separateRooms){
       for(const name of rooms)if(qnoKey(name))groups.set(qnoKey(name),[]);
@@ -134,7 +134,7 @@
     }
     const sections=groups.size?[...groups].map(([name,list])=>({name,rows:table(list)})):
       [{name:room||"Todos los quirófanos",rows:table(ordered)}];
-    return {title:config.title,institution:config.institution,code:config.code,version:config.version,publishedDate:dateLabel(config.publishedDate),date:dateLabel(date),issueLabel:[tidy(format?.site,80),tidy(format?.issueLabel,160)].filter(Boolean).join(" · "),meta:ordered.length+" caso"+(ordered.length===1?"":"s"),head:fields.map(key=>forPrint&&key==="hora"?"Hora de cirugía":columns[key]),sections,paper:config.paper,orientation:config.orientation,color:config.color,confidential:true};
+    return {title:config.title,institution:config.institution,code:config.code,version:config.version,publishedDate:dateLabel(config.publishedDate),date:dateLabel(date),issueLabel:[tidy(format?.site,80),tidy(format?.issueLabel,160)].filter(Boolean).join(" · "),meta:ordered.length+" caso"+(ordered.length===1?"":"s"),head:fields.map(key=>forPrint&&key==="hora"?"Hora de cirugía":forPrint&&key==="especialista"?"Cirujano":columns[key]),sections,paper:config.paper,orientation:config.orientation,color:config.color,confidential:true};
   }
   function buildGrid({rows=[],month,format}={}){
     const config=normalizedFormat(format||currentFormat?.()||readFormat());

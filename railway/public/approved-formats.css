@@ -7,7 +7,7 @@
  #qx-print-report .qx-approved-case-first > *{overflow-wrap:anywhere}
  #qx-print-report .qx-approved-labels{font-size:8pt;color:var(--print-accent)}
  #qx-print-report .qx-approved-case-detail,#qx-print-report .qx-approved-case-support{display:grid;gap:4pt;padding:2pt 4pt;font-size:.83em}
- #qx-print-report .qx-approved-case-detail{grid-template-columns:45pt .9fr 1.15fr 1.6fr 1fr}
+ #qx-print-report .qx-approved-case-detail{grid-template-columns:38pt .85fr 1.15fr 1.55fr .9fr .95fr}
  #qx-print-report .qx-approved-case-support{grid-template-columns:1fr 1fr 1fr;border-top:.45pt solid #e1e9e8}
  #qx-print-report .qx-approved-case-notes{padding:2pt 4pt;font-size:.83em}
  #qx-print-report .qx-approved-case-detail > *,#qx-print-report .qx-approved-case-support > *{overflow-wrap:anywhere}

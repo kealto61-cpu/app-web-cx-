@@ -179,8 +179,9 @@ export async function enrichProgramPrint(db:any,rows:any[]){
   const start=programMinute(c.hora),end=start+Math.max(1,Number(c.tiempoQx)||1);
   const covering=rooms.filter((r:any)=>upper(r.room)===upper(String(c.qno||''))&&isAnesthesia(r.specialty)&&programMinute(r.start_time)<=start&&programMinute(r.end_time)>=end);
   const assigned=covering.length===1?covering[0]:null;
-  const surgeon=!c.especialista&&!c.operado&&c.estado==='PROGRAMADO'?surgeonFromSlots(rooms,c).slot:null;
-  return {...c,especialista:c.especialista||surgeon?.specialist||'',especialidad:c.especialidad||surgeon?.specialty||'',insumos:combine(c.insumos,describe(tags.get(c.id)||[],['Insumo','Material','Medicamento'])),equipos:combine(c.equipos,describe(tags.get(c.id)||[],['Equipo','Soporte'])),anestesiologo:assigned?.specialist||''};
+  const assignment=!c.operado&&c.estado==='PROGRAMADO'?surgeonFromSlots(rooms,c):null;
+  const surgeon=assignment?.slot;
+  return {...c,especialista:assignment?.error?'':surgeon?.specialist||c.especialista||'',especialidad:surgeon?.specialty||c.especialidad||'',insumos:combine(c.insumos,describe(tags.get(c.id)||[],['Insumo','Material','Medicamento'])),equipos:combine(c.equipos,describe(tags.get(c.id)||[],['Equipo','Soporte'])),anestesiologo:assigned?.specialist||''};
  });
 }
 export async function schedulingConflict(db:any,mapCase:any,item:any,except='') {
