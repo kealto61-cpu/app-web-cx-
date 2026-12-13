@@ -1,7 +1,8 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const xlsx=require('../public/vendor/xlsx.full.min.js');
-const {read}=require('../public/prophylaxis-import.js');
+const xlsx=require('@e965/xlsx');
+require('../public/prophylaxis-import.js');
+const {read}=globalThis.QxProphylaxisImport;
 const fields=['CUPS / GRUPO','PROCEDIMIENTO','ESPECIALIDAD','ANTIBIÓTICO PRIMERA ELECCIÓN','DILUCIÓN (FARMACIA)','VERSIÓN','FUENTE DOCUMENTAL'];
 test('Excel de varias hojas agrupa variantes de encabezados y conserva ceros',()=>{
  const book=xlsx.utils.book_new();

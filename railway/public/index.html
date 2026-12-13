@@ -944,7 +944,7 @@ header .logo{
     <div id="companionCarePanel" class="hidden"><div class="care-search-panel" id="care-public-panel"><h2>Buscar cuidados postoperatorios</h2><p>Escribe el procedimiento y, si la conoces, la anestesia. También puedes elegirlos de las listas.</p><label for="care-public-query">Procedimiento o descripción</label><div class="care-search-row"><input id="care-public-query" type="search" autocomplete="off" maxlength="500" placeholder="Ej.: operación del hombro con anestesia en todo el brazo"><button type="button" class="btn" id="care-public-submit">Buscar cuidados</button></div><div class="care-search-filters"><div class="field"><label for="care-public-procedure">Procedimiento realizado</label><select id="care-public-procedure"><option value="">Identificar con la búsqueda</option></select></div><div class="field"><label for="care-public-anesthesia">Anestesia</label><select id="care-public-anesthesia"><option value="">Identificar con la búsqueda</option><option value="NINGUNA">No añadir anestesia</option></select></div></div><p class="care-search-hint">La búsqueda relaciona términos; confirma el procedimiento y la anestesia con la información del egreso. Las indicaciones del especialista prevalecen. Las fichas con revisión científica muestran sus fuentes y complementan el plan de egreso.</p><p class="muted" id="care-public-status" role="status" aria-live="polite"></p><div id="care-public-coverage"></div><div id="care-public-results"></div></div></div>
   </div>
 </section>
-<section class="view" id="view-indicadores"><div id="programmingIndicators"></div><details id="indicatorKpiDetails" class="panel"><summary>Detalle KPI</summary><div class="indicator-detail-panel" id="coord-kpi"><div class="toolbar"><select id="kpiPeriod"><option value="MES">Mes</option><option value="DIA">Día</option></select><select id="kpiView"><option value="general">General</option><option value="productividad">Productividad quirúrgica</option><option value="enfermeria">Productividad por enfermero jefe</option><option value="especialistas">Especialistas: productividad y tasas</option><option value="productividadEspecialista">Productividad por especialista</option><option value="cancelacionesEspecialista">Cancelaciones por especialista</option><option value="realizacionEspecialista">Tasa de realización por especialista</option><option value="tasaCancelacionEspecialista">Tasa de cancelación por especialista</option><option value="tiempos">Tiempos</option><option value="muertos">Tiempos muertos</option><option value="especialidades">Especialidades</option><option value="cancelaciones">Cancelaciones</option><option value="flujo">Flujo</option></select><button class="btn soft" id="kpiRefresh">Actualizar KPI</button><div></div></div><div class="metrics" id="kpiMetrics"></div><div class="panel"><div class="chartbars" id="kpiChart"></div></div><div class="panel table-wrap" style="margin-top:8px"><table style="min-width:760px"><thead id="kpiHead"></thead><tbody id="kpiBody"></tbody></table></div></div>
+<section class="view" id="view-indicadores"><div id="programmingIndicators"></div><details id="indicatorKpiDetails" class="panel"><summary>Detalle KPI</summary><div class="indicator-detail-panel" id="coord-kpi"><div class="toolbar"><label class="field">Periodo<select id="kpiPeriod"><option value="MES">Mes</option><option value="DIA">Día</option></select></label><label class="field">Indicador<select id="kpiView"><option value="general">Resumen por especialidad</option><option value="productividad">Productividad quirúrgica</option><option value="enfermeria">Productividad por enfermero jefe</option><option value="especialistas">Especialistas: productividad y tasas</option><option value="productividadEspecialista">Productividad por especialista</option><option value="cancelacionesEspecialista">Cancelaciones por especialista</option><option value="realizacionEspecialista">Tasa de realización por especialista</option><option value="tasaCancelacionEspecialista">Tasa de cancelación por especialista</option><option value="tiempos">Tiempos</option><option value="muertos">Tiempos muertos</option><option value="especialidades">Especialidades</option><option value="cancelaciones">Cancelaciones</option><option value="flujo">Flujo</option></select></label><button type="button" class="btn soft" id="kpiRefresh">Actualizar</button></div><p id="kpiStatus" role="status"></p><div class="metrics" id="kpiMetrics"></div><div class="panel"><div class="chartbars" id="kpiChart"></div></div><div class="kpi-breakdown"><h3 id="kpiTableTitle">Por especialidad</h3><label id="kpiSpecialtySearch" class="field">Especialidad<input type="search" id="qxSpecialtyFilter" placeholder="Buscar especialidad"></label></div><div class="panel table-wrap" style="margin-top:8px" tabindex="0" aria-labelledby="kpiTableTitle"><table style="min-width:760px"><thead id="kpiHead"></thead><tbody id="kpiBody"></tbody></table></div></div>
 </details><details id="indicatorMciDetails" class="panel"><summary>Detalle MCI</summary><div class="indicator-detail-panel" id="coord-mci"><div class="metrics" id="mciMetrics"></div><div class="panel"><div class="mci-chart-head"><div><h3>Tendencia diaria de cirugías</h3><p id="mciChartPeriod" class="muted"></p></div><button class="btn soft" id="mciRefresh" type="button">Actualizar MCI</button></div><div id="mciChartLegend" class="mci-chart-legend" aria-label="Series de la gráfica"></div><div id="mciChart" class="mci-line-chart" tabindex="0" role="region" aria-label="Gráfica de meta diaria, programadas y realizadas"></div><p class="muted" style="margin-bottom:0">Cada punto muestra la cantidad del día. Selecciona una serie para ocultarla o mostrarla. Los datos pendientes se dejan sin punto.</p></div><div class="panel table-wrap" style="margin-top:8px"><table style="min-width:900px"><thead><tr><th>Fecha</th><th>Día</th><th>QNO disponibles</th><th>Meta</th><th>Programadas</th><th>Ejecutadas</th><th>Diferencia</th><th>Cumple</th><th>Acumulado</th></tr></thead><tbody id="mciBody"></tbody></table></div></div>
 </details></section>
 <section class="view" id="view-coordinacion"><div class="hero"><div><span class="kicker">COORDINACIÓN</span><h2>Centro de Coordinación Quirúrgica</h2></div></div><div class="subnav"><button class="active" data-coord="resumen">Resumen</button><button data-coord="seguridad">Seguridad</button><button data-coord="descargas">Descargas</button></div>
@@ -2504,8 +2504,43 @@ async function loadCompanionAdmin(){
 }
 async function loadCoord(){const d=await api("/api/coord?date="+encodeURIComponent($("date").value));const m=d.metrics;$("coordMetrics").innerHTML=metric("Total",m.total)+metric("Operados",m.operados)+metric("Cancelados",m.cancelados)+metric("QNO",m.quirofano)+metric("Recuperación",m.recuperacion)+metric("Finalizados",m.finalizados);$("coordBody").innerHTML=d.specialties.map(x=>'<tr><td>'+esc(x.especialidad)+'</td><td>'+x.total+'</td><td>'+x.operados+'</td><td>'+x.cancelados+'</td></tr>').join("")}
 function bars(items){const max=Math.max(1,...items.map(x=>Number(x.value||0)));return items.map(x=>'<div class="barrow"><span>'+esc(x.label)+'</span><div class="bar"><span style="width:'+Math.round(Number(x.value||0)*100/max)+'%"></span></div><b>'+esc(x.value)+'</b></div>').join("")}
+let kpiReadId=0,kpiSpecialties=null;
+function clearKpiDetails(){
+  kpiReadId++;kpiSpecialties=null;
+  for(const id of ['kpiMetrics','kpiChart','kpiHead','kpiBody','kpiStatus'])$(id).replaceChildren();
+  $('qxSpecialtyFilter').value='';
+}
+function filterKpiSpecialties(){
+  if(kpiSpecialties===null)return;
+  const fold=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es-CO');
+  const query=fold($('qxSpecialtyFilter').value.trim()),visible=kpiSpecialties.filter(row=>fold(row.especialidad||'Sin especialidad').includes(query));
+  const percent=(value,denominator)=>Number(denominator)>0&&value!=null&&value!==''?new Intl.NumberFormat('es-CO',{maximumFractionDigits:2}).format(Number(value))+' %':'—';
+  const quantity=value=>value!=null&&value!==''?esc(value):'—';
+  $('kpiBody').innerHTML=visible.map(x=>'<tr><td>'+esc(x.especialidad||'Sin especialidad')+'</td><td>'+[
+    quantity(x.programadasBrutas),quantity(x.canceladas),quantity(x.programadasNetas),quantity(x.ejecutadas),
+    percent(x.tasaRealizacion,x.programadasNetas),percent(x.tasaCancelacion,x.programadasBrutas),
+    quantity(x.tiempoPrepaQno),quantity(x.tiempoQnoRec),quantity(x.tiempoMuerto)
+   ].join('</td><td>')+'</td></tr>').join('')||'<tr><td colspan="10">No hay registros para esta consulta.</td></tr>';
+  const value=$('kpiView').value==='productividad'?'ejecutadas':'programadasNetas';
+  $('kpiChart').innerHTML=bars(visible.map(x=>({label:x.especialidad||'Sin especialidad',value:x[value]})));
+}
 async function loadKpi(){
-  const d=await api("/api/kpi?date="+encodeURIComponent($("date").value)+"&period="+$("kpiPeriod").value),s=d.summary,view=$("kpiView").value;
+  if(!hasUiPermission('INDICADORES_VER')||!$('view-indicadores').classList.contains('active')||$('indicatorKpiDetails').hidden)return;
+  const read=++kpiReadId,token=state.sessionToken,day=$('date').value,period=$('kpiPeriod').value,view=$('kpiView').value;
+  const stillCurrent=()=>read===kpiReadId&&token===state.sessionToken&&day===$('date').value&&period===$('kpiPeriod').value&&view===$('kpiView').value&&
+   $('view-indicadores').classList.contains('active')&&!$('indicatorKpiDetails').hidden;
+  const specialtyView=['general','productividad'].includes(view);
+  $('kpiTableTitle').textContent=specialtyView?'Por especialidad':'Detalle del indicador';
+  $('kpiSpecialtySearch').hidden=!specialtyView;
+  $('kpiStatus').textContent='Cargando…';kpiSpecialties=null;
+  for(const id of ['kpiMetrics','kpiChart','kpiHead','kpiBody'])$(id).replaceChildren();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day)){$('kpiStatus').textContent='Selecciona una fecha.';return;}
+  let d;
+  try{d=await api('/api/kpi?'+new URLSearchParams({date:day,period}));}
+  catch(error){if(stillCurrent())$('kpiStatus').textContent=error.message;return;}
+  if(!stillCurrent())return;
+  const s=d.summary;
+  $('kpiStatus').textContent=period==='MES'?day.slice(0,7):day;
   let metrics="",items=[],head="",body="";
   if(["especialistas","productividadEspecialista","cancelacionesEspecialista","realizacionEspecialista","tasaCancelacionEspecialista"].includes(view)){
     const data=d.especialistas,rows=data.rows,key={cancelacionesEspecialista:'cancelled',realizacionEspecialista:'realizationRate',tasaCancelacionEspecialista:'cancellationRate'}[view]||'performed';
@@ -2537,18 +2572,14 @@ async function loadKpi(){
   }else if(view==="flujo"){
     metrics=d.flujo.slice(0,6).map(x=>metric(x.label,x.value)).join("");
     items=d.flujo;head='<tr><th>Etapa</th><th>Pacientes</th></tr>';body=items.map(x=>'<tr><td>'+esc(x.label)+'</td><td>'+x.value+'</td></tr>').join("");
-  }else if(view==="especialidades"){
-    metrics=metric("Especialidades",d.especialidades.length)+metric("Brutas",s.programadasBrutas)+metric("Netas",s.programadasNetas)+metric("Ejecutadas",s.ejecutadas)+metric("Realización",s.tasaRealizacion+"%")+metric("Cancelación",s.tasaCancelacion+"%");
-    items=d.especialidades.map(x=>({label:x.especialidad,value:x.ejecutadas}));
-    head='<tr><th>Especialidad</th><th>Programadas</th><th>Ejecutadas</th><th>Realización</th><th>Cancelación</th></tr>';
-    body=d.especialidades.map(x=>'<tr><td>'+esc(x.especialidad)+'</td><td>'+x.programadasNetas+'</td><td>'+x.ejecutadas+'</td><td>'+x.tasaRealizacion+'%</td><td>'+x.tasaCancelacion+'%</td></tr>').join("");
   }else{
     metrics=metric("Brutas",s.programadasBrutas)+metric("Canceladas",s.canceladas)+metric("Netas",s.programadasNetas)+metric("Ejecutadas",s.ejecutadas)+metric("Realización",s.tasaRealizacion+"%")+metric("Cancelación",s.tasaCancelacion+"%");
-    items=d.especialidades.map(x=>({label:x.especialidad,value:view==="productividad"?x.ejecutadas:x.programadasNetas}));
-    head='<tr><th>Especialidad</th><th>Brutas</th><th>Canceladas</th><th>Netas</th><th>Ejecutadas</th><th>Realización</th><th>Prepa→QNO</th><th>QNO→Rec.</th><th>Tiempo muerto</th></tr>';
-    body=d.especialidades.map(x=>'<tr><td>'+esc(x.especialidad)+'</td><td>'+x.programadasBrutas+'</td><td>'+x.canceladas+'</td><td>'+x.programadasNetas+'</td><td>'+x.ejecutadas+'</td><td>'+x.tasaRealizacion+'%</td><td>'+x.tiempoPrepaQno+'</td><td>'+x.tiempoQnoRec+'</td><td>'+x.tiempoMuerto+'</td></tr>').join("");
+    head='<tr><th>Especialidad</th><th>Programadas brutas</th><th>Canceladas</th><th>Netas</th><th>Realizadas</th><th>Realización</th><th>Cancelación</th><th>Prepa→QNO (min)</th><th>QNO→Rec. (min)</th><th>Tiempo muerto (min)</th></tr>';
+    kpiSpecialties=[...d.especialidades].sort((a,b)=>(Number(b.ejecutadas)||0)-(Number(a.ejecutadas)||0)||String(a.especialidad).localeCompare(String(b.especialidad),'es'));
   }
-  $("kpiMetrics").innerHTML=metrics;$("kpiChart").innerHTML=bars(items);$("kpiHead").innerHTML=head;$("kpiBody").innerHTML=body||'<tr><td colspan="9">Sin datos para el indicador.</td></tr>';
+  $("kpiMetrics").innerHTML=metrics;$("kpiHead").innerHTML=head;
+  if(kpiSpecialties!==null)filterKpiSpecialties();
+  else{$("kpiChart").innerHTML=bars(items);$("kpiBody").innerHTML=body||'<tr><td colspan="9">Sin datos para el indicador.</td></tr>';}
 }
 const mciLine={rows:[],date:'',readId:0,visible:{metaDiaria:true,programadas:true,ejecutadas:true}};
 const mciSeries=[{key:'metaDiaria',label:'Meta diaria',color:'#9b6a12',dash:'7 5'},{key:'programadas',label:'Programadas',color:'#3d6ac8',dash:''},{key:'ejecutadas',label:'Realizadas',color:'#24845b',dash:''}];

@@ -124,7 +124,9 @@ try{
  const nextDay='2026-10-16',settings=await request('/api/pasp/config');
  const scheduling={...settings.config.scheduling,firstHours:36,secondDay:7};
  await request('/api/pasp/config',200,{expectedVersion:settings.version,reason:'Política ficticia para probar fechas configuradas',config:{...settings.config,scheduling}});
- const direct=(await request('/api/patient',200,{fecha:nextDay,hora:'08:00',documento:document,paciente:name,procedimiento:'OTRO PROCEDIMIENTO FICTICIO',qno:'QNO 1',cups:'123456',tiempoQx:'60'})).case;
+ const nextCase={fecha:nextDay,hora:'08:00',documento:document,paciente:name,procedimiento:'OTRO PROCEDIMIENTO FICTICIO',qno:'QNO 1',cups:'123456',tiempoQx:'60'};
+ assert.match((await request('/api/patient',409,nextCase)).error,/mismo|existe/);
+ const direct=(await request('/api/patient',200,{...nextCase,cups:'123462'})).case;
  const hospital=(await request('/api/patient',200,{fecha:nextDay,hora:'09:00',documento:'FICT-HOSP',paciente:'PACIENTE HOSPITALIZACIÓN FICTICIO',procedimiento:'PROCEDIMIENTO FICTICIO',qno:'QNO 2',cups:'123456',tiempoQx:'45'})).case;
  await request('/api/programming/publication',201,{date:nextDay,expectedRevision:0});
  for(const item of [direct,hospital]){

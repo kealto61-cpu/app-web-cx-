@@ -1,5 +1,7 @@
 # Respaldo y recuperación · Sistema Integral de Gestión Quirúrgica
 
+**No activar frecuencias como parte de esta entrega.** Esta guía describe opciones para cuando la institución autorice producción; en el ensayo se usa el respaldo manual o simulado.
+
 ## Política propuesta para el piloto
 
 | Control | Criterio inicial |

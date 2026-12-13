@@ -522,3 +522,97 @@ body{font-family:var(--qx-ui-font,system-ui,-apple-system,"Segoe UI",Arial,sans-
  #qxFirstAccessReceipt{background:var(--qx-user-surface);color:var(--qx-ui-text,#172b34);border:1px solid var(--qx-user-line)}
  #qxFirstAccessReceipt::backdrop{background:var(--qx-control-shade,color-mix(in srgb,var(--qx-user-ink) 66%,transparent))}
 }
+
+/* Screen-only identity for component chrome; clinical and workflow statuses keep their own colors. */
+@media screen{
+ body{
+  --qx-theme-accent:var(--qx-ui-accent,#17615e);
+  --qx-theme-strong:color-mix(in srgb,var(--qx-theme-accent) 45%,black);
+  --qx-theme-text:var(--qx-ui-text,#203638);
+  --qx-theme-surface:color-mix(in srgb,var(--qx-ui-background,#f2f7f7) 24%,white);
+  --qx-theme-tint:color-mix(in srgb,var(--qx-theme-accent) 10%,var(--qx-theme-surface));
+  --qx-theme-selected:color-mix(in srgb,var(--qx-theme-accent) 17%,var(--qx-theme-surface));
+  --qx-theme-line:color-mix(in srgb,var(--qx-theme-accent) 28%,var(--qx-theme-surface));
+  --qx-theme-focus:color-mix(in srgb,var(--qx-theme-accent) 50%,black);
+ }
+ .qx-institution-ui{
+  --qx-control-ink:var(--qx-theme-strong);
+  --qx-control-line:var(--qx-theme-line);
+ }
+ .qx-institution-ui :is(main,.modal,dialog:not(#qx-print-report),.head) :is(button,a,input,select,textarea,summary,[tabindex]):focus-visible,
+ .companion-public-mode #view-acompanantes :is(button,a,input,select,textarea,summary,[tabindex]):focus-visible{
+  outline:2px solid var(--qx-theme-focus);outline-offset:2px
+ }
+ .qx-institution-ui :is(main,.modal,dialog:not(#qx-print-report),.head) .btn:not(.soft,.red,.amber,.green,[aria-pressed=true]),
+ #view-acompanantes .btn:not(.soft,.red,.amber,.green,[aria-pressed=true]){
+  background-color:var(--qx-theme-strong);color:white
+ }
+ .qx-institution-ui :is(main,.modal,dialog:not(#qx-print-report),.head) :is(.btn.soft,.subnav button):not(.red,.amber,.green,.active,[aria-pressed=true]){
+  background-color:var(--qx-theme-tint);color:var(--qx-theme-strong);border-color:var(--qx-theme-line)
+ }
+ .qx-institution-ui :is(main,.modal,dialog:not(#qx-print-report),.head) :is(.btn.soft,.subnav button):not(.red,.amber,.green,.active,[aria-pressed=true],:disabled):hover{
+  background-color:var(--qx-theme-selected)
+ }
+ .qx-institution-ui :is(.head #qxSiteSelector,.head #turnChief,.qx-op-search input,#view-farmacia #qxPharmacyFilter,.pasp-toolbar input,.pasp-toolbar select,.pasp-filter-grid input,.pasp-filter-grid select){
+  background:var(--qx-theme-surface);color:var(--qx-theme-text);border-color:var(--qx-theme-line)
+ }
+ .qx-institution-ui :is(main .view,.modal,dialog:not(#qx-print-report)) :is(.notice,.empty,.chip,.permission-item,.config-qno-chip,.flow-targets label,.bar,.tracking-code,.care div){
+  background-color:var(--qx-theme-tint);color:var(--qx-theme-text);border-color:var(--qx-theme-line)
+ }
+ .qx-institution-ui :is(main .view,dialog:not(#qx-print-report)) :is(.bar>span,.intraop-calc progress){accent-color:var(--qx-theme-strong)}
+ .qx-institution-ui :is(main .view,dialog:not(#qx-print-report)) .bar>span{background-color:var(--qx-theme-strong)}
+ .qx-institution-ui :is(.pasp-workspace,.pasp-modal) :is(h3,h4,legend,dt,.pasp-history-entry summary,.pasp-indicator-value){
+  color:var(--qx-theme-strong)
+ }
+ .qx-institution-ui :is(.pasp-workspace,.pasp-modal) :is(.pasp-notice:not(.pasp-danger,.pasp-success,.pasp-simulation),.pasp-filter-panel,.pasp-detail-summary,.pasp-badge,.pasp-call-table thead th,.pasp-call-table tr:nth-child(even)){
+  background:var(--qx-theme-tint);color:var(--qx-theme-text);border-color:var(--qx-theme-line)
+ }
+ .qx-institution-ui :is(.pasp-workspace,.pasp-modal) .pasp-notice:not(.pasp-danger,.pasp-success,.pasp-simulation){border-left-color:var(--qx-theme-strong)}
+ .qx-institution-ui :is(.pasp-episode-list,.pasp-indicator,.pasp-modal .modal-head){
+  background:var(--qx-theme-surface);color:var(--qx-theme-text);border-color:var(--qx-theme-line)
+ }
+ .qx-institution-ui :is(.pasp-history,.pasp-history-entry,.pasp-condition,.pasp-escalation,.pasp-extra-clinical,.pasp-call-table td){
+  border-color:var(--qx-theme-line)
+ }
+ .qx-institution-ui .pasp-field input[type=checkbox]{accent-color:var(--qx-theme-strong)}
+ .qx-institution-ui :is(.qx-spec-slot:not(.qx-spec-unavailable),.qx-spec-calendar-key span:first-child){
+  background:var(--qx-theme-surface);color:var(--qx-theme-text);border-color:var(--qx-theme-line)
+ }
+ .qx-institution-ui :is(.qx-spec-slot[aria-pressed=true],.qx-spec-calendar-key span:nth-child(3),.qx-spec-request-card,.qx-pdf-box,.qx-spec-modules .btn[aria-pressed=true]){
+  background:var(--qx-theme-selected);color:var(--qx-theme-strong);border-color:var(--qx-theme-strong)
+ }
+ .qx-institution-ui .qx-pdf-box[aria-pressed=true]{outline-color:var(--qx-theme-focus)}
+ .qx-institution-ui :is(.qx-spec-day,.qx-spec-offer-weekdays){border-color:var(--qx-theme-line)}
+ .qx-institution-ui .qx-spec-weekend{background:var(--qx-theme-tint)}
+ .qx-institution-ui .qx-spec-adjust,.qx-institution-ui .care-guide-references a{color:var(--qx-theme-strong)}
+ .qx-institution-ui #programCalendarGrid button{background:var(--qx-theme-tint);color:var(--qx-theme-text)}
+ .qx-institution-ui #programCalendarGrid button:is(:hover,.active,[aria-pressed=true],[aria-selected=true],[aria-current=date]){
+  background:var(--qx-theme-selected);color:var(--qx-theme-strong);box-shadow:inset 0 0 0 1px var(--qx-theme-focus)
+ }
+ .qx-institution-ui #messageNotice:not([data-kind=success],[data-kind=error],[data-kind=warning]) #messageNoticeIcon,
+ :is(.qx-institution-ui,.companion-public-mode) #view-acompanantes .tracking-code{
+  background:var(--qx-theme-tint);color:var(--qx-theme-strong)
+ }
+ .qx-institution-ui #view-acompanantes .notify-badge{
+  background:var(--qx-theme-tint)!important;color:var(--qx-theme-strong)!important
+ }
+ :is(.qx-institution-ui,.companion-public-mode) #view-acompanantes :is(.public-companion-card,.trackrow input){
+  background-color:var(--qx-theme-surface);color:var(--qx-theme-text);border-color:var(--qx-theme-line)
+ }
+ #view-acompanantes .companion-care-tabs button[aria-pressed=true]{background:var(--qx-theme-selected);color:var(--qx-theme-strong);border-color:var(--qx-theme-focus)}
+ :is(#login.qx-public-identity:has(.qx360-wordmark),.companion-public-mode) .auth-brand-pane{
+  background:linear-gradient(155deg,var(--qx-theme-strong),color-mix(in srgb,var(--qx-theme-accent) 31%,black))
+ }
+ #login.qx-public-identity:has(.qx360-wordmark) .auth-brand-pane::before{border-color:#ffffff52}
+ #login.qx-public-identity:has(.qx360-wordmark) .auth-brand-pane::after{background:#ffffff24}
+ #login.qx-public-identity:has(.qx360-wordmark) .auth-brand-pane :is(.auth-kicker,p){color:#fff}
+}
+@media screen{
+ #login.qx-public-identity .auth-form-pane{background:var(--qx-theme-surface)}
+ #login.qx-public-identity:has(.qx360-wordmark) #lb{background:var(--qx-theme-strong);color:white}
+ #login.qx-public-identity:has(.qx360-wordmark) :is(button,input,a):focus-visible{outline:2px solid var(--qx-theme-focus);outline-offset:2px}
+ #login.qx-public-identity .auth-form-pane .field input{background:var(--qx-theme-surface);border-color:var(--qx-theme-line)}
+ #login.qx-public-identity .auth-form-pane .field input:focus{border-color:var(--qx-theme-focus)}
+ #login.qx-public-identity .qx360-wordmark{border-inline-start-color:var(--qx-theme-selected)}
+ #login.qx-public-identity .qx360-mobile-mark{color:var(--qx-theme-strong);border-inline-start-color:var(--qx-theme-strong)}
+}

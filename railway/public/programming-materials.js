@@ -277,6 +277,6 @@
   $('materialPurchasePrint').onclick=e=>request(e.currentTarget,'purchase');
  }
  const exports={mount,edit,clear,chooseDelivery,reportModel,supplyForm,approvedSupply,loadCaseFiles};
- if(typeof window!=='undefined')window.QxProgramMaterials=exports;
+ globalThis.QxProgramMaterials=exports;
  if(typeof module!=='undefined')module.exports=exports;
 })();

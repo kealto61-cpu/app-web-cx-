@@ -46,12 +46,13 @@ if (!["localhost","127.0.0.1"].includes(base.hostname)) throw Error("Use solo la
     await page.locator("#programRegistryPage #newPatient").click();
     const date=await page.locator("#fFecha").inputValue();
     await page.setInputFiles("#patientFiles",{name:"orden-ficticia.pdf",mimeType:"application/pdf",buffer:Buffer.from(fixtures.pdf)});
+    await page.getByRole("button",{name:"Leer orden",exact:true}).click();
     const apply=page.getByRole("button",{name:"Aplicar campos seleccionados"});
     await apply.waitFor({timeout:45000}).catch(async error=>{throw Error(await page.locator("#patientFilesStatus").textContent()+" | "+error.message);});
     assert.equal(await page.locator("#fPaciente").inputValue(),"");
     assert.equal(await page.locator("#fDoc").inputValue(),"");
     const review=await page.locator("[data-order-review]").innerText();
-    assert.match(review,/PERSONA EJEMPLO/);assert.match(review,/91827364/);assert.match(review,/ANA PRUEBA/);
+    assert.match(review,/PERSONA EJEMPLO/);assert.match(review,/91827364/);assert.doesNotMatch(review,/ANA PRUEBA/);
     await apply.click();
     assert.equal(await page.locator("#fDoc").inputValue(),"91827364");
     assert.equal(await page.locator("#fCups").inputValue(),"123456");

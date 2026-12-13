@@ -45,7 +45,8 @@ test("mantiene la revisión emitida en la versión imprimible",()=>{
 });
 
 test("FR-CE-001 keeps surgical supplies and materials separate from instruments and preserves handwriting space",()=>{
-  const {supplyForm}=require("../public/programming-materials.js");
+  require('../public/programming-materials.js');
+ const {supplyForm}=globalThis.QxProgramMaterials;
   const row={paciente:"Paciente ficticio",fecha:"2026-12-18",cups:"DEMO"};
   const items=[
     {type:"Insumo",description:"Apósito",specification:"Ref. 001",quantity:2,unit:"unidad"},
@@ -66,14 +67,15 @@ test("FR-CE-001 keeps surgical supplies and materials separate from instruments 
   assert.equal(supplyForm({caseRow:row,items:Array(30).fill(items[0])},{}).sections[0].rows.length,30);
 });
 
-test('external PDF omits estado on every format without changing the published screen',()=>{
-  const options={rows,date,rooms,format:{columns:['hora','estado','paciente','horaIngreso','anestesiologo']}};
+test('external PDF shows the assigned surgeon and only surgical time; the published screen still shows status',()=>{
+  const options={rows:rows.map(p=>({...p,especialista:'Cirujano ficticio',ordenante:'ORDENANTE NO IMPRIMIBLE',horaIngreso:'05:00',anestesiologo:'ANESTESIA NO IMPRIMIBLE'})),date,rooms,format:{columns:['hora','estado','paciente','horaIngreso','anestesiologo']}};
   assert.deepEqual(buildSchedule(options).head,['Hora','Estado','Paciente']);
   for(const room of ['', 'QNO 1']){
     const pdf=buildSchedule({...options,room,forPrint:true});
-    assert.deepEqual(pdf.head,['Hora de cirugía','Paciente']);
-    assert.doesNotMatch(JSON.stringify(pdf),/Estado|PROGRAMADO|Anestesiólogo/);
+    assert.deepEqual(pdf.head,['Hora de cirugía','Paciente','Cirujano']);
+    assert.ok(pdf.sections.flatMap(s=>s.rows).every(row=>row.at(-1)==='Cirujano ficticio'));
+    assert.doesNotMatch(JSON.stringify(pdf),/Estado|PROGRAMADO|Anestesiólogo|ANESTESIA NO IMPRIMIBLE|ORDENANTE NO IMPRIMIBLE|05:00/);
   }
   assert.ok(buildSchedule({...options,forPrint:true,format:{columns:['estado']}}).head.includes('Hora de cirugía'));
-  assert.deepEqual(buildSchedule({...options,forPrint:true,format:{columns:['paciente']}}).head,['Hora de cirugía','Paciente']);
+  assert.deepEqual(buildSchedule({...options,forPrint:true,format:{columns:['paciente']}}).head,['Hora de cirugía','Paciente','Cirujano']);
 });

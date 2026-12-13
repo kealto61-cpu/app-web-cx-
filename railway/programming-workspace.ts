@@ -677,7 +677,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
      if(assignment.error)return {status:409,error:assignment.error};
      if(assignment.slot){changed.especialista=assignment.slot.specialist;changed.especialidad=assignment.slot.specialty||changed.especialidad;}
     }
-    const conflict=await schedulingConflict(tx,mapCase,changed,id)||await d.across?.(tx,changed);
+    const conflict=await d.duplicate?.(tx,payload)||await schedulingConflict(tx,mapCase,changed,id)||await d.across?.(tx,changed);
     if(conflict)return {status:409,error:conflict};
     const next={...payload,...admissionFields(day,time),'FECHA CIRUGÍA':day,'HORA PROGRAMADA':time,'SALA / QNO':room,'TIEMPO QX ESTIMADO (MIN)':changed.tiempoQx||'','ESPECIALISTA':changed.especialista,'ESPECIALIDAD':changed.especialidad,'ESTADO ACTUAL':gridState,'ÚLTIMA ACTUALIZACIÓN WEB':nowBog(),'USUARIO ÚLTIMO MOVIMIENTO':s.user};
     if(rescheduling)Object.assign(next,{'ID REPROGRAMACIÓN':randomUUID(),'ESTADO ANTERIOR':cancelledState,'CANCELAR':'FALSE','MOTIVO SELECCIONADO CANCELACIÓN':'','MOTIVO ESPECÍFICO CANCELACIÓN':'','FECHA/HORA ÚLTIMO MOVIMIENTO':nowBog()});

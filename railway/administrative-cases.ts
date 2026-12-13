@@ -25,7 +25,7 @@ export function administrativeOrderInput(raw:any){
 }
 
 export async function handleAdministrativeCases(req:Request,url:URL,ctx:any){
- const {sql,s,permissions,hasPermission,json,permissionDenied,audit,body,mapCase,saveCasePayload,outbox,nowBog}=ctx;
+ const {sql,s,permissions,hasPermission,json,permissionDenied,audit,body,mapCase,saveCasePayload,outbox,nowBog,patientConflict}=ctx;
  const [view,orders,supports,pop]=ADMIN_CASE_PERMISSIONS;
  const can=(p:string)=>hasPermission(permissions,p);
  if(!can(view))return permissionDenied(view);
@@ -75,6 +75,10 @@ export async function handleAdministrativeCases(req:Request,url:URL,ctx:any){
   }else{
    if(x.estado!==pending&&Object.keys(fields).some(k=>identity.has(k)))return {error:'La orden ya está programada. Solo se pueden editar los datos administrativos.',status:409};
    for(const [k,v] of Object.entries(fields))next[keys[k as Field]]=v;
+   if(Object.keys(fields).some(k=>['documento','cups','procedimiento'].includes(k))){
+    const conflict=await patientConflict?.(tx,next);
+    if(conflict)return {error:conflict,status:409};
+   }
   }
   next['ÚLTIMA ACTUALIZACIÓN WEB']=nowBog();next['USUARIO ÚLTIMO MOVIMIENTO']=s.user;
   await saveCasePayload(next,tx);

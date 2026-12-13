@@ -117,11 +117,11 @@
       const text=await readText(file);
       if(!current())return;
       if(!String(text).trim())throw Error('No se encontró texto legible.');
-      if(/\[\[QX_TABLA_FILA\]\]/.test(text)){err('Este archivo contiene una tabla de programación. Úsalo en Carga masiva.');return;}
+      if(/\[\[QX_TABLA_FILA\]\]/.test(text)){err('Selecciona una orden quirúrgica individual, no una tabla de programación.');return;}
       const groups=parse(text,file.name), report=review(text,groups.length===1?groups[0]:null,formatDate,formatTime);
       const docs=new Set(groups.map(g=>patientDocument(g.documento)).filter(Boolean));
       const names=new Set(groups.map(g=>normalize(g.paciente)).filter(Boolean));
-      if(report.multiple||docs.size>1||names.size>1){err('El archivo parece contener más de un paciente. Usa Carga masiva.');return;}
+      if(report.multiple||docs.size>1||names.size>1){err('El archivo parece contener más de un paciente. Selecciona una orden individual.');return;}
       const r=report.row;
       const docInput=modal.querySelector('#fDoc'),nameInput=modal.querySelector('#fPaciente');
       const mismatched=()=>Boolean(

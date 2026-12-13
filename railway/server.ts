@@ -1,3 +1,4 @@
+import {patientProcedureConflict,patientDuplicateIndex} from './patient-duplicate.ts';
 import {administrativeCaseRole,administrativeOrderInput,handleAdministrativeCases} from './administrative-cases.ts';
 import {demoDocumentStatus,demoNursingAccount,seedQxDemo} from './demo-seed.ts';
 import {pdfEditorSchema,handlePdfEditor} from './pdf-template-editor.ts';
@@ -153,6 +154,7 @@ const clinicalSchema=`
     last_seen_at timestamptz not null default now()
   );
   create index if not exists companion_push_case_idx on companion_push_subscriptions(case_id) where active=true;
+  ${patientDuplicateIndex}
 `;
 await sql.unsafe(clinicalSchema);
 await sql.unsafe(documentManagementSchema+pdfEditorSchema);
@@ -675,6 +677,10 @@ async function initSiteNamespace(raw:any,site:any,rooms?:string[]){
  await initApplicationSettings(adapted);
  if(rooms)await raw.unsafe("insert into qx_system_config(param,payload) values('QNO HABILITADOS',$1::jsonb)",[JSON.stringify({'PARÁMETRO':'QNO HABILITADOS','VALOR':JSON.stringify(rooms)})]);
 }
+// Case writes already hold the institution-level qx_sites transaction lock.
+async function patientConflict(db:any,p:any){
+ return patientProcedureConflict(db,localSite.getStore()?.all||[{namespace:DB_SCHEMA}],p);
+}
 async function crossConflict(_db:any,item:any){
  const ctx=localSite.getStore();if(!ctx?.raw)return null;
  return crossSiteConflict(ctx.raw,ctx.all,ctx.site,item,mapCase);
@@ -1002,7 +1008,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  async function dispatch(){
  if(url.pathname==='/api/administrative-cases'){
   if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
-  return handleAdministrativeCases(req,url,{sql,s,permissions,hasPermission,json,permissionDenied,audit,body,mapCase,saveCasePayload,outbox,nowBog});
+  return handleAdministrativeCases(req,url,{sql,s,permissions,hasPermission,json,permissionDenied,audit,body,mapCase,saveCasePayload,outbox,nowBog,patientConflict});
  }
  if(url.pathname==='/api/pdf-templates'){if(!sameAuthOrigin(req,url))return json({error:'Origen no autorizado.'},403);return handlePdfEditor(req,url,{sql,s,json,audit});}
  async function selectedChief(input:any){
@@ -1059,7 +1065,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
 
  if(url.pathname==='/api/programming/transfer'&&req.method==='POST'){
   if(!hasPermission(permissions,'PROGRAMACION_EDITAR'))return permissionDenied('PROGRAMACION_EDITAR');
-  const ctx=localSite.getStore();return await transferCase(req,url,{...ctx,root:DB_SCHEMA,account,s,json,body,mapCase,nowBog,notifyLogisticsChange});
+  const ctx=localSite.getStore();return await transferCase(req,url,{...ctx,root:DB_SCHEMA,account,s,json,body,mapCase,nowBog,notifyLogisticsChange,duplicate:patientConflict});
  }
  if(url.pathname.startsWith('/api/specialists/')){
   if(url.pathname==='/api/specialists/case-review'&&req.method==='POST'&&!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
@@ -1089,7 +1095,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   return json({format:{institution:f.institution,materialsPublishedDate:f.materialsPublishedDate||''}});
  }
  if(url.pathname.startsWith('/api/pharmacy/'))return await handlePharmacy(req,url,{sql,s,permissions,hasPermission,json,body,audit,signatureResolver:resolveProfileSignature});
- if(url.pathname.startsWith('/api/programming/'))return await handleProgrammingWorkspace(req,url,{sql,s,permissions,hasPermission,permissionDenied,json,body,readSystemConfig,writeSystemConfig,operationalConfig,mapCase,outbox,audit,nowBog,randomUUID,notifyLogisticsChange,registrySql:localSite.getStore()?.raw||institutionDb,registryTable:ident(DB_SCHEMA)+'.qx_program_patient',userTable:ident(DB_SCHEMA)+'.qx_users',site:activeSite(),across:crossConflict});
+ if(url.pathname.startsWith('/api/programming/'))return await handleProgrammingWorkspace(req,url,{sql,s,permissions,hasPermission,permissionDenied,json,body,readSystemConfig,writeSystemConfig,operationalConfig,mapCase,outbox,audit,nowBog,randomUUID,notifyLogisticsChange,registrySql:localSite.getStore()?.raw||institutionDb,registryTable:ident(DB_SCHEMA)+'.qx_program_patient',userTable:ident(DB_SCHEMA)+'.qx_users',site:activeSite(),across:crossConflict,duplicate:patientConflict});
  if(url.pathname==='/api/pasp/operated-cases'&&req.method==='GET'){if(DATA_MODE!=='SIMULATED')return json({error:'El módulo PASP está disponible solo con datos SIMULADOS en esta fase.'},503);if(!hasPermission(permissions,'CUIDADOS_POSTOP')&&!hasPermission(permissions,'PASP_LLAMADAS_REGISTRAR'))return permissionDenied('CUIDADOS_POSTOP');const rows=(await casesFor(url.searchParams.get('date')||'')).filter(p=>p.operado);return json({ok:true,rows,sourceKind:'SIMULADO'});}
  if(url.pathname==='/api/prophylaxis-rules'){if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);const response=await handleProphylaxisConfiguration(req,url,{sql,session:s,json});if(response)return response;}
  if(['/api/application-settings','/api/indicator-definitions'].includes(url.pathname)){const response=await handleApplicationSettings(req,url,{sql,session:s,json});if(response)return response;}
@@ -1432,6 +1438,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
     const conflict=await schedulingConflict(db,mapCase,mapCase(p),hit.case_id)||await crossConflict(db,mapCase(p));
     if(conflict)return {error:conflict,status:409};
    }
+   const duplicate=await patientConflict(db,p);if(duplicate)return {error:duplicate,status:409};
    const requirementsVersion=requirements===undefined?undefined:await saveCaseRequirements(db,hit.case_id,expected,requirements,nowBog(),s.user||'');
    if(requirementsVersion===null)return {error:'Los requerimientos cambiaron. Vuelve a abrir la ficha.',status:409};
    await saveCasePayload(p,db);
@@ -1464,12 +1471,15 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   const support=validateSurgicalSupport(b),printFields=validateProgramPrintFields(b),appointment=validateProgrammingAppointment(b);
   const error=support.error||printFields.error||appointment.error;if(error)return json({error},400);
   const stamp=nowBog(),id='QX-P-'+randomUUID(),p={...support.payload,...printFields.payload,'ID CASO':id,'FECHA CIRUGÍA':'','HORA PROGRAMADA':'','SALA / QNO':'','ESTADO ACTUAL':'PENDIENTE PROGRAMACIÓN','DOCUMENTO':document,'PACIENTE':name.toUpperCase(),'CUPS':cups,'PROCEDIMIENTO':procedure.toUpperCase(),'TELÉFONO':String(b.telefono||'').trim().slice(0,40),'EDAD':String(b.edad||'').slice(0,8),'SEXO':String(b.sexo||'').slice(0,24),'ESPECIALIDAD':String(b.especialidad||'').trim().slice(0,120),'ESPECIALISTA':String(b.especialista||'').trim().slice(0,160),'TIPO DE ATENCIÓN':String(b.tipoAtencion||'').slice(0,120),'CAMA / UBICACIÓN PROGRAMADA':String(b.cama||'').slice(0,120),'FECHA CITA POP':appointment.fechaCitaPop,'HORA CITA POP':appointment.horaCitaPop,'UVR':String(b.uvr||'').slice(0,30),'TIEMPO QX ESTIMADO (MIN)':String(b.tiempoQx||'').slice(0,30),'RECURSOS / ALERTAS PREQUIRÚRGICAS':String(b.recursos||'').slice(0,600),'OBSERVACIONES':String(b.observaciones||'').slice(0,2000),'FUENTE DE PROGRAMACIÓN':'RAILWAY',...(limited?{'OBSERVACIÓN ADMINISTRATIVA':b.notaAdministrativa||''}:{}),'ÚLTIMA ACTUALIZACIÓN WEB':stamp,'USUARIO ÚLTIMO MOVIMIENTO':s.user};
-  await sql.begin(async tx=>{
+  const duplicate=await sql.begin(async tx=>{
+   const conflict=await patientConflict(tx,p);if(conflict)return conflict;
    await saveCasePayload(p,tx);
    if(requirements?.length)await saveCaseRequirements(tx,id,0,requirements,stamp,s.user||'');
    await tx.unsafe("insert into qx_program_pending(case_id,prior_day,prior_time,prior_room,reason,pending_at) values($1,'','','','Ingreso sin programación',$2)",[id,stamp]);
    await (localSite.getStore()?.raw||tx).unsafe('insert into '+ident(DB_SCHEMA)+'.qx_program_patient(document,name,phone,sex) values($1,$2,$3,$4) on conflict(document) do nothing',[document,p['PACIENTE'],p['TELÉFONO'],p['SEXO']]);
+   return null;
   });
+  if(duplicate)return json({error:duplicate},409);
   await outbox('PACIENTE',id,'CREAR',p);await audit(s,'INGRESAR PENDIENTE','PROGRAMACIÓN',id,'Sin hora ni quirófano asignados');
   return json({ok:true,id,pending:true,case:limited?undefined:mapCase(p),requirementsVersion:requirements===undefined?undefined:requirements.length?1:0},201);
  }const support=validateSurgicalSupport(b);if(support.error)return json({error:support.error},400);const printFields=validateProgramPrintFields(b);if(printFields.error)return json({error:printFields.error},400);const appointment=validateProgrammingAppointment(b);if(appointment.error)return json({error:appointment.error},400);const pcfg=await operationalConfig();if(b.qno&&!pcfg.qnos.includes(String(b.qno).trim().toUpperCase()))return json({error:"QNO no habilitado."},400);if(!b.fecha||!b.hora||!b.documento||!b.paciente||!b.procedimiento)return json({error:"Fecha, hora, documento, paciente y procedimiento son obligatorios."},400);if(!isProgramDay(String(b.fecha))||!Number.isFinite(programMinute(String(b.hora))))return json({error:"Fecha u hora de cirugía inválida."},400);const id="QX-"+String(b.fecha).replace(/-/g,"")+"-"+randomBytes(4).toString("hex").toUpperCase(),track="SEG-"+String(b.fecha).replace(/-/g,"")+"-"+randomBytes(3).toString("hex").toUpperCase(),token=await uniqueTrackingToken();const p={...support.payload,...printFields.payload,"ID CASO":id,"FECHA CIRUGÍA":safeDate(b.fecha),"HORA PROGRAMADA":String(b.hora).slice(0,5),"DOCUMENTO":String(b.documento).trim(),"TELÉFONO":String(b.telefono||"").trim(),"PACIENTE":String(b.paciente).trim().toUpperCase(),"EDAD":b.edad||"","SEXO":b.sexo||"","PROCEDIMIENTO":String(b.procedimiento).trim().toUpperCase(),"ESPECIALIDAD":String(b.especialidad||"").trim().toUpperCase(),"ESPECIALISTA":String(b.especialista||"").trim().toUpperCase(),"SALA / QNO":String(b.qno||"").toUpperCase(),"ESTADO ACTUAL":"PROGRAMADO","OBSERVACIONES":b.observaciones||"","TIPO DE ATENCIÓN":b.tipoAtencion||"","CAMA / UBICACIÓN PROGRAMADA":b.cama||"","FECHA CITA POP":appointment.fechaCitaPop,"HORA CITA POP":appointment.horaCitaPop,"CUPS":b.cups||"","UVR":b.uvr||"","TIEMPO QX ESTIMADO (MIN)":b.tiempoQx||"","RECURSOS / ALERTAS PREQUIRÚRGICAS":b.recursos||"","CÓDIGO SEGUIMIENTO":track,"TOKEN SEGUIMIENTO":token,"CREADO SEGUIMIENTO":nowBog(),"FUENTE DE PROGRAMACIÓN":"RAILWAY","ÚLTIMA ACTUALIZACIÓN WEB":nowBog()};const conflict=await sql.begin(async tx=>{
@@ -1480,7 +1490,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  const assignment=await resolveScheduledSurgeon(db,mapCase(p));
  if(assignment.error)return assignment.error;
  if(assignment.slot){p["ESPECIALISTA"]=assignment.slot.specialist;p["ESPECIALIDAD"]=assignment.slot.specialty||p["ESPECIALIDAD"];}
- const reason=await schedulingConflict(db,mapCase,mapCase(p))||await crossConflict(db,mapCase(p));if(reason)return reason;
+ const reason=await patientConflict(db,p)||await schedulingConflict(db,mapCase,mapCase(p))||await crossConflict(db,mapCase(p));if(reason)return reason;
  await saveCasePayload(p,db);
  if(requirements?.length)await saveCaseRequirements(db,id,0,requirements,nowBog(),s.user||'');
  await (localSite.getStore()?.raw||db).unsafe('insert into '+ident(DB_SCHEMA)+'.qx_program_patient(document,name,phone,sex) values($1,$2,$3,$4) on conflict(document) do nothing',[p['DOCUMENTO'],p['PACIENTE'],p['TELÉFONO'],String(p['SEXO'])]);

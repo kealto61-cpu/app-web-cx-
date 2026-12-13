@@ -1,7 +1,8 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 require('../public/approved-formats.js');
-const {approvedSupply}=require('../public/programming-materials.js');
+require('../public/programming-materials.js');
+ const {approvedSupply}=globalThis.QxProgramMaterials;
 require('../public/programming-indicators.js');
 const {program,malla}=globalThis.QxApprovedFormats;
 const date='2026-12-14',month=date.slice(0,7);
@@ -44,7 +45,7 @@ test('FR-CE-006 agrupa 12 franjas por quirófano y conserva clínica y anestesia
  const rows=[
   {date:day,room,specialist:'Cirujano',specialty:'Urología',start:'07:15',end:'08:45'},
   {date:day,room,specialist:'Anestesista A',specialty:'Anestesiología',start:'07:00',end:'07:45'},
-  {date:day,room,specialist:'Anestesista B',specialty:'Anestesiología',start:'07:45',end:'08:15'}
+  {id:'FICT-ANESTESIA-B',date:day,room,specialist:'Anestesista B',specialty:'Anestesiología',start:'07:45',end:'08:15'}
  ];
  const m=malla({rows,month:feb,view:'consolidated',rooms:[room,'QNO 2']});
  const grid=m.sections[0].rows;
@@ -56,5 +57,5 @@ test('FR-CE-006 agrupa 12 franjas por quirófano y conserva clínica y anestesia
  assert.equal(cover.range,'07:15–08:45');
  assert.equal(cover.pending,false);
  assert.equal(partial.pending,true);
- assert.deepEqual(partial.anesthesia,[{name:'Anestesista B',range:'07:45–08:15'}]);
+ assert.deepEqual(partial.anesthesia,[{name:'Anestesista B',range:'07:45–08:15',slotId:'FICT-ANESTESIA-B'}]);
 });

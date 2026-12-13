@@ -58,6 +58,7 @@ export async function transferCase(req:Request,url:URL,d:any){
   const [old]=await raw.unsafe('select pending_at from '+source+'.qx_program_pending where case_id=$1',[id]);
   if(old?.pending_at!==b.pendingAt)return json({error:'El pendiente cambió. Actualice antes de trasladarlo.'},409);
  }else if(c.fecha!==b.originalDate||c.hora!==b.originalTime||c.qno!==b.originalRoom)return json({error:'El programa cambió. Actualice antes de trasladar.'},409);
+ const duplicate=await d.duplicate?.(raw,p);if(duplicate)return json({error:duplicate},409);
  const qualified={unsafe:(q:string,args:any[])=>raw.unsafe(q.replace(/\b(qx_cases|qx_program_slot)\b/g,to+'.$1'),args)};
  const proposed={...c,fecha:date,hora:time,qno:room};
  const assignment=await resolveScheduledSurgeon(qualified,proposed);

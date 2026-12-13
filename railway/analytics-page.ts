@@ -15,20 +15,12 @@ export function analyticsPage(source:string) {
   <nav id="qxAnalyticsTabs" class="qx-analytics-menu" aria-label="Módulos de indicadores">
    <button type="button" class="panel qx-analytics-card" data-qx-analytics="pasp" aria-controls="qxAnalyticsPasp"><b>Seguimiento postoperatorio</b><small>Contactos, seguimiento y trazabilidad.</small></button>
    <button type="button" class="panel qx-analytics-card" data-qx-analytics="mci" aria-controls="indicatorMciDetails"><b>MCI</b><small>Metas, cumplimiento y evolución.</small></button>
-   <button type="button" class="panel qx-analytics-card" data-qx-analytics="kpi" aria-controls="indicatorKpiDetails"><b>KPI</b><small>Realización y productividad quirúrgica.</small></button>
-   <button type="button" class="panel qx-analytics-card" data-qx-analytics="specialty" aria-controls="qxAnalyticsSpecialty"><b>Por especialidad</b><small>Actividad y realización por especialidad.</small></button>
+   <button type="button" class="panel qx-analytics-card" data-qx-analytics="kpi" aria-controls="indicatorKpiDetails"><b>KPI por especialidad</b><small>Realización, cancelaciones, tiempos y productividad quirúrgica.</small></button>
    <button type="button" class="panel qx-analytics-card" data-qx-analytics="cancelaciones" aria-controls="qxAnalyticsCancel"><b>Cancelaciones</b><small>Tasas, cantidades y motivos.</small></button>
   </nav>
   <details id="qxIndicatorExecutive" class="panel" hidden><summary>Exportar informe mensual</summary><div id="programmingIndicators"></div></details>
  </div>
  <div id="qxAnalyticsPasp" data-qx-panel="pasp" hidden></div>
- <section id="qxAnalyticsSpecialty" class="panel" data-qx-panel="specialty" hidden>
-  <div class="qx-catalog-heading"><h3>Indicadores por especialidad</h3><button id="qxSpecialtyRefresh" type="button" class="btn soft sm">Actualizar</button></div>
-  <div class="program-tabbar"><label class="field">Periodo<select id="qxSpecialtyPeriod"><option value="MES">Mes de la fecha seleccionada</option><option value="DIA">Solo la fecha seleccionada</option></select></label>
-   <label class="field">Especialidad<input type="search" id="qxSpecialtyFilter" placeholder="Buscar especialidad"></label></div>
-  <p id="qxSpecialtyStatus" role="status" aria-live="polite"></p>
-  <div class="table-wrap" tabindex="0"><table><thead><tr><th>Especialidad</th><th>Programadas brutas</th><th>Canceladas</th><th>Netas</th><th>Realizadas</th><th>Tasa de realización</th><th>Tasa de cancelación</th></tr></thead><tbody id="qxSpecialtyRows"></tbody></table></div>
- </section>
  ${cancellationPanelHtml}`);
  only('<details id="indicatorKpiDetails" class="panel">','<details id="indicatorKpiDetails" class="panel" data-qx-panel="kpi" hidden>');
  only('<details id="indicatorMciDetails" class="panel">','<details id="indicatorMciDetails" class="panel" data-qx-panel="mci" hidden>');
@@ -41,7 +33,7 @@ export function analyticsPage(source:string) {
  only('$("indicatorMciDetails").addEventListener("toggle",refreshIndicatorDetails);','');
  only('),refreshIndicatorDetails()]);}',')]);}');
  only("const first=visible.find(b=>b.dataset.view===QxSites.savedView())||visible[0];",
-  "const saved=QxSites.savedView();const first=visible.find(b=>b.dataset.view===(saved==='cancelaciones'?'indicadores':saved))||visible[0];");
+  "const saved=QxSites.savedView();const first=visible.find(b=>b.dataset.view===(['cancelaciones','kpi','specialty','especialidades'].includes(saved)?'indicadores':saved))||visible[0];");
  only('function returnToLogin(message){','function returnToLogin(message){window.QxAnalyticsTabs?.clear();');
  return page.replace(/<\/body>\s*<\/html>\s*$/i,'<script src="/analytics-tabs.js"></script></body></html>');
 }

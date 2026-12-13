@@ -1,4 +1,6 @@
-# App Web CX · despliegue independiente
+# Sistema Integral de Gestión Quirúrgica · despliegue independiente
+
+**Empieza con la guía del paquete y datos ficticios.** Compose arranca en modo SIMULATED por defecto y publica solo en el equipo servidor. La configuración productiva que sigue se usa únicamente tras aprobación institucional.
 
 Esta es la versión autónoma de la aplicación. No requiere Google Apps Script ni Railway. El frontend y la API se sirven desde el mismo contenedor y los datos operativos se almacenan en PostgreSQL.
 
@@ -33,7 +35,7 @@ docker compose up -d --build
 curl http://localhost:3000/health
 ```
 
-La respuesta debe incluir `"ok":true`, `"dataMode":"PRODUCTION"` y el esquema configurado.
+La respuesta debe incluir `"ok":true`, el modo elegido (`SIMULATED` en el ensayo) y el esquema configurado.
 
 ## Despliegue en un hosting Docker
 
@@ -100,4 +102,4 @@ El esquema se conserva. Realice un backup de PostgreSQL antes de actualizaciones
 - `/?follow=1`: portal público de acompañantes.
 - La autenticación, permisos y administración de roles se realizan en la propia aplicación.
 
-Versión de despliegue: **6.0.0 standalone**.
+Versión de despliegue: **6.0.0 standalone, revisión de entrega 2026.12.12-r1**.
