@@ -42,10 +42,8 @@ if (!["localhost","127.0.0.1"].includes(base.hostname)) throw Error("Use solo la
     await page.fill("#lp",process.env.DEMO_ADMIN_PIN||"PruebaQx26");
     await page.click("#lb");
     await page.waitForSelector("#login",{state:"hidden"});
-    const program=page.locator('[data-view="programacion"]');
-    if(!await program.isVisible())await page.locator("#qxNavToggle").click();
-    await program.click();
-    await page.locator("#newPatient").click();
+    await page.goto(new URL('/?view=programacion&registro=1',page.url()).toString(),{waitUntil:'domcontentloaded'});
+    await page.locator("#programRegistryPage #newPatient").click();
     const date=await page.locator("#fFecha").inputValue();
     await page.setInputFiles("#patientFiles",{name:"orden-ficticia.pdf",mimeType:"application/pdf",buffer:Buffer.from(fixtures.pdf)});
     const apply=page.getByRole("button",{name:"Aplicar campos seleccionados"});

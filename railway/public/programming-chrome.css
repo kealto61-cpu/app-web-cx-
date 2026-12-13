@@ -285,7 +285,7 @@
 #login.qx-public-identity:has(.qx360-wordmark) .auth-brand-pane{background:linear-gradient(155deg,#102a43,#163b50)}
 #login.qx-public-identity:has(.qx360-wordmark) .auth-brand-pane::before{width:350px;height:350px;top:-185px;left:-196px;border:1px solid #86e4de52;background:none}
 #login.qx-public-identity:has(.qx360-wordmark) .auth-brand-pane::after{background:#089c9c3d}
-.qx360-wordmark,.qx360-mobile-mark{font-family:system-ui,sans-serif;font-weight:850;letter-spacing:-.045em;white-space:nowrap}
+.qx360-wordmark,.qx360-mobile-mark{font-family:inherit;font-weight:850;letter-spacing:-.045em;white-space:nowrap}
 .qx360-wordmark{position:relative;z-index:1;align-self:flex-start;color:var(--qx360-white);font-size:clamp(32px,4vw,55px);line-height:1;margin-bottom:23px;border-inline-start:4px solid var(--qx360-teal);padding-inline-start:11px}
 #login.qx-public-identity:has(.qx360-wordmark) .auth-brand-pane h2{color:var(--qx360-white);font-size:clamp(24px,3vw,34px);max-width:15ch;line-height:1.15}
 #login.qx-public-identity:has(.qx360-wordmark) .auth-brand-pane .auth-kicker{color:#a7f1eb;letter-spacing:.07em}
@@ -396,3 +396,14 @@ body.companion-public-mode{
 }
 #view-acompanantes :is(.tracking-copy p,.care-search-hint,.kicker,.muted){color:var(--companion-text)}
 #view-acompanantes .companion-admin th{background:var(--companion-panel);color:var(--companion-text)}
+
+/* Shared institutional type for forms, overlays and tables. Print templates keep their own scale. */
+body{font-family:var(--qx-ui-font,system-ui,-apple-system,"Segoe UI",Arial,sans-serif)}
+:where(dialog,.modal,.panel,.view) :where(input,select,textarea,button){font-family:inherit}
+:where(dialog,.modal) :where(h2,h3){font-size:var(--qx-ui-heading,19px);line-height:1.25}
+:where(dialog,.modal) :where(label,input,select,textarea,button){font-size:var(--qx-ui-body,13px)}
+#patientModal .formgrid>.field>label,#patientModal .formgrid>.field>span,#patientModal .qx-case-requirement label{line-height:1.25;font-size:var(--qx-ui-body,13px);font-weight:650}
+#patientModal :is(.formgrid,.qx-case-requirement,.qx-proc-row) :is(input:not([type=checkbox]):not([type=hidden]),select){min-height:38px;line-height:1.25;font-size:var(--qx-ui-body,13px)}
+#patientModal .qx-case-requirement button{min-height:38px}
+#patientModal .qx-patient-notes{grid-column:1/-1}
+#patientModal .qx-patient-notes textarea{display:block;width:100%;min-height:84px;resize:vertical}

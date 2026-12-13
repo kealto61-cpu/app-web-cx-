@@ -193,12 +193,25 @@ async function casesFor(date){const d=safeDate(date);const r=await sql.unsafe("s
 async function operationalPublication(db,day){
  const [row]=await db.unsafe('select revision,snapshot from qx_program_publication where day=$1 order by revision desc limit 1',[day]);
  const entries=Array.isArray(row?.snapshot?.rows)?row.snapshot.rows:[];
- return {revision:row?.revision??null,cases:new Map(entries.filter(x=>x?.id&&x.estado!=='CANCELADO').map(x=>[x.id,x]))};
+ const approvedDocuments=row?.snapshot?.approvedDocuments;
+ const cases=new Map(entries.filter(x=>x?.id&&x.estado!=='CANCELADO').map(x=>[x.id,
+   approvedDocuments&&Object.hasOwn(approvedDocuments,x.id)?{...x,documento:approvedDocuments[x.id]}:x]));
+ return {revision:row?.revision??null,cases};
+}
+function matchesOperationalEssentials(row,published){
+ const compare=(value)=>norm(value).replace(/\s+/g,' ');
+ // Legacy snapshots can omit a column. Compare every captured field, including
+ // an explicitly captured empty value; do not invent historical values.
+ if(['documento','paciente','cups','procedimiento','lateralidad'].some(k=>
+   Object.hasOwn(published,k)&&compare(row[k])!==compare(published[k])))return false;
+ if(!Array.isArray(published.procedimientosAdicionales))return true;
+ const procedures=(items)=>items.map(i=>['cups','procedimiento','lateralidad'].map(k=>compare(i?.[k])));
+ return JSON.stringify(procedures(row.procedimientosAdicionales||[]))===JSON.stringify(procedures(published.procedimientosAdicionales));
 }
 function inOperationalPublication(row,publication){
  const item=publication.cases.get(row.id);
  return Boolean(item&&item.fecha===row.fecha&&String(item.hora||'').slice(0,5)===String(row.hora||'').slice(0,5)&&norm(item.qno)===norm(row.qno)&&
-   (!item.tiempoQx||!row.tiempoQx||Number(item.tiempoQx)===Number(row.tiempoQx)));
+   (!item.tiempoQx||!row.tiempoQx||Number(item.tiempoQx)===Number(row.tiempoQx))&&matchesOperationalEssentials(row,item));
 }
 function operationalRows(rows){return rows.filter(row=>row.estado!=='PENDIENTE PROGRAMACIÓN'&&(row.estado!=='PROGRAMADO'||row.operationalPublished===true))}
 function metrics(rows){const m={total:rows.length,programado:0,preparacion:0,quirofano:0,recuperacion:0,finalizados:0,cancelados:0,operados:0};rows.forEach(r=>{if(r.estado==="PROGRAMADO")m.programado++;if(r.estado==="PREPARACIÓN")m.preparacion++;if(r.estado==="QUIRÓFANO")m.quirofano++;if(r.estado==="RECUPERACIÓN")m.recuperacion++;if(["ALTA","HOSPITALIZACIÓN"].includes(r.estado)||["ALTA","HOSPITALIZACIÓN"].includes(norm(r.destino)))m.finalizados++;if(r.estado==="CANCELADO")m.cancelados++;if(r.operado)m.operados++});return m}
@@ -220,7 +233,12 @@ async function updateCase(s,id,patch,action,expectedState=''){
    if(!hit)throw Object.assign(Error('Paciente no encontrado.'),{status:404});
    const row=mapCase(hit.payload);
    if(row.estado!==expectedState)throw Object.assign(Error('El caso cambió. Actualiza el tablero.'),{status:409});
-   if(row.estado==='PROGRAMADO'&&!inOperationalPublication(row,await operationalPublication(db,row.fecha)))throw Object.assign(Error('El caso no figura en el programa publicado con ese horario y quirófano.'),{status:409});
+   const starting=row.estado==='PROGRAMADO',enteringQno=row.estado==='PREPARACIÓN'&&patch["ESTADO ACTUAL"]==='QUIRÓFANO';
+   if(starting||enteringQno){
+    const publication=await operationalPublication(db,row.fecha),item=publication.cases.get(row.id);
+    if(item&&!matchesOperationalEssentials(row,item))throw Object.assign(Error('La identidad o el procedimiento no coincide con el programa publicado. Verifica el caso y publica una nueva revisión.'),{status:409});
+    if(starting&&!inOperationalPublication(row,publication))throw Object.assign(Error('El caso no figura en el programa publicado con ese horario y quirófano.'),{status:409});
+   }
    return apply(db,hit.payload);
   });
  }else{

@@ -19,13 +19,12 @@
  const confirmWorking=(id,fn)=>async()=>{let b=$(id);if(b.disabled)return;b.disabled=true;try{await fn()}catch(e){status(e.message,'error')}finally{b.disabled=false}};
  function permissions(){
   document.querySelectorAll('[data-program-edit]').forEach(x=>x.hidden=!canEdit());
-  $('newPatient').hidden=mode==='published';
   $('programRegistryBtn').hidden=!canEdit();
   $('programRegistryBtn').href=registryUrl();
   $('programTemplateGrid').hidden=!format.gridTemplate;
   const day=$('date').value;
   $('programPublish').hidden=!canEdit()||mode!=='agenda';
-  $('newPatient').hidden=mode!=='agenda';
+  $('newPatient').hidden=!canEdit()||mode!=='registry';
   $('programPrintMenu').hidden=!['agenda','published'].includes(mode)||(mode==='published'&&!published?.publication);
  }
  function dateMonth(){return $('date').value.slice(0,7)}
@@ -407,5 +406,5 @@
   refresh();
  }
  let currentSession=null;
- window.QxProgrammingWorkspace={mount,refresh,showPending:()=>window.location.assign(registryUrl()),reloadGrid:loadGrid,clear(){clear();currentSession=null},enter(s){refresh();if(currentSession!==s){currentSession=s;readFormat();if(registryView()&&canEdit())openRegistry();else switchPanel('agenda')}else if(mode==='published'&&published?.publication?.date!==$('date').value){loadPublished()}}};
+ window.QxProgrammingWorkspace={mount,refresh,showPending:()=>window.location.assign(registryUrl()),reloadRegistry:()=>mode==='registry'?loadPending():undefined,reloadGrid:loadGrid,clear(){clear();currentSession=null},enter(s){refresh();if(currentSession!==s){currentSession=s;readFormat();if(registryView()&&canEdit())openRegistry();else switchPanel('agenda')}else if(mode==='published'&&published?.publication?.date!==$('date').value){loadPublished()}}};
 })();

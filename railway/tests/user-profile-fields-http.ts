@@ -42,11 +42,12 @@ try{
  assert.ok((await engine.query("select 1 from qx_audit_log where payload->>'ACCIÓN'='REGISTRAR FIRMA DE PERFIL'")).rows.length);
  assert.equal((await api('users/update',{id:created.body.id,document:'00129485',profileSignature:null})).status,200);
  assert.equal((await api('users')).body.rows.find(r=>r.usuario==='demo.admin').hasProfileSignature,false);
- const identity={'PARÁMETRO':'IDENTIDAD PROGRAMACION','VALOR':JSON.stringify({name:'Clínica Aurora'})};
- await engine.query('insert into qx_system_config(param,payload,updated_at) values($1,$2::jsonb,now()) on conflict(param) do update set payload=excluded.payload',['IDENTIDAD PROGRAMACION',JSON.stringify(identity)]);
- const medicalFirst=await api('users',{...specialist,usuario:'demo.doctor.first',firstAccess:true,lastFour:'9999',pin:''});
+ // Enrollment now gives a random temporary PIN instead of deriving one from identity/document.
+ const medicalFirst=await api('users',{...specialist,usuario:'demo.doctor.first',firstAccess:true,pin:''});
  assert.equal(medicalFirst.status,200);
- assert.equal(medicalFirst.body.firstAccess.temporary,'clinicaaurora0008');
+ assert.match(medicalFirst.body.firstAccess.temporary,/^[A-Za-z0-9_-]{16}$/);
+ assert.equal(medicalFirst.body.firstAccess.activation,undefined);
+ assert.ok(medicalFirst.body.firstAccess.expiresAt>Date.now());
  const helper={usuario:'demo.aux',nombre:'Auxiliar de prueba',rol:'AUXILIAR_ENFERMERIA',pin:'DemoAxis74'};
  assert.equal((await api('users',{...helper,profileSignature:png})).status,400);
  assert.equal((await api('users',helper)).status,200);

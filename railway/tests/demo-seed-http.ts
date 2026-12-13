@@ -4,6 +4,7 @@ import {mock} from 'bun:test';
 import {PGlite} from '@electric-sql/pglite';
 import {pgliteAdapter} from './pglite-adapter';
 import {sealSecret} from '../auth-security';
+import {demoPatients} from '../demo-fixtures';
 const engine=new PGlite();
 mock.module('postgres',()=>({default:(_url,options)=>{
  const a=pgliteAdapter(engine),ready=options?.connection?.search_path?engine.exec('set search_path=qx_simulation'):Promise.resolve();
@@ -34,7 +35,7 @@ try{
  const statusRoute='/api/simulation/synthetic-documents';
  const check=await go(statusRoute);
  assert.equal(check.status,200,JSON.stringify(check.body));
- assert.deepEqual([check.body.agenda,check.body.published,check.body.attachments,check.body.verified],[6,6,1,8]);
+ assert.deepEqual([check.body.agenda,check.body.published,check.body.attachments,check.body.verified],[6,6,3,8]);
  const old=r.body.access.find(x=>x.role==='central'),db=pgliteAdapter(engine);
  const [record]=await db.unsafe('select user_id,payload from qx_users where username=$1',[old.user]);
  record.payload['DOCUMENTO PERFIL CIFRADO']=sealSecret('FICT-legado-no-numerico',pepper,record.user_id+'|PROFILE_DOCUMENT');
@@ -54,6 +55,17 @@ try{
  }
  const publish=await go('/api/programming/publication?date='+r.body.summary.published);
  assert.equal(publish.body.publication.rows.length,6);assert.equal(new Set(publish.body.publication.rows.map(x=>x.qno)).size,3);
+ const dbFixtures=await db.unsafe("select payload from qx_cases where document like $1",['FICT-'+r.body.summary.run+'-%']);
+ assert.equal(dbFixtures.length,8);
+ for(const person of demoPatients){
+  const hit=dbFixtures.find(x=>String(x.payload.PACIENTE).startsWith(person.name.toUpperCase()+' · FICTICIO'));
+  assert(hit,person.name);
+  assert.equal(String(hit.payload.EDAD),String(person.age));
+  assert.equal(hit.payload.SEXO,person.sex);
+  assert.match(hit.payload['TELÉFONO'],/^0{9}[1-8]$/);
+  assert.equal(hit.payload['ASEGURADOR PROGRAMADO'],'Aseguradora ficticia');
+ }
+
  const program=r.body.access.find(x=>x.role==='programacion');
  assert.equal((await go('/api/login',{user:program.user,pin:program.pin},'programacion')).status,200);
  const nextCase=publish.body.publication.rows.at(-1).id;
@@ -93,6 +105,6 @@ try{
   assert.equal((await go('/api/login',{user:u.usuario,pin:'Ab3!z#'},'nonadmin')).status,200);
  }
 
- console.log('PASS · 3 quirófanos, 3 especialistas, 6 casos publicados, 2 por programar, 6 postulaciones, cancelación y tres bandejas.');
+ console.log('PASS · 3 quirófanos, 3 especialistas, 6 casos publicados, 2 por programar, datos ficticios completos, 3 casos con PDF e imagen, 6 postulaciones y tres bandejas.');
  process.exit(0);
 }catch(error){console.error(error);process.exit(1);}
