@@ -171,12 +171,15 @@ export async function enrichProgramPrint(db:any,rows:any[]){
  if(!rows.length)return rows;
  const [day]=rows,rooms=await db.unsafe('select room,specialist,specialty,start_time,end_time from qx_program_slot where day=$1',[day.fecha]);
  const requests=await db.unsafe('select case_id,items from qx_program_material_request where case_id=any($1::text[])',[rows.map(x=>x.id)]);
- const tags=new Map(requests.map((r:any)=>[r.case_id,(Array.isArray(r.items)?r.items:[]).filter((i:any)=>i.type==='Insumo'||i.type==='Material').map((i:any)=>i.description).filter(Boolean).join(' · ')]));
+ const tags=new Map<any,any>(requests.map((r:any)=>[r.case_id,Array.isArray(r.items)?r.items:[]]));
+ const describe=(items:any[],kinds:string[])=>items.filter(i=>kinds.includes(i.type)).map(i=>i.description).filter(Boolean).join(' · ');
+ const combine=(a:string,b:string)=>[...new Set([a,b].filter(Boolean))].join(' · ');
  return rows.map(c=>{
   const start=programMinute(c.hora),end=start+Math.max(1,Number(c.tiempoQx)||1);
-  const assigned=rooms.find((r:any)=>r.room===c.qno&&isAnesthesia(r.specialty)&&programMinute(r.start_time)<=start&&programMinute(r.end_time)>=end);
+  const covering=rooms.filter((r:any)=>upper(r.room)===upper(String(c.qno||''))&&isAnesthesia(r.specialty)&&programMinute(r.start_time)<=start&&programMinute(r.end_time)>=end);
+  const assigned=covering.length===1?covering[0]:null;
   const surgeon=!c.especialista&&!c.operado&&c.estado==='PROGRAMADO'?surgeonFromSlots(rooms,c).slot:null;
-  return {...c,especialista:c.especialista||surgeon?.specialist||'',especialidad:c.especialidad||surgeon?.specialty||'',insumos:c.insumos||tags.get(c.id)||'',anestesiologo:c.anestesiologo||assigned?.specialist||''};
+  return {...c,especialista:c.especialista||surgeon?.specialist||'',especialidad:c.especialidad||surgeon?.specialty||'',insumos:combine(c.insumos,describe(tags.get(c.id)||[],['Insumo','Material','Medicamento'])),equipos:combine(c.equipos,describe(tags.get(c.id)||[],['Equipo','Soporte'])),anestesiologo:assigned?.specialist||''};
  });
 }
 export async function schedulingConflict(db:any,mapCase:any,item:any,except='') {
@@ -195,6 +198,30 @@ export async function schedulingConflict(db:any,mapCase:any,item:any,except='') 
  const surgical=reservations.filter((r:any)=>!isAnesthesia(r.specialty));
  if(surgical.length&&!surgical.some((r:any)=>insensitive(r.specialist)===insensitive(item.especialista)&&programMinute(r.start_time)<=start&&programMinute(r.end_time)>=end))return 'El caso no cabe en un bloque del especialista para esa sala.';
  return null;
+}
+export function normalizeCaseRequirements(raw:any){
+ if(!Array.isArray(raw)||raw.length>30)return null;
+ const items=raw.map((r:any)=>{
+   const type=bounded(r?.type,30),equipment=type==='Equipo';
+   return {type,description:bounded(r?.description,180),specification:equipment?'':bounded(r?.specification,220),
+    quantity:equipment?'':Number(r?.quantity),unit:equipment?'':bounded(r?.unit,30)||'unidad',
+    destination:bounded(r?.destination,40)||(equipment?'Central de Esterilización':'')};
+  });
+  if(items.some((r:any)=>!['Equipo','Instrumental','Material','Insumo','Medicamento','Soporte'].includes(r.type)||!r.description||!['Farmacia','Compras','Central de Esterilización'].includes(r.destination)||(r.type!=='Equipo'&&(!Number.isFinite(r.quantity)||r.quantity<=0||r.quantity>100000))))return null;
+ return items;
+}
+export async function saveCaseRequirements(db:any,id:string,version:number,items:any[],at:string,actor:string){
+ const [old]=await db.unsafe('select version from qx_program_material_request where case_id=$1',[id]);
+ if((old?.version??0)!==version)return null;
+ if(!old&&!items.length)return 0;
+ const next=version+1;
+ await db.unsafe('insert into qx_program_material_request(case_id,version,items,updated_at,updated_by) values($1,$2,$3::jsonb,$4,$5) on conflict(case_id) do update set version=excluded.version,items=excluded.items,updated_at=excluded.updated_at,updated_by=excluded.updated_by',[id,next,JSON.stringify(items),at,actor]);
+ return next;
+}
+export function optionalDuration(raw:any){
+ if(raw===undefined||raw===null||raw==='')return '';
+ const v=String(raw);
+ return /^\d{1,4}$/.test(v)&&Number(v)>=1&&Number(v)<=1440?String(Number(v)):null;
 }
 export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
  const {sql,s,permissions,hasPermission,permissionDenied,json,body,readSystemConfig,operationalConfig,mapCase,outbox,audit,nowBog,randomUUID}=d;
@@ -403,21 +430,14 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   if(req.method!=='POST')return json({error:'Método no permitido.'},405);
   const b=await body(req),id=bounded(b?.id,128),version=b?.expectedVersion;
   if(!id||!Number.isSafeInteger(version)||version<0||!Array.isArray(b.items)||b.items.length>30)return json({error:'Revise el caso y registre máximo 30 requerimientos.'},400);
-  const items=b.items.map((r:any)=>{
-   const type=bounded(r?.type,30),equipment=type==='Equipo';
-   return {type,description:bounded(r?.description,180),specification:equipment?'':bounded(r?.specification,220),
-    quantity:equipment?'':Number(r?.quantity),unit:equipment?'':bounded(r?.unit,30)||'unidad',
-    destination:bounded(r?.destination,40)||(equipment?'Central de Esterilización':'')};
-  });
-  if(items.some((r:any)=>!['Equipo','Instrumental','Material','Insumo','Medicamento','Soporte'].includes(r.type)||!r.description||!['Farmacia','Compras','Central de Esterilización'].includes(r.destination)||(r.type!=='Equipo'&&(!Number.isFinite(r.quantity)||r.quantity<=0||r.quantity>100000))))return json({error:'Complete el nombre y el destino. Materiales, insumos y medicamentos requieren cantidad.',},400);
+  const items=normalizeCaseRequirements(b.items);
+  if(!items)return json({error:'Complete el nombre, la cantidad cuando corresponda y el destino del requerimiento.'},400);
   const result:any=await sql.begin(async(tx:any)=>{
    // Lock the referenced case so two edits, or an edit and a withdrawal, serialize.
    const c=await tx.unsafe('select case_id from qx_cases where case_id=$1 for update',[id]);
    if(!c.length)return {status:404,error:'Caso no encontrado.'};
-   const old=await tx.unsafe('select version from qx_program_material_request where case_id=$1',[id]);
-   if((old[0]?.version??0)!==version)return {status:409,error:'Otro usuario modificó los requerimientos. Vuelva a abrirlos.'};
-   const next=version+1;
-   await tx.unsafe('insert into qx_program_material_request(case_id,version,items,updated_at,updated_by) values($1,$2,$3::jsonb,$4,$5) on conflict(case_id) do update set version=excluded.version,items=excluded.items,updated_at=excluded.updated_at,updated_by=excluded.updated_by',[id,next,JSON.stringify(items),nowBog(),s.user||'']);
+   const next=await saveCaseRequirements(tx,id,version,items,nowBog(),s.user||'');
+   if(next===null)return {status:409,error:'Otro usuario modificó los requerimientos. Vuelva a abrirlos.'};
    return {version:next};
   });
   if(result.error)return json({error:result.error},result.status);
@@ -439,7 +459,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
     q.payload->>'TELÉFONO' as "telefono",q.payload->>'EDAD' as "edad",q.payload->>'SEXO' as "sexo",
     q.payload->>'ESTADO ACTUAL' as "estado",q.payload->>'SALA / QNO' as "qno",
     q.surgery_date as fecha,q.surgery_time as hora,
-    p.prior_day as "priorDate",p.prior_time as "priorTime",p.prior_room as "priorRoom",p.reason,p.pending_at as "pendingAt"
+    q.payload->>'TIEMPO QX ESTIMADO (MIN)' as "tiempoQx",p.prior_day as "priorDate",p.prior_time as "priorTime",p.prior_room as "priorRoom",p.reason,p.pending_at as "pendingAt"
     from qx_cases q left join qx_program_pending p on p.case_id=q.case_id
     where q.document<>'' and coalesce(q.payload->>'PACIENTE','')<>''
       and ($1='all' or $1='pending' and q.surgery_date='' and q.payload->>'ESTADO ACTUAL'=$2
@@ -457,7 +477,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   const page=Math.max(0,Math.min(10000,Number.parseInt(url.searchParams.get('page')||'0',10)||0));
   const list=await sql.unsafe(`select q.case_id as "id", q.document as "documento",q.procedure_name as "procedimiento",
     q.payload->>'PACIENTE' as "paciente",q.payload->>'CUPS' as "cups",q.payload->>'ESPECIALISTA' as "especialista",
-    p.prior_day as "priorDate",p.prior_time as "priorTime",p.prior_room as "priorRoom",p.reason,p.pending_at as "pendingAt"
+    q.payload->>'TIEMPO QX ESTIMADO (MIN)' as "tiempoQx",p.prior_day as "priorDate",p.prior_time as "priorTime",p.prior_room as "priorRoom",p.reason,p.pending_at as "pendingAt"
     from qx_program_pending p join qx_cases q on q.case_id=p.case_id
     where q.surgery_date='' and q.payload->>'ESTADO ACTUAL'=$1
     and position($2 in translate(upper(coalesce(q.procedure_name,'')),'ÁÉÍÓÚÜÑ','AEIOUUN'))>0
@@ -490,6 +510,8 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   const restoring=p==='restore';
   const b=await body(req),id=bounded(b.id,128),day=bounded(b.date,16),time=bounded(b.time,8),room=upper(bounded(b.room,40));
   if(!id||!isProgramDay(day)||!Number.isFinite(programMinute(time)))return json({error:'Seleccione una fecha y hora válidas.'},400);
+  const requestedDuration=optionalDuration(b.tiempoQx);
+  if(requestedDuration===null||(Object.hasOwn(b,'tiempoQx')&&!requestedDuration))return json({error:'Indique una duración válida para programar el caso.'},400);
   if(!room||!(await operationalConfig()).qnos.includes(room))return json({error:'Seleccione un quirófano habilitado.'},400);
   const result:any=await sql.begin(async(tx:any)=>{
     await tx.unsafe('lock table qx_cases in share row exclusive mode');
@@ -501,7 +523,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
      const pending=await tx.unsafe('select pending_at from qx_program_pending where case_id=$1',[id]);
      if(!pending.length||pending[0].pending_at!==b.pendingAt)return {status:409,error:'El pendiente cambió. Actualice la lista.'};
     }else if(current.fecha!==b.originalDate||current.hora!==b.originalTime||current.qno!==b.originalRoom)return {status:409,error:'El caso cambió. Actualice la agenda y vuelva a intentar.'};
-    const changed={...current,fecha:day,hora:time,qno:room};
+    const changed={...current,fecha:day,hora:time,qno:room,tiempoQx:requestedDuration||current.tiempoQx};
     {
      await tx.unsafe('lock table qx_program_slot in share mode');
      const assignment=await resolveScheduledSurgeon(tx,changed);
@@ -510,7 +532,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
     }
     const conflict=await schedulingConflict(tx,mapCase,changed,id)||await d.across?.(tx,changed);
     if(conflict)return {status:409,error:conflict};
-    const next={...payload,...admissionFields(day,time),'FECHA CIRUGÍA':day,'HORA PROGRAMADA':time,'SALA / QNO':room,'ESPECIALISTA':changed.especialista,'ESPECIALIDAD':changed.especialidad,'ESTADO ACTUAL':gridState,'ÚLTIMA ACTUALIZACIÓN WEB':nowBog(),'USUARIO ÚLTIMO MOVIMIENTO':s.user};
+    const next={...payload,...admissionFields(day,time),'FECHA CIRUGÍA':day,'HORA PROGRAMADA':time,'SALA / QNO':room,'TIEMPO QX ESTIMADO (MIN)':changed.tiempoQx||'','ESPECIALISTA':changed.especialista,'ESPECIALIDAD':changed.especialidad,'ESTADO ACTUAL':gridState,'ÚLTIMA ACTUALIZACIÓN WEB':nowBog(),'USUARIO ÚLTIMO MOVIMIENTO':s.user};
     await tx.unsafe('update qx_cases set surgery_date=$2,surgery_time=$3,payload=$4::jsonb,updated_at=now() where case_id=$1',[id,day,time,JSON.stringify(next)]);
     if(restoring)await tx.unsafe('delete from qx_program_pending where case_id=$1',[id]);
    await d.notifyLogisticsChange?.(tx,id,payload,next,'REPROGRAMADA');

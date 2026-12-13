@@ -129,3 +129,25 @@ test('calendario mensual: muestra tramos ocupados sin datos privados y envía ho
  expect((await call(admin,'decision',{id:sent.data.requests[0].id,action:'approve',room:'QNO 1'})).status).toBe(200);
  expect((await availability(a,'2027-01')).data.requests.map((r:any)=>r.status)).toEqual(['APROBADA','PENDIENTE']);
 });
+test('bandeja muestra solo salas que cubren toda la solicitud y explica cambios de disponibilidad',async()=>{
+ const day='2026-12-30';
+ await open(day,'QNO 1','07:00','13:00');
+ await open(day,'QNO 2','07:00','09:00');
+ const request=await post(a,day,'08:00','10:00');
+ expect(request.status).toBe(201);
+ const id=request.data.id;
+ const inbox=async()=> (await availability(admin)).data.requests.find((r:any)=>r.id===id);
+ expect(await inbox()).toMatchObject({eligibleRooms:['QNO 1'],approvalIssue:''});
+ expect((await availability(a)).data.requests.find((r:any)=>r.id===id).eligibleRooms).toBeUndefined();
+ const stale=await call(admin,'decision',{id,action:'approve',room:'QNO 2'});
+ expect(stale.status).toBe(409);
+ expect(stale.data.error).toContain('QNO 1');
+ await sql.unsafe('insert into qx_cases values($1,$2::jsonb)',[day,JSON.stringify({fecha:day,hora:'09:30',tiempoQx:15,estado:'PROGRAMADO',qno:'QNO 1'})]);
+ expect(await inbox()).toMatchObject({eligibleRooms:[],approvalIssue:expect.stringContaining('ocupados')});
+ const rejectedRoom=await call(admin,'decision',{id,action:'approve',room:'QNO 1'});
+ expect(rejectedRoom.status).toBe(409);
+ expect(rejectedRoom.data.error).toContain('ocupados');
+ const config=(await availability(admin)).data.slots.find((r:any)=>r.date===day&&r.room==='QNO 1');
+ expect((await call(admin,'offers',{id:config.id,action:'close'})).status).toBe(200);
+ expect(await inbox()).toMatchObject({eligibleRooms:[],approvalIssue:expect.stringContaining('No hay una franja abierta')});
+});

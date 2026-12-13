@@ -180,6 +180,7 @@
   const dest=$('moveSite').value,cur=window.QxSites?.siteId(),other=dest&&dest!==cur,k=++moveRead;
   const p=$('programMoveModal')._record;
   $('moveSiteReasonField').hidden=!other;
+  $('qxMoveDuration').hidden=other||!p?.pendingAt;
   if(!other){
    $('moveRoom').innerHTML=select('Seleccione quirófano',hooks.rooms(),String(p?.qno||p?.priorRoom||'').toUpperCase());return;
   }
@@ -198,6 +199,7 @@
   const sites=window.QxSites?.sites()||[];
   $('moveSiteField').hidden=sites.length<2;
   $('moveSite').replaceChildren(...(window.QxSites?.options(sites,window.QxSites.siteId())||[]));
+  const d=Number(p.tiempoQx)||0;set('moveDurationHours',d?Math.floor(d/60):'');set('moveDurationMinutes',d?d%60:'');
   set('moveSiteReason','');moveRooms();
   hooks.open('programMoveModal');
  }
@@ -376,7 +378,13 @@
   $('programMoveSave').onclick=confirmWorking('programMoveSave',async()=>{
    const p=$('programMoveModal')._record;if(!p)return;
    const target=$('moveSite').value,transfer=target&&target!==window.QxSites?.siteId();
-   const res=await post(transfer?'transfer':p.pendingAt?'restore':'move',{id:p.id,pendingAt:p.pendingAt,originalDate:p.fecha,originalTime:p.hora,originalRoom:p.qno,date:$('moveDate').value,time:$('moveHour').value,room:$('moveRoom').value,target,reason:$('moveSiteReason').value});
+   let duration={};
+   if(p.pendingAt&&!transfer){
+    const h=$('moveDurationHours'),m=$('moveDurationMinutes'),total=Number(h.value)*60+Number(m.value);
+    if(!h.validity.valid||!m.validity.valid||!Number.isInteger(total)||total<1||total>1440)throw Error('Indica la duración de la cirugía en horas y minutos.');
+    duration={tiempoQx:total};
+   }
+   const res=await post(transfer?'transfer':p.pendingAt?'restore':'move',{...duration,id:p.id,pendingAt:p.pendingAt,originalDate:p.fecha,originalTime:p.hora,originalRoom:p.qno,date:$('moveDate').value,time:$('moveHour').value,room:$('moveRoom').value,target,reason:$('moveSiteReason').value});
    hooks.close('programMoveModal');
    if(!transfer)set('date',$('moveDate').value);
    if(mode==='registry')await loadPending();else{switchPanel('agenda');await hooks.reload();}status(transfer?'Caso trasladado a '+res.site.name+'.':p.pendingAt?'Pendiente programado.':'Caso reprogramado.');

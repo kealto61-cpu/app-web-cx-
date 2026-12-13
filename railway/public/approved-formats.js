@@ -178,7 +178,7 @@
   tbl.append(thead,body);page.append(tbl);
   if(!section.rows.length)page.append(e('p','Sin asignaciones para este mes.'));
  }
- const fields={horaIngreso:'fHoraIngreso',anestesia:'fAnestesia',anestesiologo:'fAnestesiologo',asegurador:'fAsegurador',lateralidad:'fLateralidad',insumos:'fInsumos'};
+ const fields={horaIngreso:'fHoraIngreso',anestesia:'fAnestesia',asegurador:'fAsegurador',lateralidad:'fLateralidad'};
  const el=id=>document.getElementById(id);
  function extraField(initial={}){
   const list=el('fProcedimientosAdicionales');if(list.children.length>=15)return;
@@ -194,13 +194,76 @@
   return result;
  }
  function fillFields(row){
+  fillDuration(row.tiempoQx);
   for(const [key,id] of Object.entries(fields))el(id).value=row[key]??'';
   el('fProcedimientosAdicionales').replaceChildren();
   for(const initial of row.procedimientosAdicionales||[])extraField(initial);
  }
+ let reqEpoch=0,reqVersion=0;
+ function addRequirement(item={}){
+  const target=el('fCaseRequirements');if(target.children.length>=30){el('fRequirementStatus').textContent='Máximo 30 requerimientos.';return;}
+  const row=e('div','','qx-case-requirement');
+  const field=(key,label,options)=>{
+   const wrap=e('label',label),input=e(options?'select':'input');
+   input.dataset.qxRequirement=key;input.setAttribute('aria-label',label);
+   for(const value of options||[]){const option=e('option',value);option.value=value;input.append(option);}
+   input.value=item[key]??(key==='type'?'Equipo':key==='quantity'?'1':key==='destination'?'Central de Esterilización':'');
+   wrap.append(input);row.append(wrap);return input;
+  };
+  const types=['Equipo','Insumo','Material','Medicamento','Soporte'];
+  if(item.type==='Instrumental')types.push('Instrumental');
+  const type=field('type','Tipo de requerimiento',types),name=field('description','Nombre del requerimiento');
+  name.maxLength=180;name.placeholder='Ej. torre de video o malla 2 × 2';
+  const quantity=field('quantity','Cantidad');quantity.type='number';quantity.min='0.01';quantity.max='100000';quantity.step='any';
+  const route=field('destination','Destino',['Central de Esterilización','Farmacia','Compras']);
+  const toggle=()=>{const one=type.value==='Equipo';quantity.parentElement.hidden=one;quantity.disabled=one;if(!one&&!quantity.value)quantity.value='1';};
+  type.onchange=()=>{route.value=type.value==='Equipo'?'Central de Esterilización':'Farmacia';toggle();};
+  const remove=e('button','Quitar','btn soft sm');remove.type='button';remove.onclick=()=>row.remove();row.append(remove);
+  row.previousFields={unit:item.unit||'unidad',specification:item.specification||''};target.append(row);toggle();
+ }
+ function confirmRequirementVersion(version){if(Number.isInteger(version))reqVersion=version;}
+ async function loadPatientRequirements(id,api){
+  const serial=++reqEpoch,display=el('fCaseRequirements'),status=el('fRequirementStatus'),add=el('fAddRequirement');
+  display.replaceChildren();add.disabled=false;status.textContent='';reqVersion=id?null:0;
+  if(!id)return;
+  add.disabled=true;status.textContent='Cargando requerimientos…';
+  try{
+   const response=await api('/api/programming/materials?id='+encodeURIComponent(id));
+   if(serial!==reqEpoch)return;
+   confirmRequirementVersion(response.version);
+   response.items.forEach(addRequirement);status.textContent='';add.disabled=false;
+  }catch(error){if(serial===reqEpoch)status.textContent=error.message||'No se pudieron cargar los requerimientos.';}
+ }
+ function patientRequirements(){
+  if(reqVersion===null)throw Error('Espera a que carguen los requerimientos o vuelve a abrir la ficha.');
+  const items=[...el('fCaseRequirements').children].map(row=>{
+   const item=Object.fromEntries([...row.querySelectorAll('[data-qx-requirement]')].map(i=>[i.dataset.qxRequirement,i.value]));
+   item.description=item.description.trim();
+   if(!item.description)throw Error('Escribe el nombre de cada requerimiento o quita la fila vacía.');
+   if(item.type==='Equipo'){delete item.quantity;return item;}
+   if(!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0||Number(item.quantity)>100000)throw Error('Escribe una cantidad válida para cada insumo.');
+   return {...item,...row.previousFields};
+  });
+  return {requirements:items,requirementsVersion:reqVersion};
+ }
+ function fillDuration(raw){
+  const total=Number(raw);
+  if(!Number.isInteger(total)||total<1||total>1440){el('fTiempo').value='';el('fDurationHours').value='';el('fDurationMinutes').value='';return;}
+  el('fTiempo').value=String(total);el('fDurationHours').value=String(Math.floor(total/60));el('fDurationMinutes').value=String(total%60);
+ }
+ function duration(required=false){
+  const h=el('fDurationHours'),m=el('fDurationMinutes'),hour=Number(h.value),minute=Number(m.value),total=hour*60+minute;
+  const valid=h.validity.valid&&m.validity.valid&&Number.isInteger(hour)&&Number.isInteger(minute)&&total>=1&&total<=1440;
+  if(!valid&&required){if(!h.validity.valid)h.reportValidity();else if(!m.validity.valid)m.reportValidity();else h.focus();throw Error('Indica la duración de la cirugía en horas y minutos.');}
+  el('fTiempo').value=valid?String(total):'';
+  return el('fTiempo').value;
+ }
  function mountFields(){
   el('fAddProcedimiento').onclick=()=>extraField();
+  el('fAddRequirement').onclick=()=>addRequirement();
+  el('fDurationHours').oninput=el('fDurationMinutes').oninput=()=>duration();
+  el('fTiempo').oninput=()=>fillDuration(el('fTiempo').value);
  }
 
- globalThis.QxApprovedFormats={program,malla,isAnesthesia,programPages,renderProgram,renderRoster,readFields,fillFields,mountFields};
+ globalThis.QxApprovedFormats={program,malla,isAnesthesia,programPages,renderProgram,renderRoster,readFields,fillFields,mountFields,duration,patientRequirements,loadPatientRequirements,confirmRequirementVersion};
 })();

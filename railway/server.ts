@@ -31,7 +31,7 @@ import postgres from "postgres";
 import {initPasp,handlePasp} from "./pasp.ts";
 import {searchCare} from "./care-search.ts";
 import {initApplicationSettings,readApplicationSettings,handleApplicationSettings,handleProphylaxisConfiguration} from "./settings.ts";
-import {admissionFields,programmingSchema,handleProgrammingWorkspace,enrichProgramPrint,resolveScheduledSurgeon,schedulingConflict,isProgramDay,programMinute,programDefaults,identityDefaults,normalizeProgrammingIdentity} from "./programming-workspace.ts";
+import {admissionFields,programmingSchema,handleProgrammingWorkspace,enrichProgramPrint,resolveScheduledSurgeon,schedulingConflict,normalizeCaseRequirements,saveCaseRequirements,optionalDuration,isProgramDay,programMinute,programDefaults,identityDefaults,normalizeProgrammingIdentity} from "./programming-workspace.ts";
 import {validateProgrammingAppointment,validateSurgicalSupport,validateProgramPrintFields,supportColumns} from "./programming.ts";
 import {createReports} from "./reports.ts";
 import {resolveSurgeryNurses,surgicalNurseSnapshot} from "./nursing-productivity.ts";
@@ -1255,24 +1255,48 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   const notice=await autoNotifyCompanion(s,b.id,d);if(notice)c=notice;return json(c);
  }
  if(url.pathname==="/api/patient/update"&&req.method==="POST"){if(!hasPermission(permissions,"PROGRAMACION_EDITAR"))return permissionDenied("PROGRAMACION_EDITAR");
-   const b=await body(req),ucfg=await operationalConfig();if(b.qno&&!ucfg.qnos.includes(String(b.qno).trim().toUpperCase()))return json({error:"QNO no habilitado."},400);const hit=await findCase(b.id);if(!hit)return json({error:"Paciente no encontrado."},404);
-   const p=Object.assign({},hit.payload);const appointment=validateProgrammingAppointment({fechaCitaPop:b.fechaCitaPop??p["FECHA CITA POP"],horaCitaPop:b.horaCitaPop??p["HORA CITA POP"]});if(appointment.error)return json({error:appointment.error},400);
+   const b=await body(req),ucfg=await operationalConfig();delete b.anestesiologo;if(b.qno&&!ucfg.qnos.includes(String(b.qno).trim().toUpperCase()))return json({error:"QNO no habilitado."},400);const duration=optionalDuration(b.tiempoQx),requirements=Object.hasOwn(b,'requirements')?normalizeCaseRequirements(b.requirements):undefined,expected=b.requirementsVersion;
+   if(duration===null||(Object.hasOwn(b,'tiempoQx')&&!duration))return json({error:'Indique una duración entre 1 minuto y 24 horas.'},400);
+   if(requirements===null||(requirements!==undefined&&(!Number.isSafeInteger(expected)||expected<0)))return json({error:'Revise los requerimientos del caso.'},400);
+   const result=await sql.begin(async db=>{
+   if(duration){await db.unsafe('lock table qx_cases in share row exclusive mode');await db.unsafe('lock table qx_program_slot in share mode');}
+   const hit=(await db.unsafe('select case_id,payload from qx_cases where case_id=$1 for update',[String(b.id||'')]))[0];
+   if(!hit)return {error:'Paciente no encontrado.',status:404};
+   const p=Object.assign({},hit.payload);const appointment=validateProgrammingAppointment({fechaCitaPop:b.fechaCitaPop??p["FECHA CITA POP"],horaCitaPop:b.horaCitaPop??p["HORA CITA POP"]});if(appointment.error)return {error:appointment.error,status:400};
    const mapping={
     fecha:"FECHA CIRUGÍA",hora:"HORA PROGRAMADA",documento:"DOCUMENTO",telefono:"TELÉFONO",paciente:"PACIENTE",edad:"EDAD",sexo:"SEXO",cups:"CUPS",
     procedimiento:"PROCEDIMIENTO",especialidad:"ESPECIALIDAD",especialista:"ESPECIALISTA",qno:"SALA / QNO",tipoAtencion:"TIPO DE ATENCIÓN",
     cama:"CAMA / UBICACIÓN PROGRAMADA",fechaCitaPop:"FECHA CITA POP",horaCitaPop:"HORA CITA POP",uvr:"UVR",tiempoQx:"TIEMPO QX ESTIMADO (MIN)",recursos:"RECURSOS / ALERTAS PREQUIRÚRGICAS",observaciones:"OBSERVACIONES"
    };
-   if(["fecha","hora","qno"].some(k=>Object.hasOwn(b,k)&&norm(b[k])!==norm(p[mapping[k]])))return json({error:"Use Reprogramar para cambiar la fecha, hora o quirófano."},409);
+   if(["fecha","hora","qno"].some(k=>Object.hasOwn(b,k)&&norm(b[k])!==norm(p[mapping[k]])))return {error:"Use Reprogramar para cambiar la fecha, hora o quirófano.",status:409};
    Object.entries(mapping).forEach(([k,h])=>{if(Object.prototype.hasOwnProperty.call(b,k))p[h]=String(b[k]??"").trim()});
-   const support=validateSurgicalSupport(b,p);if(support.error)return json({error:support.error},400);Object.assign(p,support.payload);const printFields=validateProgramPrintFields(b,p);if(printFields.error)return json({error:printFields.error},400);Object.assign(p,printFields.payload);
+   const support=validateSurgicalSupport(b,p);if(support.error)return {error:support.error,status:400};Object.assign(p,support.payload);const printFields=validateProgramPrintFields(b,p);if(printFields.error)return {error:printFields.error,status:400};Object.assign(p,printFields.payload);
    const stillPending=String(p["ESTADO ACTUAL"]||"").toUpperCase()==="PENDIENTE PROGRAMACIÓN";
-   if((!stillPending&&(!p["FECHA CIRUGÍA"]||!p["HORA PROGRAMADA"]))||!p["DOCUMENTO"]||!p["PACIENTE"]||!p["PROCEDIMIENTO"])return json({error:"Fecha, hora, documento, paciente y procedimiento son obligatorios."},400);
+   if((!stillPending&&(!p["FECHA CIRUGÍA"]||!p["HORA PROGRAMADA"]))||!p["DOCUMENTO"]||!p["PACIENTE"]||!p["PROCEDIMIENTO"])return {error:"Fecha, hora, documento, paciente y procedimiento son obligatorios.",status:400};
    p["FECHA CIRUGÍA"]=stillPending?"":safeDate(p["FECHA CIRUGÍA"]);p["PACIENTE"]=String(p["PACIENTE"]).toUpperCase();p["PROCEDIMIENTO"]=String(p["PROCEDIMIENTO"]).toUpperCase();p["ESPECIALIDAD"]=String(p["ESPECIALIDAD"]||"").toUpperCase();p["ESPECIALISTA"]=String(p["ESPECIALISTA"]||"").toUpperCase();p["SALA / QNO"]=String(p["SALA / QNO"]||"").toUpperCase();p["ÚLTIMA ACTUALIZACIÓN WEB"]=nowBog();p["USUARIO ÚLTIMO MOVIMIENTO"]=s.user;
-   await saveCasePayload(p);
+   if(duration&&!stillPending&&duration!==String(hit.payload['TIEMPO QX ESTIMADO (MIN)']||'')){
+    if(!['PROGRAMADO','PREPARACIÓN'].includes(String(p['ESTADO ACTUAL'])))return {error:'No se puede modificar la duración de este caso en su estado actual.',status:409};
+    const scheduled=mapCase(p),assignment=await resolveScheduledSurgeon(db,scheduled);
+    if(assignment.error)return {error:assignment.error,status:409};
+    if(assignment.slot){p.ESPECIALISTA=assignment.slot.specialist;p.ESPECIALIDAD=assignment.slot.specialty||p.ESPECIALIDAD;}
+    const conflict=await schedulingConflict(db,mapCase,mapCase(p),hit.case_id)||await crossConflict(db,mapCase(p));
+    if(conflict)return {error:conflict,status:409};
+   }
+   const requirementsVersion=requirements===undefined?undefined:await saveCaseRequirements(db,hit.case_id,expected,requirements,nowBog(),s.user||'');
+   if(requirementsVersion===null)return {error:'Los requerimientos cambiaron. Vuelve a abrir la ficha.',status:409};
+   await saveCasePayload(p,db);
+   return {p,requirementsVersion};
+   });
+   if(result.error)return json({error:result.error},result.status);
+   const p=result.p;
    await outbox("PACIENTE",String(p["ID CASO"]||""),"EDITAR",p);await audit(s,"EDITAR PACIENTE","PROGRAMACIÓN",String(p["ID CASO"]||""),"Actualización desde Programación");
-   return json({ok:true,case:mapCase(p)});
+   const adjusted=mapCase(p);const [item]=adjusted.fecha?await enrichProgramPrint(sql,[adjusted]):[adjusted];
+   return json({ok:true,case:item,requirementsVersion:result.requirementsVersion});
  }
- if(url.pathname==="/api/patient"&&req.method==="POST"){if(!hasPermission(permissions,"PROGRAMACION_EDITAR"))return permissionDenied("PROGRAMACION_EDITAR");const b=await body(req);if(b.pending===true){
+ if(url.pathname==="/api/patient"&&req.method==="POST"){if(!hasPermission(permissions,"PROGRAMACION_EDITAR"))return permissionDenied("PROGRAMACION_EDITAR");const b=await body(req),duration=optionalDuration(b.tiempoQx),requirements=Object.hasOwn(b,'requirements')?normalizeCaseRequirements(b.requirements):undefined;delete b.anestesiologo;
+ if(duration===null||(Object.hasOwn(b,'requirements')&&!b.pending&&!duration))return json({error:'Indique una duración entre 1 minuto y 24 horas.'},400);
+ if(requirements===null)return json({error:'Revise los requerimientos del caso.'},400);
+ if(b.pending===true){
   if([b.fecha,b.hora,b.qno,b.horaIngreso].some(x=>String(x??'').trim()))return json({error:'Programa la fecha, hora y quirófano desde Pendientes.'},400);
   const document=String(b.documento||'').trim(),name=String(b.paciente||'').trim(),procedure=String(b.procedimiento||'').trim(),cups=normalizedCups(b.cups);
   if(!document||document.length>64||!name||name.length>160||!procedure||procedure.length>200||!cups)return json({error:'Completa documento, paciente, CUPS y procedimiento.'},400);
@@ -1281,11 +1305,12 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   const stamp=nowBog(),id='QX-P-'+randomUUID(),p={...support.payload,...printFields.payload,'ID CASO':id,'FECHA CIRUGÍA':'','HORA PROGRAMADA':'','SALA / QNO':'','ESTADO ACTUAL':'PENDIENTE PROGRAMACIÓN','DOCUMENTO':document,'PACIENTE':name.toUpperCase(),'CUPS':cups,'PROCEDIMIENTO':procedure.toUpperCase(),'TELÉFONO':String(b.telefono||'').trim().slice(0,40),'EDAD':String(b.edad||'').slice(0,8),'SEXO':String(b.sexo||'').slice(0,24),'ESPECIALIDAD':String(b.especialidad||'').trim().slice(0,120),'ESPECIALISTA':String(b.especialista||'').trim().slice(0,160),'TIPO DE ATENCIÓN':String(b.tipoAtencion||'').slice(0,120),'CAMA / UBICACIÓN PROGRAMADA':String(b.cama||'').slice(0,120),'FECHA CITA POP':appointment.fechaCitaPop,'HORA CITA POP':appointment.horaCitaPop,'UVR':String(b.uvr||'').slice(0,30),'TIEMPO QX ESTIMADO (MIN)':String(b.tiempoQx||'').slice(0,30),'RECURSOS / ALERTAS PREQUIRÚRGICAS':String(b.recursos||'').slice(0,600),'OBSERVACIONES':String(b.observaciones||'').slice(0,2000),'FUENTE DE PROGRAMACIÓN':'RAILWAY','ÚLTIMA ACTUALIZACIÓN WEB':stamp,'USUARIO ÚLTIMO MOVIMIENTO':s.user};
   await sql.begin(async tx=>{
    await saveCasePayload(p,tx);
+   if(requirements?.length)await saveCaseRequirements(tx,id,0,requirements,stamp,s.user||'');
    await tx.unsafe("insert into qx_program_pending(case_id,prior_day,prior_time,prior_room,reason,pending_at) values($1,'','','','Ingreso sin programación',$2)",[id,stamp]);
    await (localSite.getStore()?.raw||tx).unsafe('insert into '+ident(DB_SCHEMA)+'.qx_program_patient(document,name,phone,sex) values($1,$2,$3,$4) on conflict(document) do nothing',[document,p['PACIENTE'],p['TELÉFONO'],p['SEXO']]);
   });
   await outbox('PACIENTE',id,'CREAR',p);await audit(s,'INGRESAR PENDIENTE','PROGRAMACIÓN',id,'Sin hora ni quirófano asignados');
-  return json({ok:true,id,pending:true,case:mapCase(p)},201);
+  return json({ok:true,id,pending:true,case:mapCase(p),requirementsVersion:requirements===undefined?undefined:requirements.length?1:0},201);
  }const support=validateSurgicalSupport(b);if(support.error)return json({error:support.error},400);const printFields=validateProgramPrintFields(b);if(printFields.error)return json({error:printFields.error},400);const appointment=validateProgrammingAppointment(b);if(appointment.error)return json({error:appointment.error},400);const pcfg=await operationalConfig();if(b.qno&&!pcfg.qnos.includes(String(b.qno).trim().toUpperCase()))return json({error:"QNO no habilitado."},400);if(!b.fecha||!b.hora||!b.documento||!b.paciente||!b.procedimiento)return json({error:"Fecha, hora, documento, paciente y procedimiento son obligatorios."},400);if(!isProgramDay(String(b.fecha))||!Number.isFinite(programMinute(String(b.hora))))return json({error:"Fecha u hora de cirugía inválida."},400);const id="QX-"+String(b.fecha).replace(/-/g,"")+"-"+randomBytes(4).toString("hex").toUpperCase(),track="SEG-"+String(b.fecha).replace(/-/g,"")+"-"+randomBytes(3).toString("hex").toUpperCase(),token=await uniqueTrackingToken();const p={...support.payload,...printFields.payload,"ID CASO":id,"FECHA CIRUGÍA":safeDate(b.fecha),"HORA PROGRAMADA":String(b.hora).slice(0,5),"DOCUMENTO":String(b.documento).trim(),"TELÉFONO":String(b.telefono||"").trim(),"PACIENTE":String(b.paciente).trim().toUpperCase(),"EDAD":b.edad||"","SEXO":b.sexo||"","PROCEDIMIENTO":String(b.procedimiento).trim().toUpperCase(),"ESPECIALIDAD":String(b.especialidad||"").trim().toUpperCase(),"ESPECIALISTA":String(b.especialista||"").trim().toUpperCase(),"SALA / QNO":String(b.qno||"").toUpperCase(),"ESTADO ACTUAL":"PROGRAMADO","OBSERVACIONES":b.observaciones||"","TIPO DE ATENCIÓN":b.tipoAtencion||"","CAMA / UBICACIÓN PROGRAMADA":b.cama||"","FECHA CITA POP":appointment.fechaCitaPop,"HORA CITA POP":appointment.horaCitaPop,"CUPS":b.cups||"","UVR":b.uvr||"","TIEMPO QX ESTIMADO (MIN)":b.tiempoQx||"","RECURSOS / ALERTAS PREQUIRÚRGICAS":b.recursos||"","CÓDIGO SEGUIMIENTO":track,"TOKEN SEGUIMIENTO":token,"CREADO SEGUIMIENTO":nowBog(),"FUENTE DE PROGRAMACIÓN":"RAILWAY","ÚLTIMA ACTUALIZACIÓN WEB":nowBog()};const conflict=await sql.begin(async tx=>{
  const db=tx as unknown as typeof sql;
  await db.unsafe("lock table qx_cases in share row exclusive mode");
@@ -1296,9 +1321,10 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  if(assignment.slot){p["ESPECIALISTA"]=assignment.slot.specialist;p["ESPECIALIDAD"]=assignment.slot.specialty||p["ESPECIALIDAD"];}
  const reason=await schedulingConflict(db,mapCase,mapCase(p))||await crossConflict(db,mapCase(p));if(reason)return reason;
  await saveCasePayload(p,db);
+ if(requirements?.length)await saveCaseRequirements(db,id,0,requirements,nowBog(),s.user||'');
  await (localSite.getStore()?.raw||db).unsafe('insert into '+ident(DB_SCHEMA)+'.qx_program_patient(document,name,phone,sex) values($1,$2,$3,$4) on conflict(document) do nothing',[p['DOCUMENTO'],p['PACIENTE'],p['TELÉFONO'],String(p['SEXO'])]);
  return null;
-});if(conflict)return json({error:conflict},409);await outbox("PACIENTE",id,"CREAR",p);await audit(s,"CREAR PACIENTE","PROGRAMACIÓN",id,"Nuevo paciente");const notice=await autoNotifyCompanion(s,id,"PROGRAMADO");return json({ok:true,id,trackingCode:track,case:notice||mapCase(p)})}
+});if(conflict)return json({error:conflict},409);await outbox("PACIENTE",id,"CREAR",p);await audit(s,"CREAR PACIENTE","PROGRAMACIÓN",id,"Nuevo paciente");const notice=await autoNotifyCompanion(s,id,"PROGRAMADO");const [item]=await enrichProgramPrint(sql,[notice||mapCase(p)]);return json({ok:true,id,trackingCode:track,case:item,requirementsVersion:requirements===undefined?undefined:requirements.length?1:0})}
  if(url.pathname==="/api/bulk"&&req.method==="POST")return json({error:"La carga masiva ya no está disponible. Programe cada caso en la agenda."},410);
  if(url.pathname==="/api/profilaxis-catalog"){
     if(!hasPermission(permissions,"PROFILAXIS_PREQX"))return permissionDenied("PROFILAXIS_PREQX");

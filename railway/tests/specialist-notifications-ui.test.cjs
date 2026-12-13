@@ -29,9 +29,9 @@ function fixture(){
  for(const id of ['qxSpecAssigned','qxSpecProgramRows']){const e=doc.createElement();e.id=id;}
  doc.getElementById('programMonth').value='2027-01';
  assert.equal(doc.getElementById('uService'),null); // Current account form has no Servicio control.
- const window={prompt:()=>'',confirm:()=>true};
+ const window={prompt:()=>{throw Error('Aprobar una cancelación no puede pedir motivo.');},confirm:()=>true};
  const calls=[],esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
- const r=(id,status,date,cancelStatus='')=>({id,date,status,cancelStatus,specialist:id,specialty:'Cirugía',start:'08:00',end:'10:00',room:'QNO 1'});
+ const r=(id,status,date,cancelStatus='')=>({id,date,status,cancelStatus,eligibleRooms:['QNO 1'],specialist:id,specialty:'Cirugía',start:'08:00',end:'10:00',room:'QNO 1'});
  const january=[r('Histórico','APROBADA','2027-01-10')];
  const february=[r('Solicitud nueva','PENDIENTE','2027-02-10'),r('Cancelación activa','APROBADA','2027-02-11','PENDIENTE'),r('Atendido','APROBADA','2027-02-12')];
  const march=[r('Solicitud marzo','PENDIENTE','2027-03-09')];

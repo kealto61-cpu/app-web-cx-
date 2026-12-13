@@ -96,7 +96,6 @@
  function renderInbox(){
     const result=managedResult;
     if(!result){$('qxSpecInbox').innerHTML=empty(4,'Cargando…');return;}
-    const selectRoom='<select aria-label="Quirófano para aprobar"><option value="">Selecciona quirófano</option>'+(result.rooms||[]).map(v=>'<option value="'+h.esc(v)+'">'+h.esc(v)+'</option>').join('')+'</select>';
     const btn=(r,action,label,kind='decision')=>'<button type="button" class="btn '+(action==='reject'?'soft ':'')+'sm" data-decision="'+action+'" data-kind="'+kind+'" data-id="'+safe(r,'id')+'">'+label+'</button>';
     const priority=r=>r.cancelStatus==='PENDIENTE'?0:r.status==='PENDIENTE'&&r.date>=result.today?1:2;
     const filter=$('qxSpecInboxFilter').value;
@@ -104,8 +103,11 @@
      .filter(r=>filter==='all'||(filter==='cancellation'?priority(r)===0:filter==='request'?priority(r)===1:priority(r)<2))
      .sort((a,b)=>priority(a)-priority(b));
     $('qxSpecInbox').innerHTML=prioritized.map(r=>{
+     const rooms=r.eligibleRooms||[];
+     const selectRoom='<select aria-label="Quirófano para aprobar">'+(rooms.length>1?'<option value="">Selecciona quirófano</option>':'')+rooms.map(v=>'<option value="'+h.esc(v)+'">'+h.esc(v)+'</option>').join('')+'</select>';
+     const approval=rooms.length?selectRoom+btn(r,'approve','Aprobar turno'):'<small>'+h.esc(r.approvalIssue||'No hay un quirófano disponible para este horario.')+'</small>';
      const actions=r.cancelStatus==='PENDIENTE'?btn(r,'approve','Aprobar cancelación','cancel-decision')+' '+btn(r,'reject','Rechazar cancelación','cancel-decision'):
-      r.status==='PENDIENTE'&&r.date>=result.today?selectRoom+btn(r,'approve','Aprobar turno')+' '+btn(r,'reject','Rechazar'):'—';
+      r.status==='PENDIENTE'&&r.date>=result.today?approval+' '+btn(r,'reject','Rechazar'):'—';
      return '<tr><td><b>'+safe(r,'specialist')+'</b><small>'+safe(r,'specialty')+'</small></td><td>'+h.esc(date(r.date))+(r.room?' · '+safe(r,'room'):'')+'<small>'+period(r)+'</small></td><td>'+pill(r.status)+cancellation(r)+
       [r.reason,r.cancelReason,r.cancelResponse].filter(Boolean).map(x=>'<small>'+h.esc(x)+'</small>').join('')+'</td><td><div class="qx-spec-row-actions">'+actions+'</div></td></tr>';
     }).join('')||empty(4,filter==='all'?'Sin solicitudes.':'No hay solicitudes para este filtro.');
@@ -293,8 +295,8 @@
    const {decision:action,id,kind}=button.dataset,room=button.closest('tr').querySelector('select')?.value;
    if(kind==='decision'&&action==='approve'&&!room){setText('qxSpecManageStatus','Selecciona el quirófano para aprobar el turno.');return;}
    let reason='';
-   if(action==='reject'||kind==='cancel-decision'){
-    const answer=window.prompt((action==='reject'?'Motivo del rechazo':'Observación de aprobación')+' (opcional):');
+   if(action==='reject'){
+    const answer=window.prompt('Motivo del rechazo (opcional):');
     if(answer===null)return;reason=answer.trim();
     if(reason.length>240){setText('qxSpecManageStatus','La observación admite hasta 240 caracteres.');return;}
    }

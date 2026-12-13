@@ -36,6 +36,18 @@ function available(offer:any,busy:any[],name:string,today:string,now:string,isAn
  if(window.start>=window.end)return [];
  return freeFragments(window,busy.filter(b=>b.day===offer.day&&((normalize(b.room)===normalize(offer.room)&&Boolean(b.anesthesia)===isAnesthesia)||(name&&normalize(b.specialist)===normalize(name)))));
 }
+function approvalOptions(day:string,start:string,end:string,name:string,specialty:string,today:string,now:string,rooms:string[],offers:any[],busy:any[]){
+ const requested=range(start,end),isAnesthesia=anesthesia(specialty);
+ if(day<today||(day===today&&start<=now))return {eligibleRooms:[],approvalIssue:'El horario solicitado ya comenzó o terminó.'};
+ if(!name)return {eligibleRooms:[],approvalIssue:'El perfil del especialista no tiene nombre registrado.'};
+ const sameDay=busy.filter(b=>b.day===day);
+ if(sameDay.some(b=>normalize(b.specialist)===normalize(name)&&intersects(b,requested)))
+  return {eligibleRooms:[],approvalIssue:'El especialista ya tiene un turno o una cirugía que se cruza con este horario.'};
+ const windows=offers.filter(o=>o.day===day&&o.open&&rooms.includes(o.room)&&programMinute(o.start_time)<=requested.start&&programMinute(o.end_time)>=requested.end);
+ const eligibleRooms=rooms.filter(room=>windows.some(o=>o.room===room&&available(o,sameDay,name,today,now,isAnesthesia).some(f=>f.start<=requested.start&&f.end>=requested.end)));
+ const approvalIssue=eligibleRooms.length?'':windows.length?'Los quirófanos con franja habilitada ya están ocupados para parte del horario solicitado.':'No hay una franja abierta que cubra todo el horario solicitado.';
+ return {eligibleRooms,approvalIssue};
+}
 const detailQuery=`select b.id,b.offer_id as "offerId",o.day as date,coalesce(sl.room,nullif(b.assigned_room,''),'') as room,b.start_time as start,b.end_time as end,b.status,b.reason,
  b.slot_id as "slotId",b.cancel_status as "cancelStatus",b.cancel_reason as "cancelReason",b.cancel_response as "cancelResponse",b.submitted_at as "submittedAt",b.decided_at as "decidedAt",b.decided_by as "decidedBy"`;
 const joins=' from qx_specialist_bid b join qx_specialist_offer o on o.id=b.offer_id left join qx_program_slot sl on sl.id=b.slot_id';
@@ -94,7 +106,7 @@ export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
    admin?sql.unsafe(detailQuery+userFields+joins+' left join '+userTable+' u on u.user_id=b.uid where o.day like $1 order by case when b.status=\'PENDIENTE\' then 0 else 1 end,o.day,b.start_time,b.submitted_at',[prefix]):
     sql.unsafe(`select b.id,o.day as date,coalesce(sl.room,nullif(b.assigned_room,''),'') as room,b.start_time as start,b.end_time as end,b.status,b.reason,b.cancel_status as "cancelStatus",b.cancel_reason as "cancelReason",b.cancel_response as "cancelResponse",
     coalesce(b.status='APROBADA' and b.cancel_status<>'PENDIENTE' and (sl.day>$3 or (sl.day=$3 and sl.start_time>$4)),false) as "canCancel"`+joins+' where o.day like $1 and b.uid=$2 order by o.day,b.start_time',[prefix,s.uid,today,now]),
-   specialist?Promise.all([busyFor(sql,prefix,false,mapCase),d.otherBusy?.(prefix,accountName)||[]]).then(x=>x.flat()):[]
+   specialist?Promise.all([busyFor(sql,prefix,false,mapCase),d.otherBusy?.(prefix,accountName)||[]]).then(x=>x.flat()):busyFor(sql,prefix,false,mapCase)
   ]);
   const ownPending=requests.filter((r:any)=>r.status==='PENDIENTE').map((r:any)=>({day:r.date,room:'',specialist:accountName,...range(r.start,r.end)}));
   const publishedOffers=offers.filter((o:any)=>o.open&&o.day>=today&&rooms.includes(o.room));
@@ -106,7 +118,8 @@ export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
   if(specialist)for(const r of slots){const ranges=freeByDay.get(r.date)||[];ranges.push(range(r.start,r.end));freeByDay.set(r.date,ranges);}
   const unavailable=specialist?distinct(publishedOffers.flatMap((o:any)=>freeFragments(range(o.start_time,o.end_time),freeByDay.get(o.day)||[])
    .map(r=>({date:o.day,start:clock(r.start),end:clock(r.end)})))):undefined;
-  return json({slots,requests,unavailable,rooms:admin?rooms:undefined,today,month});
+  const inbox=admin?requests.map((r:any)=>r.status==='PENDIENTE'?{...r,...approvalOptions(r.date,r.start,r.end,r.specialist,r.specialty,today,now,rooms,offers,busy)}:r):requests;
+  return json({slots,requests:inbox,unavailable,rooms:admin?rooms:undefined,today,month});
  }
  if(req.method!=='POST')return json({error:'Método no permitido.'},405);
  const origin=req.headers.get('origin');
@@ -243,10 +256,10 @@ export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
    const [u]=await tx.unsafe('select payload from '+userTable+' where user_id=$1',[r.uid]);
    const profile=u?.payload||{};
    if(!profile.NOMBRE||profile.ROL!=='ESPECIALISTA'||profile.ESTADO!=='ACTIVO')return {error:'La cuenta del especialista no está activa.',code:409};
-   const requested=range(r.start_time,r.end_time);
    const busy=await busyFor(tx,o.day,true,mapCase);
-   const options=await tx.unsafe('select * from qx_specialist_offer where day=$1 and room=$2 and open',[o.day,room]);
-   if(o.day<today||!options.some((x:any)=>available(x,busy,profile.NOMBRE,today,now,anesthesia(profile.SERVICIO)).some(a=>a.start<=requested.start&&a.end>=requested.end)))return {error:'Ese quirófano no está disponible para todo el horario. Elija otro o revise las franjas habilitadas.',code:409};
+   const options=await tx.unsafe('select * from qx_specialist_offer where day=$1 and open',[o.day]);
+   const check=approvalOptions(o.day,r.start_time,r.end_time,profile.NOMBRE,profile.SERVICIO,today,now,rooms,options,busy);
+   if(!check.eligibleRooms.includes(room))return {error:check.approvalIssue||room+' ya no cubre todo el horario solicitado. Sigue disponible: '+check.eligibleRooms.join(', ')+'.',code:409};
    const cross=await d.across?.(tx,{fecha:o.day,hora:r.start_time,end:r.end_time,especialista:profile.NOMBRE});
    if(cross)return {error:cross,code:409};
    const key=randomUUID();

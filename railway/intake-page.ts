@@ -31,7 +31,7 @@ export function programmingIntakePage(source:string){
  const otherActions=batchActions.reduce((s,x)=>s.replace(x,''),actions);
  const notification='<button type="button" class="btn soft" id="qxSpecManageOpen" data-program-edit>Solicitudes de especialistas</button>';
  unique(notification,'');
- unique(gridButton,gridButton+notification+batchActions.join('').replace('Órdenes de compra','Solicitudes de compra').replace('Equipos para Central','Solicitudes de instrumental')+'<button type="button" class="btn soft" id="qxBatchSupplies" data-program-edit>Solicitudes de insumos</button>');
+ unique(gridButton,gridButton+notification+batchActions.join('').replace('Órdenes de compra','Solicitudes de compra').replace('Equipos para Central','Solicitudes de equipos')+'<button type="button" class="btn soft" id="qxBatchSupplies" data-program-edit>Solicitudes de insumos</button>');
  const toolAnchor='<button class="btn" id="newPatient">Agregar paciente</button>';
  unique(toolAnchor,toolAnchor+otherActions);
  unique('<p id="programGridStatus" aria-live="polite"></p>','<p id="programGridStatus" aria-live="polite"></p><div id="qxMonthlyRoster" class="panel table-wrap" role="region" aria-label="Malla mensual" tabindex="0"></div><details id="qxManageBlocks" data-program-edit><summary>Gestionar bloques</summary></details>');
@@ -49,7 +49,7 @@ export function programmingIntakePage(source:string){
  unique('id="qxIdentityHeading" min="16" max="25"','id="qxIdentityHeading" min="16" max="32"');
  unique('id="qxIdentityLogoWidth" min="68" max="170"','id="qxIdentityLogoWidth" min="68" max="240"');
  unique('</div>\n<p id="qxIdentityMessage" role="status"></p>','</div><section class="qx-identity-preview" aria-label="Vista previa de la identidad"><small>Vista previa</small><img id="qxIdentityPreviewLogo" alt="" hidden><strong id="qxIdentityPreviewName"></strong><span id="qxIdentityPreviewSample">Panel de programación</span></section></div><p id="qxIdentityMessage" role="status"></p>');
- const validate="  if(payload.instrumental.trim()&&!payload.casaComercial.trim())";
+ const validate="  const files=Array.from(state.patientFiles||[]),button=";
  unique(validate,`  const pendingIntake=!editingId&&Boolean(window.QxCups?.intakeActive());
   if(pendingIntake){
    if(!payload.documento.trim()||!payload.paciente.trim()||!payload.procedimiento.trim()||!window.QxCups.validCode(payload.cups)){
