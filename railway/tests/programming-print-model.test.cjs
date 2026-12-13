@@ -65,3 +65,14 @@ test("FR-CE-001 keeps surgical supplies and materials separate from instruments 
   assert.doesNotMatch(JSON.stringify(result),/Caja A|Equipo B/);
   assert.equal(supplyForm({caseRow:row,items:Array(30).fill(items[0])},{}).sections[0].rows.length,30);
 });
+
+test('external PDF omits estado on every format without changing the published screen',()=>{
+  const options={rows,date,rooms,format:{columns:['hora','estado','paciente','horaIngreso','anestesiologo']}};
+  assert.deepEqual(buildSchedule(options).head,['Hora','Estado','Paciente']);
+  for(const room of ['', 'QNO 1']){
+    const pdf=buildSchedule({...options,room,forPrint:true});
+    assert.deepEqual(pdf.head,['Hora de cirugía','Paciente']);
+    assert.doesNotMatch(JSON.stringify(pdf),/Estado|PROGRAMADO|Anestesiólogo/);
+  }
+  assert.ok(buildSchedule({...options,forPrint:true,format:{columns:['estado']}}).head.includes('Hora de cirugía'));
+});
