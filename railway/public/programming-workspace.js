@@ -51,6 +51,13 @@
  function renderGrid(){
   const e=hooks.esc,roster=$('qxMonthlyRoster'),month=$('programMonth').value,selection=$('programGridSpecialty').value;
   roster.replaceChildren();
+  const returnable=new Map(grid.filter(r=>r.approvedBidId).map(r=>[r.id,r]));
+  const shownReturns=new Set();
+  const returned=(slot)=>{
+   const record=returnable.get(slot);
+   if(!canEdit()||!record||shownReturns.has(slot))return null;
+   shownReturns.add(slot);return window.QxSpecialistAvailability.makeReturnButton(record);
+  };
   if(/^\d{4}-\d{2}$/.test(month)&&grid.length){
    const view=!selection?'consolidated':window.QxApprovedFormats.isAnesthesia(selection)?'anesthesia':'specialty';
    const model=window.QxApprovedFormats.malla({rows:grid,month,format,rooms:hooks.rooms(),view,specialty:selection});
@@ -64,8 +71,14 @@
      for(const cell of row.cells.filter(c=>c!==null)){
       const td=line.insertCell();
       for(const x of cell){
-       if(x.heading)td.append(node('strong',x.heading),node('small',[x.specialty,x.range].filter(Boolean).join(' · ')));
-       for(const a of x.anesthesia||[])td.append(node('small','Anestesia: '+a.name+' · '+a.range));
+       if(x.heading){
+        const heading=node('strong',x.heading),action=returned(x.slotId);
+        td.append(heading);if(action)td.append(action);td.append(node('small',[x.specialty,x.range].filter(Boolean).join(' · ')));
+       }
+       for(const a of x.anesthesia||[]){
+        const label=node('small','Anestesia: '+a.name+' · '+a.range),action=returned(a.slotId);
+        if(action)label.append(action);td.append(label);
+       }
        if(x.pending)td.append(node('small','Sin anestesia asignada'));
        if(!x.anesthesia&&x.detail)td.append(node('small',x.detail));
       }

@@ -91,3 +91,11 @@ button.qx-spec-slot[aria-pressed=true],.qx-spec-calendar-key span:nth-child(3){b
 .qx-spec-patient-history>summary::after{content:'▾';font-size:.7rem}
 .qx-spec-patient-history[open]>summary::after{content:'▴'}
 .qx-spec-patient-history-empty{margin:.48rem 0 0;color:var(--muted,#536271);font-size:.75rem}
+
+.qx-spec-offer-calendar .qx-spec-offer-card{position:relative;display:grid;gap:.12rem;padding:.32rem 1.45rem .32rem .36rem;border:1px solid var(--line,#dbe2e9);border-radius:6px;background:var(--soft,#f5f8f8);font-size:.72rem;overflow-wrap:anywhere}
+.qx-spec-offer-calendar .qx-spec-offer-card>span,.qx-spec-request-time{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+.qx-spec-offer-calendar .qx-spec-close-offer{position:absolute;right:.12rem;top:.12rem;width:22px;height:22px;min-width:22px;min-height:22px;padding:0;line-height:1}
+.qx-spec-return-icon.btn{display:inline-grid;place-items:center;width:29px;height:29px;min-height:29px;padding:0;margin:0 .1rem;vertical-align:middle}
+.qx-spec-return-icon svg{width:16px;height:16px;pointer-events:none}
+#qxSpecReturn{width:min(500px,calc(100vw - 24px))}
+.qx-spec-action-error{flex-basis:100%;font-weight:650}

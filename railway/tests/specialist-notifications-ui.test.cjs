@@ -62,7 +62,9 @@ test('Malla notifications open from the current form, choose pending month, filt
  assert.match($('qxSpecInbox').innerHTML,/Cancelación activa.*Aprobar cancelación/);
  assert.doesNotMatch($('qxSpecInbox').innerHTML,/Solicitud nueva|Otro pendiente/);
  assert.match($('qxSpecManageGrid').innerHTML,/Quirófano.*Franja horaria.*data-date-column="2027-02-10".*data-date-column="2027-02-13"/);
- assert.match($('qxSpecManageGrid').innerHTML,/Solicitud nueva.*Aceptar.*Otro pendiente.*Aceptar/);
+ assert.match($('qxSpecManageGrid').innerHTML,/Solicitud nueva.*08:00–10:00.*Aceptar.*Otro pendiente.*Aceptar/);
+ assert.match($('qxSpecOffers').innerHTML,/qx-spec-offer-calendar/);
+ assert.doesNotMatch($('qxSpecOffers').innerHTML,/<tr/);
  assert.doesNotMatch($('qxSpecInbox').innerHTML,/Atendido/);
  $('qxSpecInboxFilter').value='cancellation';$('qxSpecInboxFilter').onchange();
  assert.match($('qxSpecInbox').innerHTML,/Cancelación activa/);

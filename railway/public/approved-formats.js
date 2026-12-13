@@ -60,8 +60,8 @@
       let edge=lo;for(const a of matching)if(a.from<=edge)edge=Math.max(edge,a.to);
       const covered=edge>=hi;
       const name=trim(x.specialist);
-      return {heading:name,specialty:x.specialty,range:range(x),anesthesia:matching.map(a=>({name:a.specialist,range:range(a)})),detail:covered?'Anestesia: '+[...new Set(matching.map(a=>a.specialist))].join(' / '):'Pendiente asignar anestesiólogo',pending:!covered};
-     }),...(!surgery.length?anes.filter(interval).map(a=>({heading:'',anesthesia:[{name:a.specialist,range:range(a)}],detail:'Anestesia'})):[])];
+      return {heading:name,slotId:x.id,specialty:x.specialty,range:range(x),anesthesia:matching.map(a=>({name:a.specialist,range:range(a),slotId:a.id})),detail:covered?'Anestesia: '+[...new Set(matching.map(a=>a.specialist))].join(' / '):'Pendiente asignar anestesiólogo',pending:!covered};
+     }),...(!surgery.length?anes.filter(interval).map(a=>({heading:'',anesthesia:[{name:a.specialist,range:range(a),slotId:a.id}],detail:'Anestesia'})):[])];
     })};
    }))}];
    return model;
@@ -71,7 +71,7 @@
   model.sections=selected.map(group=>{
    const match=r=>an?r.anesthesia:!r.anesthesia&&canonical(trim(r.specialty)||'Sin especialidad')===canonical(group);
    const people=[...new Set(all.filter(match).map(x=>x.specialist))].sort((a,b)=>a.localeCompare(b,'es'));
-   return {name:group,rows:people.map(person=>({labels:[person],cells:cells(day=>day.filter(r=>match(r)&&r.specialist===person).map(r=>({heading:r.room,detail:r.start+'–'+r.end})))}))};
+   return {name:group,rows:people.map(person=>({labels:[person],cells:cells(day=>day.filter(r=>match(r)&&r.specialist===person).map(r=>({heading:r.room,detail:r.start+'–'+r.end,slotId:r.id})))}))};
   });
   return model;
  }

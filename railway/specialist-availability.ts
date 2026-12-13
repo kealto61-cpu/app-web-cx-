@@ -76,10 +76,12 @@ async function openMonthlyOffers(db:any,s:any,{month,weekdays,room,start,end,tod
   await tx.unsafe('lock table qx_specialist_offer in share row exclusive mode');
   const args=[month+'-%',room,end,start];
   const offers=await tx.unsafe('select day,open from qx_specialist_offer where day like $1 and room=$2 and start_time<$3 and end_time>$4',args);
-  const assignments=await tx.unsafe('select day from qx_program_slot where day like $1 and room=$2 and start_time<$3 and end_time>$4',args);
+  const assignments=await tx.unsafe('select day,specialty,start_time,end_time from qx_program_slot where day like $1 and room=$2 and start_time<$3 and end_time>$4',args);
   const openDays=new Set(offers.filter((o:any)=>o.open).map((o:any)=>o.day));
   const closedDays=new Set(offers.filter((o:any)=>!o.open).map((o:any)=>o.day));
-  const assignedDays=new Set(assignments.map((o:any)=>o.day));
+  const requested=range(start,end);
+  const assignedDays=new Set(dates.filter(day=>[false,true].every(track=>!freeFragments(requested,
+   assignments.filter((r:any)=>r.day===day&&anesthesia(r.specialty)===track).map((r:any)=>range(r.start_time,r.end_time))).length)));
   for(const date of dates){
    const reason:OfferSkipReason|undefined=date<today?'PASADA':date===today&&start<=now?'INICIADA':
       assignedDays.has(date)?'TURNO_EXISTENTE':openDays.has(date)?'FRANJA_ABIERTA':closedDays.has(date)?'FRANJA_CERRADA':undefined;
@@ -156,7 +158,8 @@ export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
   if(specialist)for(const r of slots){const ranges=freeByDay.get(r.date)||[];ranges.push(range(r.start,r.end));freeByDay.set(r.date,ranges);}
   const unavailable=specialist?distinct(publishedOffers.flatMap((o:any)=>freeFragments(range(o.start_time,o.end_time),freeByDay.get(o.day)||[])
    .map(r=>({date:o.day,start:clock(r.start),end:clock(r.end)})))):undefined;
-  const inbox=admin?requests.map((r:any)=>r.status==='PENDIENTE'?{...r,...approvalOptions(r.date,r.start,r.end,r.specialist,r.specialty,today,now,rooms,offers,busy)}:r):requests;
+  const inbox=admin?requests.map((r:any)=>r.status==='PENDIENTE'?{...r,...approvalOptions(r.date,r.start,r.end,r.specialist,r.specialty,today,now,rooms,offers,busy)}
+   :{...r,canReturn:r.status==='APROBADA'&&Boolean(r.slotId)&&(r.date>today||(r.date===today&&r.start>now))}):requests;
   return json({slots,requests:inbox,unavailable,rooms:admin?rooms:undefined,today,month});
  }
  if(req.method!=='POST')return json({error:'Método no permitido.'},405);
@@ -254,32 +257,39 @@ export async function handleSpecialistAvailability(req:Request,url:URL,d:any){
   await audit(s,'SOLICITAR CANCELACIÓN DE TURNO','MALLA DE ESPECIALISTAS',id,reason);
   return json({ok:true},201);
  }
- if(path==='cancel-decision'&&admin){
-  const id=limit(b?.id,36),action=b?.action,reason=limit(b?.reason,240);
+ if((path==='cancel-decision'||path==='return-hours')&&admin){
+  const returning=path==='return-hours',id=limit(b?.id,36),action=returning?'approve':b?.action,reason=limit(b?.reason,240);
   if(!isId(id)||!['approve','reject'].includes(action))return json({error:'Decisión inválida.'},400);
+  if(returning&&!reason)return json({error:'Escribe una observación de hasta 240 caracteres.'},400);
   const result=await sql.begin(async(tx:any)=>{
    await tx.unsafe('lock table qx_cases in share row exclusive mode');
    await tx.unsafe('lock table qx_program_slot in share row exclusive mode');
-   const [bid]=await tx.unsafe("select * from qx_specialist_bid where id=$1 and status='APROBADA' and cancel_status='PENDIENTE' for update",[id]);
-   if(!bid)return {error:'La solicitud ya fue resuelta o no existe.'};
+   const [bid]=await tx.unsafe('select * from qx_specialist_bid where id=$1 for update',[id]);
+   if(!bid)return {error:'La solicitud no existe.'};
+   if(!returning&&action==='approve'&&bid.status==='CANCELADA'&&bid.cancel_status==='APROBADA')return {ok:true,repeated:true};
+   if(bid.status!=='APROBADA'||!returning&&bid.cancel_status!=='PENDIENTE')return {error:'La solicitud ya fue resuelta o no existe.'};
    if(action==='approve'){
     const [slot]=await tx.unsafe('select * from qx_program_slot where id=$1',[bid.slot_id]);
-    if(!slot)return {error:'El turno original ya no está en la malla.'};
-    if(slot.day<today||(slot.day===today&&slot.start_time<=now))return {error:'El turno ya inició. Registre el cambio por el flujo operativo.'};
-    const cases=await tx.unsafe('select payload from qx_cases where surgery_date=$1',[slot.day]);
-    const linked=cases.map((x:any)=>mapCase(x.payload)).some((c:any)=>{
-     const start=programMinute(c.hora),end=start+Math.max(1,Number(c.tiempoQx)||1);
-     return normalize(c.qno)===normalize(slot.room)&&!['CANCELADO','PENDIENTE PROGRAMACION'].includes(normalize(c.estado))
-       &&intersects({start,end},range(slot.start_time,slot.end_time));
-    });
-    if(linked)return {error:'Hay casos en esa franja. Reprográmelos antes de aprobar la cancelación.'};
-    await tx.unsafe('delete from qx_program_slot where id=$1',[bid.slot_id]);
+    if(returning&&!slot)return {error:'El turno ya no está en la malla.'};
+    // A legacy cancellation can still be resolved when its slot was already removed.
+    if(slot){
+     if(slot.day<today||(slot.day===today&&slot.start_time<=now))return {error:'El turno ya inició. Registra el cambio por el flujo operativo.'};
+     const cases=await tx.unsafe('select payload from qx_cases where surgery_date=$1',[slot.day]);
+     const linked=cases.map((x:any)=>mapCase(x.payload)).some((c:any)=>{
+      const start=programMinute(c.hora),end=start+Math.max(1,Number(c.tiempoQx)||1);
+      return normalize(c.qno)===normalize(slot.room)&&!['CANCELADO','CANCELADA','PENDIENTE PROGRAMACION'].includes(normalize(c.estado))
+        &&intersects({start,end},range(slot.start_time,slot.end_time));
+     });
+     if(linked)return {error:'Hay pacientes programados en esa franja. Reubícalos antes de retirarla.'};
+     await tx.unsafe('delete from qx_program_slot where id=$1',[bid.slot_id]);
+    }
    }
-   await tx.unsafe("update qx_specialist_bid set status=case when $2='APROBADA' then 'CANCELADA' else status end,cancel_status=$2,cancel_decided_at=now(),cancel_decided_by=$3,cancel_response=$4 where id=$1",[id,action==='approve'?'APROBADA':'RECHAZADA',s.user,reason]);
+   await tx.unsafe("update qx_specialist_bid set status=case when $5::boolean then 'CANCELADA' else status end,cancel_status=$2,cancel_decided_at=now(),cancel_decided_by=$3,cancel_response=$4 where id=$1",
+    [id,returning?'DEVUELTA':action==='approve'?'APROBADA':'RECHAZADA',s.user,reason,action==='approve']);
    return {ok:true};
   });
   if(result.error)return json(result,409);
-  await audit(s,action==='approve'?'APROBAR CANCELACIÓN DE TURNO':'RECHAZAR CANCELACIÓN DE TURNO','MALLA DE ESPECIALISTAS',id,reason);
+  if(!result.repeated)await audit(s,returning?'DEVOLVER HORAS':action==='approve'?'APROBAR CANCELACIÓN DE TURNO':'RECHAZAR CANCELACIÓN DE TURNO','MALLA DE ESPECIALISTAS',id,reason);
   return json(result);
  }
  if(path==='decision'&&admin){

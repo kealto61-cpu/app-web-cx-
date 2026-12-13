@@ -5,12 +5,12 @@ import {programmingSchema,handleProgrammingWorkspace} from '../programming-works
 import {freeFragments,handleSpecialistAvailability} from '../specialist-availability.ts';
 const engine=new PGlite(),sql=pgliteAdapter(engine);
 const admin={uid:'admin',role:'PROGRAMACION',user:'programacion'},a={uid:'a',role:'ESPECIALISTA',user:'especialista-a'},b={uid:'b',role:'ESPECIALISTA',user:'especialista-b'};
-const profiles:any={a:{NOMBRE:'Ana Demo',ROL:'ESPECIALISTA',ESTADO:'ACTIVO',SERVICIO:'Urología'},b:{NOMBRE:'Bea Demo',ROL:'ESPECIALISTA',ESTADO:'ACTIVO',SERVICIO:'Cirugía general'}};
+const profiles:any={a:{NOMBRE:'Ana Demo',ROL:'ESPECIALISTA',ESTADO:'ACTIVO',SERVICIO:'Urología'},b:{NOMBRE:'Bea Demo',ROL:'ESPECIALISTA',ESTADO:'ACTIVO',SERVICIO:'Cirugía general'},anes:{NOMBRE:'Profesional anestesia',ROL:'ESPECIALISTA',ESTADO:'ACTIVO',SERVICIO:'Anestesiología'}};
 const conf={qnos:['QNO 1','QNO 2']};
 const common={sql,json:(data:any,status=200)=>Response.json(data,{status}),hasPermission:(p:string[],k:string)=>p.includes(k),audit:async()=>{},operationalConfig:async()=>conf,mapCase:(p:any)=>p,nowBog:()=>'2026-12-12 09:00:00',body:(req:Request)=>req.json(),randomUUID:()=>crypto.randomUUID()};
 beforeAll(async()=>{
  await sql.unsafe('create table qx_users(user_id text primary key,payload jsonb not null);create table qx_cases(surgery_date text,payload jsonb);'+programmingSchema);
- for(const id of ['a','b'])await sql.unsafe('insert into qx_users values($1,$2::jsonb)',[id,JSON.stringify(profiles[id])]);
+ for(const id of ['a','b','anes'])await sql.unsafe('insert into qx_users values($1,$2::jsonb)',[id,JSON.stringify(profiles[id])]);
 });
 afterAll(()=>engine.close());
 async function call(s:any,path:string,payload?:any,opts:any={}){
@@ -162,7 +162,7 @@ test('apertura mensual ISO omite fechas pasadas o iniciadas y conserva turnos y 
  const [closed]=await sql.unsafe('select * from qx_specialist_offer where day=$1',[closedDate]);
  expect((await call(admin,'offers',{action:'close',id:closed.id},opts)).status).toBe(200);
  await sql.unsafe(`insert into qx_program_slot(id,day,room,specialist,specialty,start_time,end_time)
-  values($1,$2,$3,'Persona ficticia','Especialidad','10:00','12:00')`,[crypto.randomUUID(),assignedDate,block.room]);
+  values($1,$2,$3,'Persona ficticia','Especialidad','08:00','11:00'),($4,$2,$3,'Persona ficticia 2','Anestesiología','08:00','11:00')`,[crypto.randomUUID(),assignedDate,block.room,crypto.randomUUID()]);
  const selected=await call(admin,'offers',block,opts);
  expect(selected.status).toBe(201);
  expect(selected.data).toMatchObject({count:4,created:4,createdDates:['2029-02-19','2029-02-23','2029-02-26','2029-02-27']});
@@ -174,7 +174,7 @@ test('apertura mensual ISO omite fechas pasadas o iniciadas y conserva turnos y 
  const [stillClosed]=await sql.unsafe('select * from qx_specialist_offer where day=$1',[closedDate]);
  expect(stillClosed).toEqual({...closed,open:false});
  expect(await sql.unsafe('select id from qx_specialist_offer where day=$1',[assignedDate])).toHaveLength(0);
- expect(await sql.unsafe('select id from qx_program_slot where day=$1',[assignedDate])).toHaveLength(1);
+ expect(await sql.unsafe('select id from qx_program_slot where day=$1',[assignedDate])).toHaveLength(2);
  const repeated=await call(admin,'offers',block,opts);
  expect(repeated.status).toBe(200);expect(repeated.data.created).toBe(0);
  expect((await call(a,'offers',block,opts)).status).toBe(403);
@@ -199,4 +199,33 @@ test('apertura mensual rollback completo si falla una de las escrituras',async()
  expect(retried.status).toBe(201);
  expect(retried.data.createdDates).toContain('2032-02-29');
  expect(retried.data.createdDates.every((day:string)=>/^2032-02-/.test(day))).toBe(true);
+});
+
+test('solo Anestesia comparte sala con una especialidad y la devolución exige motivo',async()=>{
+ const date='2033-01-10',start='08:00',end='10:00',anes={uid:'anes',role:'ESPECIALISTA',user:'anestesia'};
+ await open(date,'QNO 1','07:00','13:00');
+ const first=await post(a,date,start,end),other=await post(b,date,start,end),parallel=await post(anes,date,start,end);
+ expect([first.status,other.status,parallel.status]).toEqual([201,201,201]);
+ const approve=(id:string)=>call(admin,'decision',{id,action:'approve',room:'QNO 1'});
+ const accepted=await approve(first.data.id);expect(accepted.status).toBe(200);
+ expect((await approve(other.data.id)).status).toBe(409);
+ expect((await approve(parallel.data.id)).status).toBe(200);
+ expect(await sql.unsafe('select id from qx_program_slot where day=$1',[date])).toHaveLength(2);
+ expect((await call(a,'return-hours',{id:first.data.id,reason:'Cambio'})).status).toBe(403);
+ expect((await call(admin,'return-hours',{id:first.data.id,reason:'   '})).status).toBe(400);
+ expect((await call(admin,'return-hours',{id:first.data.id,reason:'Cambio de disponibilidad'})).status).toBe(200);
+ expect(await sql.unsafe('select id from qx_program_slot where day=$1',[date])).toHaveLength(1);
+ expect((await availability(a,'2033-01')).data.requests[0]).toMatchObject({status:'CANCELADA',cancelStatus:'DEVUELTA',cancelResponse:'Cambio de disponibilidad',room:'QNO 1'});
+ expect((await approve(other.data.id)).status).toBe(200);
+});
+test('la cancelación de una franja ya retirada se puede aprobar sin motivo y reintentar',async()=>{
+ const date='2033-01-11';await open(date,'QNO 1','07:00','13:00');
+ const r=await post(a,date,'08:00','10:00'),id=r.data.id;
+ const accepted=await call(admin,'decision',{id,action:'approve',room:'QNO 1'});
+ expect(accepted.status).toBe(200);
+ expect((await call(a,'cancel-request',{id,reason:'No disponible'})).status).toBe(201);
+ await sql.unsafe('delete from qx_program_slot where id=$1',[accepted.data.slotId]);
+ expect((await call(admin,'cancel-decision',{id,action:'approve'})).status).toBe(200);
+ expect((await call(admin,'cancel-decision',{id,action:'approve'})).data.repeated).toBe(true);
+ expect((await availability(a,'2033-01')).data.requests.find((r:any)=>r.id===id)).toMatchObject({status:'CANCELADA',cancelStatus:'APROBADA'});
 });

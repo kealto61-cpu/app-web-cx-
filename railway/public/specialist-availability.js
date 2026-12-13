@@ -35,7 +35,7 @@
  const period=r=>h.esc(r.start)+'–'+h.esc(r.end);
  const empty=(n,text)=>'<tr><td colspan="'+n+'">'+text+'</td></tr>';
  const safe=(r,k)=>h.esc(r[k]??'');
- const cancellation=r=>r.cancelStatus?'<small>'+h.esc('Cancelación '+r.cancelStatus.toLowerCase())+'</small>':'';
+ const cancellation=r=>r.cancelStatus?'<small>'+h.esc(r.cancelStatus==='DEVUELTA'?'Horas devueltas por Programación':'Cancelación '+r.cancelStatus.toLowerCase())+'</small>':'';
  async function notifications({jump=false}={}){
   const btn=$('qxSpecManageOpen'),id=++badgeSequence;
   if(!btn||btn.hidden||(!jump&&!btn.getClientRects().length))return;
@@ -60,7 +60,7 @@
   if(!isMonth(month)){setText(status,'Selecciona un mes.');return}
   setText(status,'Cargando…');
   if(mode==='self'){calendar=null;selected.clear();slots=[];$('qxSpecAvailable').textContent='';updateSelection();}
-  if(mode==='manage'){managedResult=null;renderInbox();$('qxSpecOffers').innerHTML=empty(4,'Cargando…');}
+  if(mode==='manage'){managedResult=null;renderInbox();$('qxSpecOffers').textContent='Cargando…';}
   try{
    const suffix='?month='+encodeURIComponent(month);
    const result=await h.api(endpoint+'availability'+suffix);
@@ -72,7 +72,7 @@
     if((result.rooms||[]).includes(saved))select.value=saved;
     const chosen=$('qxSpecOfferDate');chosen.min=result.today;
     if(!chosen.value||chosen.value.slice(0,7)!==month)chosen.value=month===result.today.slice(0,7)?result.today:month+'-01';
-    $('qxSpecOffers').innerHTML=result.slots.map(r=>'<tr><td>'+h.esc(date(r.date))+'</td><td>'+safe(r,'room')+'</td><td>'+period(r)+'</td><td>'+(r.open?'<button type="button" class="btn soft sm" data-close-offer="'+safe(r,'id')+'">Cerrar franja</button>':'Cerrada')+'</td></tr>').join('')||empty(4,'Sin franjas configuradas.');
+    renderOfferCalendar(month,result.slots||[],result.today);
     managedResult=result;renderInbox();
     await notifications();
    }else{
@@ -118,7 +118,23 @@
   const choose=rooms.length?'<label class="field">Quirófano<select aria-label="Quirófano para aprobar"><option value="">Selecciona quirófano</option>'+rooms.map(room=>'<option value="'+h.esc(room)+'">'+h.esc(room)+'</option>').join('')+'</select></label>'+inboxButton(r,'approve','Aceptar'):'<button type="button" class="btn sm" disabled>Aceptar</button><small>'+h.esc(r.approvalIssue||'No hay un quirófano disponible para este horario.')+'</small>';
   return choose+inboxButton(r,'reject','Rechazar');
  };
- function renderManagedCalendar(month,pending,offers,confirmed){
+ const returnIcon='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5 3 10l5 5M3 10h11a5 5 0 0 1 0 10h-2"/></svg>';
+ function renderOfferCalendar(month,offers,today){
+  const [year,n]=month.split('-').map(Number),count=new Date(Date.UTC(year,n,0)).getUTCDate();
+  const offset=(new Date(Date.UTC(year,n-1,1)).getUTCDay()+6)%7;
+  const headers=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(x=>'<span class="qx-spec-weekday">'+x+'</span>').join('');
+  const byDay=new Map();
+  for(const r of offers){if(!byDay.has(r.date))byDay.set(r.date,[]);byDay.get(r.date).push(r);}
+  const days=Array.from({length:count},(_,i)=>{
+   const day=month+'-'+String(i+1).padStart(2,'0');
+   const cards=(byDay.get(day)||[]).map(r=>'<div class="qx-spec-offer-card"><b>'+safe(r,'room')+'</b><span>'+period(r)+'</span>'+
+    (r.open&&day>=today?'<button class="btn soft sm qx-spec-close-offer" data-close-offer="'+safe(r,'id')+'" type="button" aria-label="Cerrar franja '+safe(r,'room')+' '+period(r)+'" title="Cerrar franja">×</button>':!r.open?'<small>Cerrada</small>':'')+'</div>').join('');
+   return '<section class="qx-spec-day" aria-label="'+h.esc(date(day))+'"><strong>'+(i+1)+'</strong><span class="qx-spec-mobile-day">'+h.esc(date(day))+'</span>'+
+    (cards||'<small class="qx-spec-no-slots">Sin franjas</small>')+'</section>';
+  }).join('');
+  $('qxSpecOffers').innerHTML='<div class="qx-spec-calendar qx-spec-offer-calendar">'+headers+'<span class="qx-spec-calendar-spacer"></span>'.repeat(offset)+days+'</div>';
+ }
+ function renderManagedCalendar(month,pending,confirmed){
   const grid=$('qxSpecManageGrid'),[year,n]=month.split('-').map(Number);
   if(!year||!n){grid.textContent='Selecciona un mes.';return;}
   const dates=Array.from({length:new Date(Date.UTC(year,n,0)).getUTCDate()},(_,i)=>month+'-'+String(i+1).padStart(2,'0'));
@@ -131,7 +147,6 @@
    byDay.get(r.date).push({r,kind});
   }
   for(const r of pending)place(r,'Por asignar','pending');
-  for(const r of offers)if(r.open)place(r,r.room,'offer');
   for(const r of confirmed)place(r,r.room,'confirmed');
   const sorted=[...groups.values()].sort((x,y)=>Number(y.room==='Por asignar')-Number(x.room==='Por asignar')||x.room.localeCompare(y.room,'es',{numeric:true})||x.start.localeCompare(y.start)||x.end.localeCompare(y.end));
   const dayName=d=>['D','L','M','X','J','V','S'][new Date(d+'T12:00:00Z').getUTCDay()];
@@ -139,12 +154,12 @@
   const rows=sorted.map(row=>'<tr><th scope="row">'+h.esc(row.room)+'</th><th scope="row">'+period(row)+'</th>'+dates.map(dt=>{
    const items=row.byDay.get(dt)||[];
    return '<td'+(['S','D'].includes(dayName(dt))?' class="qx-spec-weekend"':'')+'>'+items.map(({r,kind})=>{
-    if(kind==='offer')return '<small class="qx-spec-band" title="Franja habilitada para postulaciones">Franja abierta</small>';
-    if(kind==='confirmed')return '<div class="qx-spec-booked"><strong>'+safe(r,'specialist')+'</strong><small>'+safe(r,'specialty')+'</small><small>Aprobado</small></div>';
-    return '<article class="qx-spec-request-card" data-manage-card><div><strong>'+safe(r,'specialist')+'</strong><small>'+safe(r,'specialty')+'</small></div><div class="qx-spec-row-actions">'+turnActions(r)+'</div></article>';
+    if(kind==='confirmed')return '<div class="qx-spec-booked"><strong>'+safe(r,'specialist')+'</strong><small>'+safe(r,'specialty')+'</small><small>'+period(r)+' · Aprobado</small>'+
+     (r.canReturn?'<button class="btn soft sm qx-spec-return-icon" type="button" title="Devolver horas" aria-label="Devolver horas" data-return-hours="'+safe(r,'id')+'">'+returnIcon+'</button>':'')+'</div>';
+    return '<article class="qx-spec-request-card" data-manage-card><div><strong>'+safe(r,'specialist')+'</strong><small>'+safe(r,'specialty')+'</small><small class="qx-spec-request-time">'+period(r)+'</small></div><div class="qx-spec-row-actions">'+turnActions(r)+'</div></article>';
    }).join('')+'</td>';
   }).join('')+'</tr>').join('');
-  grid.innerHTML='<table class="qx-spec-request-matrix"><thead>'+head+'</thead><tbody>'+(rows||empty(dates.length+2,'No hay solicitudes ni franjas habilitadas en este mes.'))+'</tbody></table>';
+  grid.innerHTML='<table class="qx-spec-request-matrix"><thead>'+head+'</thead><tbody>'+(rows||empty(dates.length+2,'No hay solicitudes ni turnos aprobados en este mes.'))+'</tbody></table>';
   if(gridScroll!==null)grid.scrollLeft=gridScroll;
   else if(pending.length){
    const first=[...pending].map(r=>r.date).sort()[0];
@@ -162,7 +177,7 @@
   setText('qxSpecManageListTitle',filter==='all'?'Historial':'Cancelaciones');
   if(!result){$('qxSpecInbox').innerHTML=empty(4,'Cargando…');$('qxSpecManageGrid').textContent='Cargando…';return;}
   const requests=result.requests||[],calendarRows=requests.filter(isRequest);
-  if(!$('qxSpecManageCalendarPane').hidden)renderManagedCalendar($('qxSpecManageMonth').value,calendarRows,result.slots||[],requests.filter(r=>r.status==='APROBADA'));
+  if(!$('qxSpecManageCalendarPane').hidden)renderManagedCalendar($('qxSpecManageMonth').value,calendarRows,requests.filter(r=>r.status==='APROBADA'));
   const listed=(filter==='all'?requests.filter(r=>!isRequest(r)):requests.filter(isCancellation)).sort((a,b)=>Number(isCancellation(b))-Number(isCancellation(a)));
   $('qxSpecInbox').innerHTML=listed.map(r=>{
    const actions=isCancellation(r)?inboxButton(r,'approve','Aprobar cancelación','cancel-decision')+' '+inboxButton(r,'reject','Rechazar cancelación','cancel-decision'):'—';
@@ -178,8 +193,13 @@
    const response=await h.api(endpoint+path,{method:'POST',body:JSON.stringify(body)});
    if(current!==sendSerial)return;
    if(after)after(response);await load();
+   if(path==='cancel-decision'&&current===sendSerial&&section===mode)setText(status,body.action==='approve'?'Cancelación aprobada.':'Cancelación rechazada.');
   }catch(error){if(current!==sendSerial)return;
    setText(status,error.message);
+   if(path==='cancel-decision'&&button.parentElement){
+    const parent=button.parentElement;parent.querySelector('.qx-spec-action-error')?.remove();
+    const msg=document.createElement('small');msg.className='qx-spec-action-error';msg.setAttribute('role','alert');msg.textContent=error.message;parent.append(msg);
+   }
   }finally{button.disabled=false;if(current===sendSerial)busy=false;if(mode==='self')updateSelection();}
  }
  function showPanel(next){
@@ -303,7 +323,7 @@
   const month=detached()&&isMonth(fromUrl)?fromUrl:$('programMonth').value||$('date').value.slice(0,7)||monthNow(),opening=++serial;
   if(detached()){dlg.classList.add('qx-spec-full-inbox');dlg.addEventListener('close',closeDetached,{once:true});}
   $('qxSpecManageMonth').value=month;$('qxSpecInboxFilter').value='pending';
-  renderInbox();$('qxSpecOffers').innerHTML=empty(4,'Cargando…');setText('qxSpecManageStatus','Cargando…');
+  renderInbox();$('qxSpecOffers').textContent='Cargando…';setText('qxSpecManageStatus','Cargando…');
   dlg.showModal();
   await notifications({jump:{serial:opening,month}});
   if(dlg.open&&section==='manage'&&serial===opening)load();
@@ -311,7 +331,7 @@
  function clear(){
   section=null;serial++;detailSerial++;sendSerial++;badgeSequence++;busy=false;slots=[];managedResult=null;gridScroll=null;calendar=null;selected.clear();updateSelection();
   ['qxSpecAvailable','qxSpecMine','qxSpecOffers','qxSpecInbox','qxSpecProgramRows','qxSpecAssigned'].forEach(id=>{if($(id))$(id).textContent=''});
-  ['qxSpecManage','qxSpecBid','qxSpecCancel'].forEach(id=>{if($(id)?.open)$(id).close()});
+  ['qxSpecManage','qxSpecBid','qxSpecCancel','qxSpecReturn'].forEach(id=>{if($(id)?.open)$(id).close()});
  }
  function mount(hooks){
   h=hooks;
@@ -418,13 +438,57 @@
     if(answer===null)return;reason=answer.trim();
     if(reason.length>240){setText('qxSpecManageStatus','La observación admite hasta 240 caracteres.');return;}
    }
-   act(button,kind,{id,action,room,reason},()=>{h.refreshGrid();});
+   act(button,kind,{id,action,room,reason},()=>{void Promise.resolve(h.refreshGrid()).catch(()=>{});});
   };
   $('qxSpecInbox').onclick=decide;
-  $('qxSpecManageGrid').onclick=decide;
+  $('qxSpecManageGrid').onclick=event=>{
+   const button=event.target.closest('[data-return-hours]');
+   if(!button?.dataset.returnHours){decide(event);return;}
+   const r=managedResult?.requests?.find(x=>x.id===button.dataset.returnHours&&x.canReturn);
+   if(r)openReturn({...r,approvedBidId:r.id});
+  };
   $('qxSpecManageGrid').addEventListener('scroll',()=>{if(managedResult)gridScroll=$('qxSpecManageGrid').scrollLeft||0;});
   document.querySelectorAll('[data-qx-specialist-dismiss]').forEach(b=>b.onclick=()=>$(b.dataset.qxSpecialistDismiss).close());
   bindUserModal();
+ }
+ function openReturn(r){
+  if(!r?.approvedBidId||busy)return;
+  let dlg=$('qxSpecReturn');
+  if(!dlg){
+   dlg=document.createElement('dialog');dlg.id='qxSpecReturn';dlg.className='panel qx-specialist-dialog';
+   dlg.setAttribute('aria-labelledby','qxSpecReturnTitle');
+   dlg.innerHTML='<div class="qx-spec-heading"><h2 id="qxSpecReturnTitle">Devolver horas</h2><button type="button" class="btn soft sm" id="qxSpecReturnClose">Volver</button></div>'+
+    '<p id="qxSpecReturnWhen"></p><form id="qxSpecReturnForm"><label class="field">Observación<textarea id="qxSpecReturnReason" maxlength="240" rows="3" required></textarea></label>'+
+    '<p id="qxSpecReturnStatus" role="status" aria-live="polite"></p><button class="btn" type="submit" id="qxSpecReturnSubmit">Devolver horas</button></form>';
+   document.body.append(dlg);
+   const reason=$('qxSpecReturnReason'),save=$('qxSpecReturnSubmit'),close=$('qxSpecReturnClose');
+   close.onclick=()=>{if(!save.disabled)dlg.close();};
+   dlg.addEventListener('cancel',event=>{if(save.disabled)event.preventDefault();});
+   $('qxSpecReturnForm').onsubmit=async event=>{
+    event.preventDefault();const why=reason.value.trim(),id=dlg._bidId;
+    if(!dlg.open||save.disabled)return;
+    if(!id||!why){setText('qxSpecReturnStatus','Escribe el motivo de la devolución.');reason.focus();return;}
+    save.disabled=close.disabled=true;const current=++sendSerial;
+    try{
+     await h.api(endpoint+'return-hours',{method:'POST',body:JSON.stringify({id,reason:why})});
+     if(current!==sendSerial||!dlg.open)return;
+     dlg.close();
+     if(section==='manage'){await load();setText('qxSpecManageStatus','Horas devueltas al especialista.');}
+     else h.alert('Horas devueltas al especialista.');
+     void Promise.resolve(h.refreshGrid()).catch(()=>{});
+    }catch(error){if(current===sendSerial&&dlg.open)setText('qxSpecReturnStatus',error.message);}
+    finally{save.disabled=close.disabled=false;}
+   };
+  }
+  if(dlg.open)return;
+  dlg._bidId=r.approvedBidId;
+  setText('qxSpecReturnWhen',[r.specialist,date(r.date),r.room,r.start+'–'+r.end].filter(Boolean).join(' · '));
+  setText('qxSpecReturnStatus','');$('qxSpecReturnReason').value='';dlg.showModal();$('qxSpecReturnReason').focus();
+ }
+ function makeReturnButton(r){
+  const b=document.createElement('button');b.type='button';b.className='btn soft sm qx-spec-return-icon';
+  b.title='Devolver horas';b.setAttribute('aria-label','Devolver horas de '+r.specialist+', '+r.start+' a '+r.end);
+  b.innerHTML=returnIcon;b.onclick=()=>openReturn(r);return b;
  }
  function openCancel(id){
   let dlg=$('qxSpecCancel');
@@ -483,5 +547,5 @@
    new MutationObserver(()=>{if(userModal.classList.contains('show'))update();}).observe(userModal,{attributes:true,attributeFilter:['class']});
   }
  }
- window.QxSpecialistAvailability={mount,enter,clear};
+ window.QxSpecialistAvailability={mount,makeReturnButton,enter,clear};
 })();

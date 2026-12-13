@@ -369,7 +369,11 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
  if(p==='grid'&&read){
   const month=url.searchParams.get('month')||'';
   if(!isProgramDay(month+'-01'))return json({error:'Seleccione un mes válido.'},400);
-  const data=await sql.unsafe('select id,day as date,room,specialist,specialty,specialist_uid as "specialistUid",start_time as start,end_time as end from qx_program_slot where day like $1 order by day,start_time,room',[month+'-%']);
+  const data=await sql.unsafe(`select sl.id,sl.day as date,sl.room,sl.specialist,sl.specialty,sl.specialist_uid as "specialistUid",sl.start_time as start,sl.end_time as end,
+   case when sl.day>$2 or (sl.day=$2 and sl.start_time>$3) then
+    (select b.id from qx_specialist_bid b where b.slot_id=sl.id and b.status='APROBADA' order by b.decided_at desc limit 1)
+   end as "approvedBidId"
+   from qx_program_slot sl where sl.day like $1 order by sl.day,sl.start_time,sl.room` , [month+'-%',nowBog().slice(0,10),nowBog().slice(11,16)]);
   return json({rows:data,qnos:(await operationalConfig()).qnos});
  }
  if(p==='grid'&&req.method==='POST'){
@@ -378,13 +382,13 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   if(b.action==='delete'&&id){
    const deleted=await sql.begin(async(tx:any)=>{
     await tx.unsafe('lock table qx_program_slot in share row exclusive mode');
-    const pending=await tx.unsafe("select 1 from qx_specialist_bid where slot_id=$1 and cancel_status='PENDIENTE'",[id]);
-    if(pending.length)return {cancelPending:true};
+    const linked=await tx.unsafe("select cancel_status from qx_specialist_bid where slot_id=$1 and status='APROBADA'",[id]);
+    if(linked.length)return {hasApproval:true,cancelPending:linked.some((r:any)=>r.cancel_status==='PENDIENTE')};
     const removed=await tx.unsafe('delete from qx_program_slot where id=$1 returning id',[id]);
-    if(removed.length)await tx.unsafe("update qx_specialist_bid set status='RETIRADA',decided_at=now(),decided_by=$2,reason='Programación retiró este bloque de la malla.' where slot_id=$1 and status='APROBADA'",[id,s.user]);
     return removed;
    });
-   if(deleted?.cancelPending)return json({error:'Resuelva la solicitud de cancelación desde Notificaciones.'},409);
+   if(deleted?.cancelPending)return json({error:'Resuelve la solicitud de cancelación o usa Devolver horas.'},409);
+   if(deleted?.hasApproval)return json({error:'Usa Devolver horas y registra la observación.'},409);
    if(!deleted.length)return json({error:'El bloque no existe.'},404);
    await audit(s,'ELIMINAR BLOQUE','PROGRAMACIÓN',id,'Malla de especialistas');return json({ok:true});
   }
