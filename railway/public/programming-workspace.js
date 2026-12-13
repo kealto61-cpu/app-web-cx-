@@ -117,7 +117,8 @@
     '</td><td>'+pair(c.procedimiento,c.cups)+'</td><td>'+pair(c.telefono,c.edad!==null&&c.edad!==undefined&&c.edad!==''?c.edad+' años':'')+
     '</td><td>'+pair([c.fecha,c.hora].filter(Boolean).join(' '),c.qno||[c.priorDate,c.priorTime,c.priorRoom].filter(Boolean).join(' · '))+
     '</td><td>'+pair(c.estado,c.reason)+'</td><td><button type="button" class="btn soft sm" data-registry-record="'+e(c.id)+'">Ver ficha</button>'+
-    (c.pendingAt?'<button type="button" class="btn soft sm" data-program-restore="'+e(c.id)+'">Programar</button>':'')+'</td></tr>').join('');
+    (c.canEditCase?'<button type="button" class="btn soft sm" data-registry-edit="'+e(c.id)+'">Editar</button>':'')+
+    (c.canSchedule||c.canReschedule?'<button type="button" class="btn soft sm" data-program-restore="'+e(c.id)+'">'+(c.canSchedule?'Programar':'Reprogramar')+'</button>':'')+'</td></tr>').join('');
   }catch(e){if(n===pendingSeq)$('pendingStatus').textContent=e.message}
  }
  function switchPanel(panel){
@@ -189,13 +190,23 @@
    if(k===moveRead)$('moveRoom').innerHTML=select('Seleccione quirófano',r.qnos||[]);
   }catch(e){if(k===moveRead){$('moveRoom').innerHTML=select('Sin quirófanos',[]);status(e.message,'error')}}
  }
+ async function editRegistry(button,id){
+  if(!canEdit()||button.disabled)return;
+  const session=currentSession,n=pendingSeq,site=window.QxSites?.siteId();
+  button.disabled=true;
+  try{
+   const r=await hooks.api('/api/programming/registry-case?id='+encodeURIComponent(id));
+   if(currentSession===session&&mode==='registry'&&pendingSeq===n&&site===window.QxSites?.siteId()&&r.case?.id===id)hooks.editPatient(id,r.case);
+  }catch(error){if(currentSession===session&&mode==='registry'&&pendingSeq===n)status(error.message,'error');}
+  finally{button.disabled=false;}
+ }
  function openMove(id,fromRegistry=false){
   const p=(fromRegistry?pending:hooks.rows()).find(x=>x.id===id);
-  if(!p||(!fromRegistry&&p.estado!=='PROGRAMADO'))return;
-  $('programMoveTitle').textContent=p.pendingAt?'Volver a programar':'Reprogramar caso';
+  if(!canEdit()||!p||(fromRegistry?!(p.canSchedule||p.canReschedule):p.estado!=='PROGRAMADO'))return;
+  $('programMoveTitle').textContent=p.pendingAt?'Programar caso':'Reprogramar caso';
   $('programMoveModal')._record=p;$('programMoveLabel').textContent=p.paciente+' · '+[p.fecha||p.priorDate,p.hora||p.priorTime].filter(Boolean).join(' · ');
   set('moveDate',p.fecha||$('date').value);set('moveHour',String(p.hora||p.priorTime||'').slice(0,5));
-  const sites=window.QxSites?.sites()||[];
+  const sites=(window.QxSites?.sites()||[]).filter(s=>!p.legacyPending||s.id===window.QxSites?.siteId());
   $('moveSiteField').hidden=sites.length<2;
   $('moveSite').replaceChildren(...(window.QxSites?.options(sites,window.QxSites.siteId())||[]));
   const d=Number(p.tiempoQx)||0;set('moveDurationHours',d?Math.floor(d/60):'');set('moveDurationMinutes',d?d%60:'');
@@ -268,6 +279,7 @@
   $('registryFilterStatus').onchange=()=>loadPending();
   $('pendingBody').onclick=e=>{
    const restore=e.target.closest('[data-program-restore]');if(restore)return openMove(restore.dataset.programRestore,true);
+   const edit=e.target.closest('[data-registry-edit]');if(edit){void editRegistry(edit,edit.dataset.registryEdit);return;}
    const use=e.target.closest('[data-registry-record]');
    const item=use&&pending.find(x=>x.id===use.dataset.registryRecord);if(!item)return;
    set('registryDocument',item.documento);fillRegistry({name:item.paciente,phone:item.telefono,sex:item.sexo,age:item.edad,specialty:item.especialidad});

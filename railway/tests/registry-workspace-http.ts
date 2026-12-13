@@ -23,10 +23,19 @@ try{
  await api('login',{user:'demo',pin});
  const row={documento:'FICT-QX-125',paciente:'Paciente ficticio único',cups:'012345',procedimiento:'Procedimiento ficticio',especialidad:'Urología',telefono:'0000000',edad:'45',sexo:'F'};
  const scheduled=await api('patient',{...row,fecha:day,hora:'08:00',qno:'QNO 1'});
- await api('patient',{...row,documento:'FICT-QX-126',paciente:'Paciente ficticio pendiente',especialidad:'Cirugía general',pending:true},201);
+ const pending=await api('patient',{...row,documento:'FICT-QX-126',paciente:'Paciente ficticio pendiente',especialidad:'Cirugía general',pending:true},201);
  const summary=await api('programming/registry?site=principal&q=FICT-QX-12&status=all');
  assert.equal(summary.rows.length,2);assert.equal(summary.rows[0].id,scheduled.id);assert.equal(summary.rows[0].especialidad,'UROLOGÍA');
  assert.equal(summary.rows[0].telefono,'0000000');assert.equal(summary.rows[0].edad,'45');assert.equal(summary.rows[0].fecha,day);
+ assert.deepEqual([summary.rows[0].canEditCase,summary.rows[0].canReschedule,summary.rows[0].canSchedule],[true,true,false]);
+ assert.deepEqual([summary.rows[1].canEditCase,summary.rows[1].canSchedule,summary.rows[1].canReschedule],[true,true,false]);
+ const retrieved=(await api('programming/registry-case?id='+pending.id)).case;
+ assert.equal(retrieved.documento,'FICT-QX-126');
+ assert(!Object.hasOwn(retrieved,'token')&&!Object.hasOwn(retrieved,'codigo'));
+ await api('programming/registry-case?id='+pending.id,undefined,401,false);
+ await api('patient/update',{id:pending.id,observaciones:'Ajuste ficticio desde la Base de pacientes'});
+ assert.equal((await api('programming/registry-case?id='+pending.id)).case.observaciones,'Ajuste ficticio desde la Base de pacientes');
+
  assert.ok(!JSON.stringify(summary).includes('trackingCode')&&!JSON.stringify(summary).includes('TOKEN SEGUIMIENTO'));
  assert.equal((await api('programming/registry?site=principal&status=pending&q=FICT-QX-12&specialty=cirugia&cups=012345')).rows.length,1);
  assert.equal((await api('programming/registry?site=principal&status=scheduled&q=FICT-QX-12')).rows.length,1);
@@ -37,6 +46,17 @@ try{
  assert.equal((await api('programming/patient?document=FICT-QX-125')).patient.age,'45');
  const site=(await api('sites',{name:'Otra sede de prueba',rooms:['QNO 1']},201)).site.id;
  assert.equal((await api('programming/registry?site='+site)).rows.length,0);
- console.log('PASÓ: catálogo por sede, filtros, Ficha y especialidad; agenda y pendientes sin depender del día abierto.');
+ await api('programming/registry-case?site='+site+'&id='+pending.id,undefined,404);
+ // Legacy import without a pending-index row still exposes Programar and uses a fresh case version.
+ await engine.query('delete from qx_simulation.qx_program_pending where case_id=$1',[pending.id]);
+ const current=(await api('programming/registry?status=pending&q=FICT-QX-126')).rows[0];
+ assert.equal(current.canSchedule,true);assert.equal(current.legacyPending,true);assert.match(current.pendingAt,/^legacy:/);
+ const schedule={id:pending.id,date:day,time:'10:00',room:'QNO 1',tiempoQx:30};
+ await api('programming/restore',{...schedule,pendingAt:'legacy:stale'},409);
+ assert.equal((await api('programming/restore',{...schedule,pendingAt:current.pendingAt})).case.hora,'10:00');
+ const moved=(await api('programming/registry?status=scheduled&q=FICT-QX-126')).rows[0];
+ assert.equal(moved.canReschedule,true);assert.equal(moved.canSchedule,false);
+
+ console.log('PASÓ: edición sin datos de seguimiento, programación de pendientes incluso anteriores, reprogramación y aislamiento por sede.');
  process.exit(0);
 }catch(e){console.error(e);process.exit(1)}

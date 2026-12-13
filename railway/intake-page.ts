@@ -15,7 +15,7 @@ export function programmingIntakePage(source:string){
  unique('<label>Archivos / soportes del paciente</label><input id="patientFiles" type="file" multiple>', '<label for="patientFiles">Historia clínica, órdenes e imágenes</label><input id="patientFiles" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx"><button id="qxReadChosenOrder" class="btn soft sm" type="button" hidden>Leer orden</button><select id="qxOrderFile" aria-label="Archivo de la orden" hidden></select>');
  unique('const pdf=state.patientFiles.find(isPatientReadableFile);if(pdf&&!state.editPatientId)await readPatientFileIntoForm(pdf);else $("patientFilesStatus").textContent=state.patientFiles.length+" archivo(s) seleccionados. Se guardarán con el paciente.";','$("patientFilesStatus").textContent=state.patientFiles.length+" archivo(s) seleccionados.";');
  unique('function openPatient(){','function openPatient(){window.QxCups?.intakeStart();');
- unique('function editPatient(id){','function editPatient(id){window.QxCups?.forEdit();');
+ unique('function editPatient(id,record=null){','function editPatient(id,record=null){window.QxCups?.forEdit();');
 
  const extraMenu=/<details class="program-menu" id="programToolsMenu">[\s\S]*?<\/details>/;
  const menu=page.match(extraMenu)?.[0];

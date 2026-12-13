@@ -451,6 +451,17 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   await audit(s,'GUARDAR REQUERIMIENTOS','PROGRAMACIÓN',id,items.length+' líneas');
   return json({ok:true,version:result.version,items});
  }
+ if(p==='registry-case'&&read){
+  if(!canEdit)return permissionDenied(EDIT_ROLE);
+  const id=bounded(url.searchParams.get('id'),128);
+  if(!id)return json({error:'Seleccione un caso.'},400);
+  const [row]=await sql.unsafe('select payload from qx_cases where case_id=$1',[id]);
+  if(!row)return json({error:'Caso no encontrado en esta sede.'},404);
+  const record=mapCase(row.payload);
+  if(record.operado||![pendingState,gridState].includes(record.estado))return json({error:'Solo se pueden editar los casos pendientes o programados.'},409);
+  const keys=['id','fecha','hora','documento','paciente','telefono','edad','sexo','cups','procedimiento','especialidad','especialista','qno','estado','tipoAtencion','cama','fechaCitaPop','horaCitaPop','tiempoQx','observaciones','ayudante','lateralidad','procedimientosAdicionales','anestesia','asegurador','horaIngreso','insumos','equipos','instrumental','casaComercial','ordenante'];
+  return json({case:Object.fromEntries(keys.map(k=>[k,record[k]??'']))});
+ }
  if(p==='registry'&&read){
   if(!canEdit)return permissionDenied(EDIT_ROLE);
   const filter=url.searchParams.get('status')||'all';
@@ -466,7 +477,10 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
     q.payload->>'TELÉFONO' as "telefono",q.payload->>'EDAD' as "edad",q.payload->>'SEXO' as "sexo",
     q.payload->>'ESTADO ACTUAL' as "estado",q.payload->>'SALA / QNO' as "qno",
     q.surgery_date as fecha,q.surgery_time as hora,
-    q.payload->>'TIEMPO QX ESTIMADO (MIN)' as "tiempoQx",p.prior_day as "priorDate",p.prior_time as "priorTime",p.prior_room as "priorRoom",p.reason,p.pending_at as "pendingAt"
+    q.payload->>'TIEMPO QX ESTIMADO (MIN)' as "tiempoQx",p.prior_day as "priorDate",p.prior_time as "priorTime",p.prior_room as "priorRoom",p.reason,
+    case when q.payload->>'ESTADO ACTUAL'=$2 and q.surgery_date='' then coalesce(p.pending_at,'legacy:'||q.updated_at::text) end as "pendingAt",
+    (q.payload->>'ESTADO ACTUAL'=$2 and q.surgery_date='' and p.case_id is null) as "legacyPending",
+    upper(coalesce(q.payload->>'OPERADO','')) in ('TRUE','SI','SÍ','1') as operado
     from qx_cases q left join qx_program_pending p on p.case_id=q.case_id
     where q.document<>'' and coalesce(q.payload->>'PACIENTE','')<>''
       and ($1='all' or $1='pending' and q.surgery_date='' and q.payload->>'ESTADO ACTUAL'=$2
@@ -476,7 +490,11 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
       and position($5 in upper(coalesce(q.payload->>'CUPS','')))>0
     order by (q.surgery_date='') asc,q.surgery_date desc,q.surgery_time asc,q.case_id limit 51 offset $6`,
    [filter,pendingState,q,specialty,cups,page*50]);
-  return json({rows:list.slice(0,50),hasMore:list.length>50,page});
+  const rows=list.slice(0,50).map(({operado,...row}:any)=>({...row,
+   canEditCase:!operado&&(row.estado===gridState||(row.estado===pendingState&&Boolean(row.pendingAt))),
+   canSchedule:!operado&&row.estado===pendingState&&Boolean(row.pendingAt),
+   canReschedule:!operado&&row.estado===gridState&&isProgramDay(row.fecha)}));
+  return json({rows,hasMore:list.length>50,page});
  }
  if(p==='pending'&&read){
   const id=bounded(url.searchParams.get('id'),128);
@@ -532,13 +550,14 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   if(!room||!(await operationalConfig()).qnos.includes(room))return json({error:'Seleccione un quirófano habilitado.'},400);
   const result:any=await sql.begin(async(tx:any)=>{
     await tx.unsafe('lock table qx_cases in share row exclusive mode');
-    const rows=await tx.unsafe('select payload from qx_cases where case_id=$1 for update',[id]);
+    const rows=await tx.unsafe('select payload,updated_at::text as version from qx_cases where case_id=$1 for update',[id]);
     if(!rows.length)return {status:404,error:'Caso no encontrado.'};
     const payload=rows[0].payload,current=mapCase(payload);
     if(current.estado!==(restoring?pendingState:gridState)||current.operado)return {status:409,error:restoring?'Este caso no está pendiente. Actualice la lista.':'Solo se puede mover un caso que aún esté programado.'};
     if(restoring){
      const pending=await tx.unsafe('select pending_at from qx_program_pending where case_id=$1',[id]);
-     if(!pending.length||pending[0].pending_at!==b.pendingAt)return {status:409,error:'El pendiente cambió. Actualice la lista.'};
+     const expectedPending=pending[0]?.pending_at??(!current.fecha&&rows[0].version?'legacy:'+rows[0].version:null);
+     if(!expectedPending||expectedPending!==b.pendingAt)return {status:409,error:'El pendiente cambió. Actualice la lista.'};
     }else if(current.fecha!==b.originalDate||current.hora!==b.originalTime||current.qno!==b.originalRoom)return {status:409,error:'El caso cambió. Actualice la agenda y vuelva a intentar.'};
     const changed={...current,fecha:day,hora:time,qno:room,tiempoQx:requestedDuration||current.tiempoQx};
     {

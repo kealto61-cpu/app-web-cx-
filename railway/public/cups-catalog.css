@@ -12,3 +12,5 @@
 .qx-cups-records li{margin:3px 0}
 .qx-cups-preview p{margin:.25rem 0}
 @media(max-width:580px){.qx-procedure-section>.qx-proc-row{grid-template-columns:minmax(70px,1fr) minmax(105px,2fr)}}
+
+#patientModal.qx-pending-case-edit .qx-intake-schedule{display:none!important}
