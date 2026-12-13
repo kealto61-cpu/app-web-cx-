@@ -278,20 +278,14 @@
   document.addEventListener('pointerdown',e=>{const menu=$('programPrintMenu');if(!menu.contains(e.target))menu.open=false});
   $('publishedRevision').onchange=()=>loadPublished($('publishedRevision').value);
   $('programPublish').onclick=confirmWorking('programPublish',async()=>{
-   const date=$('date').value;
-   if(!hooks.loaded())throw Error('Espere a que cargue el borrador.');
+   const date=$('date').value,session=currentSession;
+   if(!hooks.loaded())throw Error('Espera a que cargue el borrador.');
    const d=await hooks.api('/api/programming/publication?date='+encodeURIComponent(date));
-   if(date!==$('date').value||mode!=='agenda'||!canEdit())return;
-   const revision=d.versions[0]?.revision||0;
-   $('programPublishModal')._snapshot={date,revision};
-   $('programPublishTitle').textContent=revision?'Publicar nueva revisión':'Publicar programa';
-   $('programPublishLabel').textContent=date+' · Rev. '+(revision+1)+(revision?' · La anterior seguirá en el historial.':'');
-   set('publishReason','');hooks.open('programPublishModal');
-  });
-  $('programPublishConfirm').onclick=confirmWorking('programPublishConfirm',async()=>{
-   const data=$('programPublishModal')._snapshot;if(!data||data.date!==$('date').value)throw Error('La fecha cambió. Abra de nuevo el programa.');
-   const r=await post('publication',{date:data.date,expectedRevision:data.revision,reason:$('publishReason').value});
-   hooks.close('programPublishModal');switchPanel('published');status('Programa publicado. Rev. '+r.revision+'.');
+   if(session!==currentSession||date!==$('date').value||mode!=='agenda'||!canEdit())return;
+   const r=await post('publication',{date,expectedRevision:d.versions[0]?.revision||0});
+   if(session!==currentSession)return;
+   if(date===$('date').value&&mode==='agenda')switchPanel('published');
+   status('Programa publicado. Rev. '+r.revision+'.');
   });
   $('programRegistryFind').onclick=confirmWorking('programRegistryFind',()=>lookupRegistry($('registryDocument').value.trim()));
   $('registryDocument').oninput=()=>{fillRegistry(null);$('programPatientStatus').textContent='';};
@@ -358,7 +352,7 @@
    if(!window.confirm('¿Eliminar este bloque de la malla? No se eliminan pacientes.'))return;
    await post('grid',{action:'delete',id:$('programBlockModal').dataset.id});hooks.close('programBlockModal');await loadGrid();status('Bloque eliminado.');
   });
-  $('progBody').addEventListener('click',e=>{
+  $('progBody').addEventListener('click',async e=>{
    const move=e.target.closest('[data-program-move]'),withdraw=e.target.closest('[data-program-withdraw]');
    const send=e.target.closest('[data-program-send]');
    if(send){const id=send.dataset.programSend;window.QxProgramMaterials.chooseDelivery(id,hooks.rows().find(x=>x.id===id));return;}
@@ -366,12 +360,33 @@
    if(move){openMove(move.dataset.programMove);return}
    const p=withdraw&&hooks.rows().find(x=>x.id===withdraw.dataset.programWithdraw);
    if(!p||p.estado!=='PROGRAMADO')return;
-   $('programWithdrawModal')._record=p;$('programWithdrawLabel').textContent=p.paciente+' · '+p.fecha+' '+p.hora;
-   set('withdrawReason','');hooks.open('programWithdrawModal');
+   const modal=$('programWithdrawModal'),button=$('programWithdrawConfirm'),field=$('withdrawReasonField');
+   modal._record=p;modal._requiresReason=false;
+   $('programWithdrawLabel').textContent=p.paciente+' · '+p.fecha+' '+p.hora;
+   set('withdrawReason','');field.hidden=true;button.disabled=true;
+   $('programWithdrawStatus').textContent='Comprobando el programa…';hooks.open('programWithdrawModal');
+   try{
+    const data=await hooks.api('/api/programming/pending?id='+encodeURIComponent(p.id));
+    if(modal._record!==p)return;
+    modal._requiresReason=data.requiresReason===true;
+    field.hidden=!modal._requiresReason;
+    $('programWithdrawStatus').textContent=modal._requiresReason?'Este caso figura en el programa publicado.':'';
+    button.disabled=false;
+   }catch(error){if(modal._record===p)$('programWithdrawStatus').textContent=error.message;}
   });
   $('programWithdrawConfirm').onclick=confirmWorking('programWithdrawConfirm',async()=>{
-   const p=$('programWithdrawModal')._record;if(!p)return;
-   await post('pending',{id:p.id,originalDate:p.fecha,originalTime:p.hora,originalRoom:p.qno,reason:$('withdrawReason').value});
+   const modal=$('programWithdrawModal'),p=modal._record;if(!p)return;
+   const reason=$('withdrawReason').value.trim(),message=$('programWithdrawStatus');
+   if(modal._requiresReason&&!reason){message.textContent='Indica el motivo del retiro.';$('withdrawReason').focus();return;}
+   try{
+    await post('pending',{id:p.id,originalDate:p.fecha,originalTime:p.hora,originalRoom:p.qno,...(reason?{reason}:{})});
+   }catch(error){
+    message.textContent=error.message;
+    if(!modal._requiresReason&&/programa publicado/i.test(error.message)){
+     modal._requiresReason=true;$('withdrawReasonField').hidden=false;$('withdrawReason').focus();
+    }
+    return;
+   }
    hooks.close('programWithdrawModal');await hooks.reload();status('Paciente enviado a Base de pacientes.');
   });
   $('moveSite').onchange=moveRooms;

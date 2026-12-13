@@ -91,8 +91,8 @@ test('publicar conserva revisiones y nunca imprime automáticamente cambios del 
  await sql.unsafe(`update qx_cases set surgery_time='09:40', payload=payload||'{"HORA PROGRAMADA":"09:40"}'::jsonb where case_id='QX-01'`);
  expect((await req('publication?date='+date)).value.publication.rows).toEqual(first.rows);
  expect((await req('publication',{date,expectedRevision:0})).status).toBe(409);
- expect((await req('publication',{date,expectedRevision:1})).status).toBe(400);
- expect((await req('publication',{date,expectedRevision:1,reason:'Ajuste ficticio de horario.'})).status).toBe(201);
+ expect((await req('publication',{date,expectedRevision:1})).status).toBe(201);
+ expect((await req('publication',{date,expectedRevision:1})).status).toBe(409);
  const latest=(await req('publication?date='+date)).value;
  expect(latest.publication.revision).toBe(2);
  expect(latest.publication.rows.some((c:any)=>c.hora==='09:40')).toBe(true);
@@ -150,4 +150,23 @@ test('cirujano programado se toma solo de su quirófano y de una franja que cubr
  expect((await get(room,'09:00',121)).value.surgeon).toBeNull();
  expect((await get('QNO 2','09:00',120)).value.surgeon).toBeNull();
  expect((await get(room,'11:00',15)).value.surgeon).toBeNull();
+});
+
+test('Enviar a Base pide motivo solo si el caso figura en la última revisión publicada',async()=>{
+ const day='2027-02-01';
+ const add=async(id:string,hour:string)=>{
+  const row={'ID CASO':id,'FECHA CIRUGÍA':day,'HORA PROGRAMADA':hour,'SALA / QNO':'QNO 1','PACIENTE':'PERSONA FICTICIA '+id,'ESTADO ACTUAL':'PROGRAMADO','TIEMPO QX ESTIMADO (MIN)':45};
+  await sql.unsafe('insert into qx_cases(case_id,surgery_date,surgery_time,payload) values($1,$2,$3,$4::jsonb)',[id,day,hour,JSON.stringify(row)]);
+  return {id,originalDate:day,originalTime:hour,originalRoom:'QNO 1'};
+ };
+ const published=await add('WITHDRAW-PUBLISHED','08:00');
+ expect((await req('publication',{date:day,expectedRevision:0})).status).toBe(201);
+ const draft=await add('WITHDRAW-DRAFT','09:00');
+ expect((await req('pending?id='+draft.id,undefined,reader)).status).toBe(403);
+ expect((await req('pending?id='+draft.id)).value.requiresReason).toBe(false);
+ expect((await req('pending?id='+published.id)).value.requiresReason).toBe(true);
+ expect((await req('pending',draft)).status).toBe(200);
+ expect((await req('pending',published)).status).toBe(400);
+ expect((await req('pending',{...published,reason:'Reprogramación ficticia'})).status).toBe(200);
+ expect((await req('publication?date='+day)).value.publication.rows.map((x:any)=>x.id)).toEqual([published.id]);
 });

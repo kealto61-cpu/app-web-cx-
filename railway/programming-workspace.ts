@@ -223,6 +223,14 @@ export function optionalDuration(raw:any){
  const v=String(raw);
  return /^\d{1,4}$/.test(v)&&Number(v)>=1&&Number(v)<=1440?String(Number(v)):null;
 }
+async function withdrawalNeedsReason(db:any,id:string){
+ const [row]=await db.unsafe(`select exists(
+  select 1 from qx_program_publication p
+  where (p.snapshot->'rows') @> jsonb_build_array(jsonb_build_object('id',$1::text))
+    and not exists(select 1 from qx_program_publication newest where newest.day=p.day and newest.revision>p.revision)
+ ) as required`,[id]);
+ return row?.required===true;
+}
 export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
  const {sql,s,permissions,hasPermission,permissionDenied,json,body,readSystemConfig,operationalConfig,mapCase,outbox,audit,nowBog,randomUUID}=d;
  const p=url.pathname.split('/').at(-1), read=req.method==='GET';
@@ -301,7 +309,6 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
    await tx.unsafe('lock table qx_program_publication in share row exclusive mode');
    const previous=(await history(tx))[0];
    if(Number(previous?.revision||0)!==expected)return {status:409,error:'Ya se publicó otra revisión. Actualice antes de publicar.'};
-   if(previous&&!reason)return {status:400,error:'Indique el motivo de la nueva revisión.'};
    const source=await tx.unsafe('select payload from qx_cases where surgery_date=$1 order by surgery_time,case_id',[day]);
    const cases=await enrichProgramPrint(tx,source.map((r:any)=>mapCase(r.payload)).filter((c:any)=>format.includeCancelled||c.estado!=='CANCELADO'));
    if(!cases.length)return {status:400,error:'No hay casos para publicar en esa fecha.'};
@@ -472,6 +479,14 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   return json({rows:list.slice(0,50),hasMore:list.length>50,page});
  }
  if(p==='pending'&&read){
+  const id=bounded(url.searchParams.get('id'),128);
+  if(id){
+   if(!canEdit)return permissionDenied(EDIT_ROLE);
+   const [current]=await sql.unsafe('select payload from qx_cases where case_id=$1',[id]);
+   if(!current)return json({error:'Caso no encontrado.'},404);
+   if(mapCase(current.payload).estado!==gridState||mapCase(current.payload).operado)return json({error:'Solo se puede retirar un caso que aún esté programado.'},409);
+   return json({requiresReason:await withdrawalNeedsReason(sql,id)});
+  }
   const procedure=insensitive(bounded(url.searchParams.get('procedure'),100));
   const cups=insensitive(bounded(url.searchParams.get('cups'),50));
   const page=Math.max(0,Math.min(10000,Number.parseInt(url.searchParams.get('page')||'0',10)||0));
@@ -487,14 +502,16 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
  }
  if(p==='pending'&&req.method==='POST'){
   const b=await body(req),id=bounded(b.id,128),reason=bounded(b.reason,300);
-  if(!id||!reason)return json({error:'Indique el motivo para retirar el caso de la agenda.'},400);
+  if(!id)return json({error:'Seleccione un caso.'},400);
   const result:any=await sql.begin(async(tx:any)=>{
+   await tx.unsafe('lock table qx_program_publication in share mode');
    await tx.unsafe('lock table qx_cases in share row exclusive mode');
    const rows=await tx.unsafe('select payload from qx_cases where case_id=$1 for update',[id]);
    if(!rows.length)return {status:404,error:'Caso no encontrado.'};
    const payload=rows[0].payload,c=mapCase(payload);
    if(c.estado!==gridState||c.operado)return {status:409,error:'Solo se puede retirar un caso que aún esté programado.'};
    if(c.fecha!==b.originalDate||c.hora!==b.originalTime||c.qno!==b.originalRoom)return {status:409,error:'El caso cambió. Actualice antes de retirarlo.'};
+   if(!reason&&await withdrawalNeedsReason(tx,id))return {status:400,error:'El caso figura en el programa publicado. Indique el motivo para retirarlo.'};
    const stamp=nowBog(),next={...payload,'FECHA CIRUGÍA':'','HORA PROGRAMADA':'','SALA / QNO':'','HORA INGRESO PROGRAMADO':'','FECHA INGRESO PROGRAMADO':'','ESTADO ACTUAL':pendingState,'ÚLTIMA ACTUALIZACIÓN WEB':stamp,'USUARIO ÚLTIMO MOVIMIENTO':s.user};
    await tx.unsafe('insert into qx_program_pending(case_id,prior_day,prior_time,prior_room,reason,pending_at) values($1,$2,$3,$4,$5,$6)',[id,c.fecha,c.hora,c.qno,reason,stamp]);
    await tx.unsafe("update qx_cases set surgery_date='',surgery_time='',payload=$2::jsonb,updated_at=now() where case_id=$1",[id,JSON.stringify(next)]);
@@ -503,7 +520,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   });
   if(result.error)return json({error:result.error},result.status);
   await outbox('PACIENTE',id,'EDITAR',result.next);
-  await audit(s,'RETIRAR A PENDIENTES','PROGRAMACIÓN',id,result.c.fecha+' '+result.c.hora+' · '+reason);
+  await audit(s,'RETIRAR A PENDIENTES','PROGRAMACIÓN',id,result.c.fecha+' '+result.c.hora+(reason?' · '+reason:' · Borrador'));
   return json({ok:true,id});
  }
  if((p==='move'||p==='restore')&&req.method==='POST'){
