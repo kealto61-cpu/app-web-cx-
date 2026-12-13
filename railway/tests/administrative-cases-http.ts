@@ -1,0 +1,67 @@
+import {mock} from 'bun:test';
+import {PGlite} from '@electric-sql/pglite';
+import {pgliteAdapter} from './pglite-adapter';
+import {randomBytes} from 'node:crypto';
+import assert from 'node:assert/strict';
+const engine=new PGlite(),base='http://127.0.0.1:18871';
+mock.module('postgres',()=>({default:(_url,options)=>{
+ const a=pgliteAdapter(engine),ready=options?.connection?.search_path?engine.exec('set search_path=qx_simulation'):Promise.resolve();
+ return {...a,async unsafe(q,args=[]){await ready;return a.unsafe(q,args)},async begin(cb){await ready;return a.begin(cb)}};
+}}));
+Object.assign(Bun.env,{DATABASE_URL:'postgresql://fixture@localhost/disposable',DATA_MODE:'SIMULATED',DB_SCHEMA:'qx_simulation',DEMO_ADMIN_PIN:'FicticioSolo458',PORT:'18871',AUTH_PEPPER:randomBytes(32).toString('hex'),SESSION_SECRET:randomBytes(32).toString('hex')});
+await import('../server.ts');
+let cookie='';
+async function api(path,data?,status=200){
+ const form=data instanceof FormData;
+ const r=await fetch(base+'/api/'+path,{headers:{...(!form?{'content-type':'application/json'}:{}),origin:base,...(cookie?{cookie}:{})},...(data===undefined?{}:{method:'POST',body:form?data:JSON.stringify(data)})});
+ const body=await r.json();assert.equal(r.status,status,path+': '+JSON.stringify(body).slice(0,300));
+ if(r.headers.get('set-cookie'))cookie=r.headers.get('set-cookie')!.split(';')[0];return body;
+}
+try{
+ const day='2027-03-03',draft={documento:'FICT-ADM-01',paciente:'Paciente administrativo ficticio',cups:'123456',procedimiento:'Orden ficticia',especialidad:'Urología'};
+ await api('login',{user:'demo',pin:'FicticioSolo458'});const admin=cookie;
+ const role=(await api('roles')).rows.find(r=>r.id==='GESTOR_ADMINISTRATIVO');
+ assert.deepEqual(role.permisos,['CASOS_ADMIN_VER','CASOS_ADMIN_ORDENES','CASOS_ADMIN_SOPORTES','CASOS_ADMIN_CITA_POP']);
+ const other=(await api('sites',{name:'Sede sin acceso',rooms:['QNO 1']},201)).site.id;
+ await api('users',{usuario:'gestor.prueba',nombre:'Gestora ficticia',rol:'GESTOR_ADMINISTRATIVO',pin:'Tempo-Gestor-1',cargo:'Gestión administrativa'});
+ await api('roles',{id:'GESTOR_CONSULTA',nombre:'Consulta limitada',permisos:['CASOS_ADMIN_VER']});
+ await api('users',{usuario:'gestor.consulta',nombre:'Consulta ficticia',rol:'GESTOR_CONSULTA',pin:'Tempo-Consulta-1',cargo:'Gestión administrativa'});
+ const scheduled=(await api('patient',{...draft,documento:'FICT-ADM-02',fecha:day,hora:'08:00',qno:'QNO 1'})).id;
+ await engine.query('insert into qx_simulation.qx_pasp_episodes(id,payload) values($1,$2::jsonb)',['PASP-FICT-GESTOR',JSON.stringify({sourceCaseId:scheduled,caseStatus:'Abierto',appointment:{status:'Pendiente'},privateNote:'NO EXPONER'})]);
+ await api('login',{user:'gestor.prueba',pin:'Tempo-Gestor-1'});
+ for(const path of ['board?date='+day,'programming/grid?month=2027-03','programming/registry','programming/publication?date='+day,'kpi?date='+day,'cancellations/summary','roles','users','postop','pasp/episodes','documents'])await api(path,undefined,403);
+ await api('case/move',{id:scheduled,destino:'QUIRÓFANO'},403);
+ await api('programming/publication',{date:day,expectedRevision:0},403);
+ await api('patient',{...draft,fecha:day,hora:'08:00',qno:'QNO 2'},403);
+ await api('patient',{...draft,pending:true,fecha:day},400);
+ await api('administrative-cases?site='+other,undefined,403);
+ const created=await api('patient',{...draft,pending:true},201);
+ assert(!created.case);assert(created.id);
+ let r=await api('administrative-cases?id='+created.id);assert.equal(r.case.estado,'PENDIENTE PROGRAMACIÓN');assert.equal(r.case.canSetPop,false);
+ const version=r.version;
+ await api('administrative-cases',{action:'edit',id:created.id,version,fields:{procedimiento:'Orden corregida',telefono:'0000000'}});
+ await api('administrative-cases',{action:'edit',id:created.id,version,fields:{telefono:'1111111'}},409);
+ r=await api('administrative-cases?id='+created.id);
+ assert.equal(r.case.procedimiento,'Orden corregida');assert.equal(r.case.fecha,'');
+ const file=new FormData();file.set('caseId',created.id);file.set('context','PATIENT_UPDATE');file.set('displayName','Historia clínica');file.set('file',new File(['%PDF-1.4 synthetic'],'ficticio.pdf',{type:'application/pdf'}));
+ await api('attachment',file);
+ assert.deepEqual((await api('administrative-cases?id='+created.id)).files,[{name:'ficticio.pdf',label:'Historia clínica'}]);
+ const booked=await api('administrative-cases?id='+scheduled);
+ assert.equal(booked.case.fecha,day);assert.equal(booked.case.hora,'08:00');assert.equal(booked.case.canEditOrder,false);
+ assert(!JSON.stringify(booked).match(/TOKEN SEGUIMIENTO|NO EXPONER|trackingCode/));
+ await api('administrative-cases',{action:'edit',id:scheduled,version:booked.version,fields:{cups:'654321'}},409);
+ await api('administrative-cases',{action:'edit',id:scheduled,version:booked.version,fields:{estado:'ALTA'}},400);
+ await api('administrative-cases',{action:'appointment',id:scheduled,version:booked.version,appointment:{fechaCitaPop:'2027-03-02',horaCitaPop:'11:00'}},400);
+ const ap=await api('administrative-cases',{action:'appointment',id:scheduled,version:booked.version,appointment:{fechaCitaPop:'2027-03-10',horaCitaPop:'09:25'}});
+ assert.equal(ap.case.fechaCitaPop,'2027-03-10');assert.equal(ap.case.fecha,day);
+ const episode=(await engine.query<any>("select payload,version from qx_simulation.qx_pasp_episodes where id='PASP-FICT-GESTOR'")).rows[0];
+ assert.deepEqual(episode.payload.appointment,{date:'2027-03-10',time:'09:25',status:'Programada'});assert.equal(episode.version,2);
+ await api('login',{user:'gestor.consulta',pin:'Tempo-Consulta-1'});
+ const limited=await api('administrative-cases?id='+created.id);assert(!limited.case.canAttach&&!limited.case.canEdit&&!limited.case.canSetPop);assert.deepEqual(limited.files,[]);
+ await api('patient',{...draft,pending:true},403);
+ await api('attachment',file,403);
+ await api('administrative-cases',{action:'appointment',id:scheduled,version:booked.version,appointment:{fechaCitaPop:'2027-03-12',horaCitaPop:'09:25'}},403);
+ cookie=admin;assert((await api('programming/registry?status=pending&q=FICT-ADM-01')).rows.some(x=>x.id===created.id));
+ console.log('PASS: gestor limitado, búsqueda, orden nueva, corrección, soportes, asignación POP con PASP, permisos separados y aislamiento de sede.');
+ process.exit(0);
+}catch(error){console.error(error);process.exit(1)}

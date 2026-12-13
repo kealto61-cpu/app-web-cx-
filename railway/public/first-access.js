@@ -3,7 +3,7 @@
  const q=id=>document.getElementById(id);
  const pin=q('uPin'),role=q('uRole'),rpPin=q('rpPin'),rpField=q('rpAutoField'),rpAuto=q('rpAuto'),rpForce=q('rpForce'),rpSave=q('saveResetPinBtn'),receipt=q('qxFirstAccessReceipt'),receiptData=q('qxFirstAccessReceiptData'),close=q('qxCloseFirstAccessReceipt');
  if(!pin||!role||!rpPin||!rpField||!rpAuto||!rpForce||!rpSave||!receipt||!receiptData||!close)return;
- const supported=new Set(['AUXILIAR','AUXILIAR_ENFERMERIA','AUXILIAR_DE_ENFERMERIA','ENFERMERIA','ENFERMERO','ENFERMERA','OPERADOR','OPERATIVO','ASISTENCIAL','PROGRAMACION','FARMACIA','COMPRAS','CENTRAL_ESTERILIZACION','CENTRAL','ESPECIALISTA','MEDICO','MEDICO_GENERAL','MEDICO_ESPECIALISTA','ANESTESIOLOGO','CIRUJANO']);
+ const supported=new Set(['AUXILIAR','AUXILIAR_ENFERMERIA','AUXILIAR_DE_ENFERMERIA','ENFERMERIA','ENFERMERO','ENFERMERA','OPERADOR','OPERATIVO','ASISTENCIAL','GESTOR_ADMINISTRATIVO','PROGRAMACION','FARMACIA','COMPRAS','CENTRAL_ESTERILIZACION','CENTRAL','ESPECIALISTA','MEDICO','MEDICO_GENERAL','MEDICO_ESPECIALISTA','ANESTESIOLOGO','CIRUJANO']);
  const normalizedRole=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase();
  const createBox=document.createElement('section');createBox.hidden=true;createBox.style.gridColumn='1 / -1';
  const label=document.createElement('label'),createAuto=document.createElement('input');

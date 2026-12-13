@@ -753,6 +753,7 @@ header .logo{
 <div id="programCalendarGrid"></div></div></div><div class="datebox"><small>Fecha</small><input id="date" type="date" aria-label="Fecha de cirugía"></div><div id="qxSiteSelector" class="qx-site-selector" hidden><label for="qxSiteSelect">Sede</label><select id="qxSiteSelect" aria-label="Sede"></select></div><div class="session"><b id="sn">Sin sesión</b><small id="sr">—</small></div><button class="btn soft sm" id="changePinBtn">Cambiar PIN</button><button type="button" class="btn soft sm" id="qxOpenSecurity">Seguridad</button><button class="btn soft sm" id="logout">Cerrar sesión</button></div></div><nav class="nav" id="qxMainNav" aria-label="Módulos">
 <button type="button" data-view="especialistas" class="hidden"><svg class="qx-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path d="M8 3v4m8-4v4M4 10h16M4 6h16v14H4zM9 15l2 2 4-4"/></svg><b>Mis turnos</b></button>
 <button class="active" data-view="operativo"><svg class="qx-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg><b>Operativo</b></button>
+<button data-view="gestor" class="hidden"><svg class="qx-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path d="M4 5h6l2 2h8v12H4z"/></svg><b>Base de pacientes</b></button>
 <button data-view="programacion"><svg class="qx-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v4m8-4v4M4 10h16M4 6h16v14H4z"/></svg><b>Programación</b></button>
 <button data-view="profilaxis"><svg class="qx-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12l4 4 7-8M12 22c-5-2-8-5-8-11V6l8-3 8 3v5c0 6-3 9-8 11Z"/></svg><b>Profilaxis</b><small>Prequirúrgica</small></button>
 <button data-view="postop"><svg class="qx-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5h6m-9 1H5v15h14V6h-1M9 3h6v4H9zM8 13h8m-8 4h6"/></svg><b>Seguimiento postoperatorio</b><small>Postoperatorio</small></button>
@@ -773,6 +774,21 @@ header .logo{
   <div class="ops-flow-title">Recuperación postanestésica</div>
   <div class="panel table-wrap recovery-panel" tabindex="0" role="region" aria-label="Pacientes en recuperación"><table><thead><tr><th>Hora</th><th>Paciente</th><th>Documento</th><th>Procedimiento</th><th>Especialidad</th><th>Especialista</th><th>QNO</th><th>Cama</th><th>Ingreso</th><th>Acciones</th></tr></thead><tbody id="recoveryBody"></tbody></table></div>
 </section>
+<section class="view" id="view-gestor">
+ <div class="hero"><h2>Base de pacientes</h2><button class="btn" type="button" id="qxGestNew">Registrar orden</button></div>
+ <form class="panel qx-gest-search" id="qxGestSearchForm" role="search"><label for="qxGestSearch" class="qx-visually-hidden">Buscar pacientes</label><input id="qxGestSearch" placeholder="Nombre, documento, procedimiento o CUPS" maxlength="120"><button class="btn qx-query-icon" type="submit" title="Buscar pacientes" aria-label="Buscar pacientes"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></svg></button></form>
+ <p class="muted" id="qxGestStatus" role="status"></p>
+ <div class="table-wrap panel"><table style="min-width:720px"><thead><tr><th>Paciente</th><th>Orden</th><th>Cirugía programada</th><th>Cita posoperatoria</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="qxGestRows"></tbody></table></div>
+ <div class="program-tabbar"><button type="button" class="btn soft sm" id="qxGestPrev">Anterior</button><button type="button" class="btn soft sm" id="qxGestNext">Siguiente</button></div>
+</section>
+<dialog id="qxGestDialog" class="panel" aria-labelledby="qxGestTitle">
+ <div class="qx-gest-head"><h3 id="qxGestTitle"></h3><button type="button" id="qxGestClose" class="btn soft sm">Cerrar</button></div>
+ <p id="qxGestSummary" class="muted"></p>
+ <form id="qxGestOrderForm"><div id="qxGestOrderFields" class="program-fields"></div><button type="submit" id="qxGestOrderSave" class="btn">Guardar orden</button></form>
+ <form id="qxGestPopForm" class="qx-gest-section" hidden><h4>Cita posoperatoria</h4><div class="program-fields"><label class="field">Fecha<input id="qxGestPopDate" type="date" required></label><label class="field">Hora<input id="qxGestPopTime" type="text" data-qx-clock inputmode="numeric" maxlength="5" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" placeholder="HH:MM" required></label></div><button type="submit" class="btn">Guardar cita POP</button></form>
+ <form id="qxGestSupportForm" class="qx-gest-section" hidden><h4>Soportes del caso</h4><ul id="qxGestFiles"></ul><label class="field">Adjuntar documentos<input id="qxGestSupportInput" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" multiple></label><datalist id="qxGestDocNames"></datalist><div id="qxGestSupportNames" class="program-fields"></div><button type="submit" class="btn">Subir soportes</button></form>
+ <p id="qxGestModalStatus" role="status"></p>
+</dialog>
 <section class="view" id="view-programacion">
 <div class="program-heading"><h2 class="program-title">Programación quirúrgica</h2>
 
@@ -1145,7 +1161,7 @@ header .logo{
 <p>Entrega la contraseña temporal en privado. Solo se muestra aquí y vence en 24 horas.</p>
 <dl id="qxFirstAccessReceiptData"></dl><button type="button" class="btn" id="qxCloseFirstAccessReceipt">Listo</button>
 </dialog>
-<script src="/account-security.js"></script><script src="/first-access.js"></script><script src="/user-profile-fields.js"></script><script src="/postop.js"></script><script src="/settings.js"></script><script src="/order-reader.js"></script><script src="/approved-formats.js"></script><script src="/pdf-identity.js"></script><script src="/pasp-pdf-template.js"></script><script src="/pasp-pdf.js"></script><script src="/programming-print.js"></script><script src="/programming-template.js"></script><script src="/programming-workspace.js"></script><script src="/programming-materials.js"></script><script src="/pharmacy.js"></script><script src="/logistics-signature.js"></script><script src="/logistics-batches.js"></script><script src="/programming-chrome.js"></script><script src="/programming-indicators.js"></script><script src="/report-packages.js"></script><script src="/specialist-availability.js"></script><script src="/sites.js"></script><script>
+<script src="/administrative-cases.js"></script><script src="/account-security.js"></script><script src="/first-access.js"></script><script src="/user-profile-fields.js"></script><script src="/postop.js"></script><script src="/settings.js"></script><script src="/order-reader.js"></script><script src="/approved-formats.js"></script><script src="/pdf-identity.js"></script><script src="/pasp-pdf-template.js"></script><script src="/pasp-pdf.js"></script><script src="/programming-print.js"></script><script src="/programming-template.js"></script><script src="/programming-workspace.js"></script><script src="/programming-materials.js"></script><script src="/pharmacy.js"></script><script src="/logistics-signature.js"></script><script src="/logistics-batches.js"></script><script src="/programming-chrome.js"></script><script src="/programming-indicators.js"></script><script src="/report-packages.js"></script><script src="/specialist-availability.js"></script><script src="/sites.js"></script><script>
 const $=id=>document.getElementById(id);const state={webAppUrl:"",sessionToken:sessionStorage.getItem("QX_TOKEN")||"",view:"operativo",patients:[],session:null,patientFiles:[],trackingRows:[],editPatientId:null,users:[],roles:[],config:{qnos:["QNO 1","QNO 2","QNO 3"],flow:{},states:["PROGRAMADO","PREPARACIÓN","QUIRÓFANO","RECUPERACIÓN","ALTA","HOSPITALIZACIÓN"]},rolesAdmin:[],rolePermissionCatalog:[],companionMessages:[]};
 function esc(v){const d=document.createElement("div");d.textContent=String(v==null?"":v);return d.innerHTML.replace(/"/g,"&quot;").replace(/'/g,"&#39;")}
 function trackingClientId(){
@@ -2693,6 +2709,7 @@ function applyAccessUi(){
   document.querySelectorAll(".nav button[data-view]").forEach(b=>{
     if(b.dataset.view==="especialistas"){b.classList.toggle("hidden",!(state.session?.role==="ESPECIALISTA"&&hasUiPermission("ESPECIALISTA_POSTULAR")));return}
     if(b.dataset.view==="farmacia"){const role=state.session?.role;b.classList.toggle("hidden",!canSeeLogistics());$("qxPharmacyNavName").textContent=role==="CENTRAL_ESTERILIZACION"?"Central de Esterilización":role==="COMPRAS"?"Compras":"Farmacia";return}
+    if(b.dataset.view==="gestor"){b.classList.toggle("hidden",!(hasUiPermission("CASOS_ADMIN_VER")&&!hasUiPermission("PROGRAMACION_EDITAR")));return}
     if(b.dataset.view==="operativo"){b.classList.toggle("hidden",!(hasUiPermission("OPERACION_VER")||hasUiPermission("OPERACION_FLUJO")));return}
     if(b.dataset.view==="postop"){b.classList.toggle("hidden",!(hasUiPermission("CUIDADOS_POSTOP")||hasUiPermission("PASP_LLAMADAS_REGISTRAR")||hasUiPermission("PASP_CONFIGURAR")));return}
     if(b.dataset.view==="indicadores"){b.classList.toggle("hidden",!["INDICADORES_VER","CUIDADOS_POSTOP","COORDINACION_VER"].some(hasUiPermission));return}
@@ -2707,6 +2724,10 @@ function applyAccessUi(){
   $("qxCareCatalog").hidden=!(isSuperAdmin()||hasUiPermission("PASP_CONFIGURAR"));
 }
 const PERMISSION_LABELS={
+"CASOS_ADMIN_VER":["Consultar Base de pacientes","Consultar casos, fechas de cirugía y citas de las sedes autorizadas."],
+"CASOS_ADMIN_ORDENES":["Registrar y editar órdenes","Crear pendientes y corregir órdenes sin cambiar la programación quirúrgica."],
+"CASOS_ADMIN_SOPORTES":["Adjuntar soportes","Registrar archivos en la ficha de un caso autorizado."],
+"CASOS_ADMIN_CITA_POP":["Asignar cita posoperatoria","Guardar fecha y hora de la cita sin acceso a llamadas ni indicadores."],
 "OPERACION_VER":["Ver operación","Consultar tablero operativo y flujo quirúrgico."],
 "OPERACION_GESTIONAR":["Gestionar operación","Incluye movimientos, cancelaciones y aviso manual a acompañantes."],
 "OPERACION_FLUJO":["Mover pacientes","Traslados, quirófano, registro intraoperatorio y destino."],
@@ -2889,7 +2910,7 @@ function returnToLogin(message){
   window.QxPharmacy?.clear();window.QxLogisticsSignature?.clear();window.QxLogisticsBatches?.clear();
   QxProgramChrome.setActive(false,null);
   indicatorsUi.clear();indicatorPrintFormat={};
-  window.QxProgrammingWorkspace?.clear();
+  window.QxProgrammingWorkspace?.clear();window.QxAdministrativeCases?.clear();
   clearCareSearch();
   resetIndicatorDownload();reportPackages.clear();
   mciLine.rows=[];mciLine.date="";mciLine.readId++;$("mciChartPeriod").textContent="";
@@ -2938,7 +2959,7 @@ async function logoutSession(){
 }
 
 async function saveOwnPin(){const a=$("cpNew").value,b=$("cpConfirm").value;if(a!==b){appAlert("La confirmación del nuevo PIN no coincide.");return}try{await api("/api/change-pin",{method:"POST",body:JSON.stringify({currentPin:$("cpCurrent").value,newPin:a})});returnToLogin("PIN actualizado correctamente. Inicie sesión con su nuevo PIN.")}catch(e){appAlert(e.message,"error")}}
-async function showView(v){if(!state.session){returnToLogin("Inicie sesión para continuar.");return}if(state.session.mustChangePin){showAppStatus("Debe cambiar el PIN temporal antes de continuar.");openModal("changePinModal");return}if(v==="farmacia"&&!canSeeLogistics())return;if(v==="especialistas"&&!(state.session.role==="ESPECIALISTA"&&hasUiPermission("ESPECIALISTA_POSTULAR")))return;document.body.classList.toggle("qx-specialist-view",v==="especialistas");showAppStatus("");state.view=v;QxProgramChrome.setActive(v==="programacion",state.session,v);if(v==="programacion")QxProgrammingWorkspace.enter(state.session);document.querySelectorAll(".view").forEach(x=>x.classList.toggle("active",x.id==="view-"+v));document.querySelectorAll(".nav button").forEach(x=>{const current=x.dataset.view===v;x.classList.toggle("active",current);if(current)x.setAttribute("aria-current","page");else x.removeAttribute("aria-current")});try{if(v==="especialistas")QxSpecialistAvailability.enter();if(v==="farmacia")QxPharmacy.enter(state.session);if(v==="operativo"||v==="programacion")await Promise.all([loadPatients(),loadChiefDirectory()]);if(v==="indicadores"){const auth=state.sessionToken;await Promise.all([indicatorsUi.refresh(),api("/api/indicator-print").then(d=>{if(sameActionSession(auth))indicatorPrintFormat=d.format||{}}).catch(()=>{}),refreshIndicatorDetails()]);}if(v==="profilaxis")await loadProfilaxis();if(v==="postop"){const pasp=window.PaspUI;if(typeof pasp?.reload!=="function")throw Error("No se pudo abrir el seguimiento postoperatorio. Actualiza la página.");pasp.init();await pasp.reload();}if(v==="acompanantes")await loadCompanionAdmin();if(v==="coordinacion"){await loadCoord();updateAdminUi();const selected=document.querySelector("[data-coord].active")?.dataset.coord;if(selected==="mci")await loadMci();if(selected==="kpi")await loadKpi();if(selected==="seguridad")await loadSecurity();}if(v==="configuracion"){
+async function showView(v){if(!state.session){returnToLogin("Inicie sesión para continuar.");return}if(state.session.mustChangePin){showAppStatus("Debe cambiar el PIN temporal antes de continuar.");openModal("changePinModal");return}if(v==="gestor"&&!hasUiPermission("CASOS_ADMIN_VER"))return;if(state.session.role==="GESTOR_ADMINISTRATIVO"&&!document.querySelector(".nav button[data-view]").closest(".nav").querySelector("button[data-view="+CSS.escape(v)+"]:not(.hidden)"))return;if(v==="farmacia"&&!canSeeLogistics())return;if(v==="especialistas"&&!(state.session.role==="ESPECIALISTA"&&hasUiPermission("ESPECIALISTA_POSTULAR")))return;document.body.classList.toggle("qx-specialist-view",v==="especialistas");showAppStatus("");state.view=v;QxProgramChrome.setActive(v==="programacion",state.session,v);if(v==="programacion")QxProgrammingWorkspace.enter(state.session);document.querySelectorAll(".view").forEach(x=>x.classList.toggle("active",x.id==="view-"+v));document.querySelectorAll(".nav button").forEach(x=>{const current=x.dataset.view===v;x.classList.toggle("active",current);if(current)x.setAttribute("aria-current","page");else x.removeAttribute("aria-current")});try{if(v==="gestor")await window.QxAdministrativeCases.enter(state.session);if(v==="especialistas")QxSpecialistAvailability.enter();if(v==="farmacia")QxPharmacy.enter(state.session);if(v==="operativo"||v==="programacion")await Promise.all([loadPatients(),loadChiefDirectory()]);if(v==="indicadores"){const auth=state.sessionToken;await Promise.all([indicatorsUi.refresh(),api("/api/indicator-print").then(d=>{if(sameActionSession(auth))indicatorPrintFormat=d.format||{}}).catch(()=>{}),refreshIndicatorDetails()]);}if(v==="profilaxis")await loadProfilaxis();if(v==="postop"){const pasp=window.PaspUI;if(typeof pasp?.reload!=="function")throw Error("No se pudo abrir el seguimiento postoperatorio. Actualiza la página.");pasp.init();await pasp.reload();}if(v==="acompanantes")await loadCompanionAdmin();if(v==="coordinacion"){await loadCoord();updateAdminUi();const selected=document.querySelector("[data-coord].active")?.dataset.coord;if(selected==="mci")await loadMci();if(selected==="kpi")await loadKpi();if(selected==="seguridad")await loadSecurity();}if(v==="configuracion"){
  const full=isSuperAdmin(),pasp=hasUiPermission("PASP_CONFIGURAR");
  if(!full&&!pasp){appAlert("No tienes permiso para Configuración.");return}
  document.querySelectorAll("[data-config]").forEach(x=>{x.hidden=!full&&x.dataset.config!=="pasp"});
@@ -2953,6 +2974,7 @@ async function login(){
   otp.value="";$("qxLoginOtpField").hidden=true;$("lp").value="";await enterSession(d);
  }catch(e){returnToLogin(e.message||"No fue posible iniciar sesión.")}finally{button.disabled=false;}
 }
+window.QxAdministrativeCases?.mount({api,can:hasUiPermission,upload:uploadAttachment});
 window.QxAccountSecurity?.mount(returnToLogin,()=>hasUiPermission("PROGRAMACION_EDITAR")||hasUiPermission("FARMACIA_GESTIONAR")||hasUiPermission("CENTRAL_GESTIONAR"));
 $("qxLoginOtp").addEventListener("keydown",e=>{if(e.key==="Enter")login()});
 $("lu").addEventListener("input",()=>{$("qxLoginOtpField").hidden=true;$("qxLoginOtp").value="";});

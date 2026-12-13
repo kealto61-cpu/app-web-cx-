@@ -144,6 +144,18 @@ async function insertEpisode(tx,ctx,e,action){
   await history(tx,ctx,e.id,null,action,{version:1,newState:e.caseStatus});
   return true;
 }
+// Called only after scoping and authorizing the source surgical case.
+export async function syncAdministrativePaspAppointment(tx,session,caseId,appointmentDate,appointmentTime){
+ if(mode()!=='SIMULATED')return true;
+ const [row]=await tx.unsafe(`select id,version,payload from ${P}episodes where payload->>'sourceCaseId'=$1 for update`,[caseId]);
+ if(!row)return true;
+ const e=object(row.payload),previous=object(e.appointment);
+ if(String(e.caseStatus||'').startsWith('Cerrado')||['Asistió','No aplica','Fallecido'].includes(previous.status))return false;
+ const appointment={...previous,date:appointmentDate,time:appointmentTime,status:'Programada'};
+ await updateEpisode(tx,row,{...e,appointment});
+ await history(tx,{session},row.id,null,'CITA_POP_PROGRAMADA',{previousDate:previous.date||'',date:appointmentDate});
+ return true;
+}
 export async function enrollDischargedPasp(tx,session,source){
   if(mode()!=='SIMULATED'||source?.estado!=='ALTA'||!source.operado)return false;
   if(!source.id||!txt(source.paciente)||!txt(source.documento)||!txt(source.procedimiento)||!source.fecha)return false;

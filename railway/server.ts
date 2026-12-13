@@ -1,3 +1,4 @@
+import {administrativeCaseRole,administrativeOrderInput,handleAdministrativeCases} from './administrative-cases.ts';
 import {demoDocumentStatus,demoNursingAccount,seedQxDemo} from './demo-seed.ts';
 import {pdfEditorSchema,handlePdfEditor} from './pdf-template-editor.ts';
 import {listTurnChiefs} from './turn-chief.ts';
@@ -568,7 +569,7 @@ async function bootstrapStandalone(){
   const superRole={'ID ROL':'SUPERADMIN','NOMBRE':'Superadministrador','ESTADO':'ACTIVO','PERMISOS JSON':'["*"]','SISTEMA':'SI'};
   await sql.unsafe("insert into qx_roles(role_id,payload) values('SUPERADMIN',$1::jsonb) on conflict(role_id) do update set payload=excluded.payload,updated_at=now()",[JSON.stringify(superRole)]);
 
-  for(const role of [...logisticsRoles,specialistRole])await sql.unsafe('insert into qx_roles(role_id,payload) values($1,$2::jsonb) on conflict(role_id) do nothing',[role['ID ROL'],JSON.stringify(role)]);
+  for(const role of [...logisticsRoles,specialistRole,administrativeCaseRole])await sql.unsafe('insert into qx_roles(role_id,payload) values($1,$2::jsonb) on conflict(role_id) do nothing',[role['ID ROL'],JSON.stringify(role)]);
   const userCount=await sql.unsafe('select count(*)::int as n from qx_users');
   if(userCount[0].n===0){
     const username=String(Bun.env.BOOTSTRAP_ADMIN_USER||(DATA_MODE==='SIMULATED'?'demo':'')).trim().toLowerCase();
@@ -830,7 +831,7 @@ async function handleAccountSecurity(req,url,session=null){
 
 Bun.serve({port:PORT,async fetch(req,server){try{
  const url=new URL(req.url);if(url.pathname==='/api/programming/identity-public'&&req.method==='GET')return json({identity:normalizeProgrammingIdentity(await readSystemConfig('IDENTIDAD PROGRAMACION',identityDefaults))||identityDefaults});if(url.pathname==="/health"){await sql.unsafe('select 1');const count=await sql.unsafe('select count(*)::int as n from qx_pasp_care_catalog');return json({ok:true,version:'6.0.0-standalone',dataMode:DATA_MODE,schema:DB_SCHEMA,push:false,educationalCards:count[0].n});}if(url.pathname==="/")return html(PAGE);
- if(['/demo-seed.js','/pdf-template-editor.js','/admin-railway.js','/admin-railway.css','/cancellation-module.js','/analytics-tabs.js','/document-management.js','/prophylaxis-import.js','/cups-catalog.js','/cups-catalog.css','/operational-search.js','/user-profile-fields.js','/first-access.js','/account-security.js','/pdf-identity.js','/pasp-pdf-template.js','/pasp-pdf.js','/approved-formats.js','/approved-formats.css','/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/report-packages.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
+ if(['/administrative-cases.js','/demo-seed.js','/pdf-template-editor.js','/admin-railway.js','/admin-railway.css','/cancellation-module.js','/analytics-tabs.js','/document-management.js','/prophylaxis-import.js','/cups-catalog.js','/cups-catalog.css','/operational-search.js','/user-profile-fields.js','/first-access.js','/account-security.js','/pdf-identity.js','/pasp-pdf-template.js','/pasp-pdf.js','/approved-formats.js','/approved-formats.css','/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/report-packages.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
  if(url.pathname==='/api/care-guides-public'&&req.method==='GET'){const catalog=await sql.unsafe('select payload from qx_pasp_care_catalog'),dictionary=await sql.unsafe('select payload from qx_pasp_dictionary');return json(searchCare(catalog.map(r=>r.payload),dictionary.map(r=>r.payload),Object.fromEntries(url.searchParams),true));}
  if(url.pathname==='/api/application-settings/public'){const response=await handleApplicationSettings(req,url,{sql,session:null,json});if(response)return response;}
  if(url.pathname.startsWith("/vendor/")&&(req.method==="GET"||req.method==="HEAD"))return await serveReaderAsset(url.pathname,withSecurity);
@@ -966,7 +967,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  if(institutionOnly)return await dispatch();
  const {site,all}=await siteSelection(account,url);
  if(!site)return json({error:'No tiene acceso a la sede solicitada.'},403);
- const write=req.method==='POST'&&(/^\/api\/(?:patient(?:\/|$)|case\/|programming\/|specialists\/|pharmacy\/|prophylaxis-rules$|documents$|attachment$)/.test(url.pathname));
+ const write=req.method==='POST'&&(/^\/api\/(?:administrative-cases$|patient(?:\/|$)|case\/|programming\/|specialists\/|pharmacy\/|prophylaxis-rules$|documents$|attachment$)/.test(url.pathname));
  const traceDownload=req.method==='GET'&&s.role==='ESPECIALISTA'&&url.pathname==='/api/specialists/case-attachment';
  if(site.id===PRIMARY_SITE&&!write&&!traceDownload)return await localSite.run({db:institutionDb,site,all},dispatch);
  return await inSite(institutionDb,site,DB_SCHEMA,simulationSchema,async(db,raw)=>{
@@ -974,6 +975,10 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   return localSite.run({db,raw,site,all},dispatch);
  });
  async function dispatch(){
+ if(url.pathname==='/api/administrative-cases'){
+  if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
+  return handleAdministrativeCases(req,url,{sql,s,permissions,hasPermission,json,permissionDenied,audit,body,mapCase,saveCasePayload,outbox,nowBog});
+ }
  if(url.pathname==='/api/pdf-templates'){if(!sameAuthOrigin(req,url))return json({error:'Origen no autorizado.'},403);return handlePdfEditor(req,url,{sql,s,json,audit});}
  async function selectedChief(input:any){
   if(!Object.hasOwn(input,'jefeUsuarioId'))return String(input.jefeTurno||'').trim();
@@ -997,8 +1002,14 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    if(context==="BULK_IMPORT")return json({error:"La carga masiva ya no está disponible. Programe cada caso en la agenda."},410);
    const canPatient=(context==="PATIENT_NEW"||context==="PATIENT_UPDATE"||context==="GENERAL")&&(hasPermission(perms,"PROGRAMACION_EDITAR")||hasPermission(perms,"OPERACION_GESTIONAR"));
    const canPostop=context.startsWith("PASP")&&hasPermission(perms,"CUIDADOS_POSTOP");
-   if(!(canPatient||canPostop))return permissionDenied("PROGRAMACION_EDITAR");
-   if(caseId){const exists=await findCase(caseId);if(!exists)return json({error:"El caso indicado no existe."},404)}
+   const canAdminDocument=['PATIENT_NEW','PATIENT_UPDATE'].includes(context)&&hasPermission(perms,'CASOS_ADMIN_VER')&&hasPermission(perms,'CASOS_ADMIN_SOPORTES');
+
+   if(!(canPatient||canPostop||canAdminDocument))return permissionDenied("PROGRAMACION_EDITAR");
+   if(!canPatient&&canAdminDocument&&!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
+   if(!canPatient&&canAdminDocument&&!caseId)return json({error:'Selecciona un caso.'},400);
+   if(caseId){const exists=await findCase(caseId);if(!exists)return json({error:"El caso indicado no existe."},404);
+    if(!canPatient&&canAdminDocument&&mapCase(exists.payload).estado==='CANCELADO')return json({error:'Este caso está cancelado.'},409);
+   }
    const max=10*1024*1024;if(f.size>max)return json({error:"El archivo supera el límite de 10 MB."},413);
    const ext=String(f.name||"").toLowerCase().split(".").pop()||"";
    const allowedExt=new Set(["pdf","jpg","jpeg","png","webp","csv","xls","xlsx","doc","docx","txt","json"]);
@@ -1407,7 +1418,18 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    const adjusted=mapCase(p);const [item]=adjusted.fecha?await enrichProgramPrint(sql,[adjusted]):[adjusted];
    return json({ok:true,case:item,requirementsVersion:result.requirementsVersion});
  }
- if(url.pathname==="/api/patient"&&req.method==="POST"){if(!hasPermission(permissions,"PROGRAMACION_EDITAR"))return permissionDenied("PROGRAMACION_EDITAR");const b=await body(req),duration=optionalDuration(b.tiempoQx),requirements=Object.hasOwn(b,'requirements')?normalizeCaseRequirements(b.requirements):undefined;delete b.anestesiologo;
+ if(url.pathname==="/api/patient"&&req.method==="POST"){
+ const limited=!hasPermission(permissions,"PROGRAMACION_EDITAR");
+ if(limited&&!(hasPermission(permissions,'CASOS_ADMIN_VER')&&hasPermission(permissions,'CASOS_ADMIN_ORDENES')))return permissionDenied("CASOS_ADMIN_ORDENES");
+ if(limited&&!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
+ let b=await body(req);
+ if(limited){
+  if(!b||b.pending!==true)return permissionDenied('PROGRAMACION_EDITAR');
+  const {pending,...input}=b,checked=administrativeOrderInput(input);
+  if(!checked)return json({error:'La orden contiene datos no permitidos.'},400);
+  b={...checked,pending:true};
+ }
+ const duration=optionalDuration(b.tiempoQx),requirements=Object.hasOwn(b,'requirements')?normalizeCaseRequirements(b.requirements):undefined;delete b.anestesiologo;
  if(duration===null||(Object.hasOwn(b,'requirements')&&!b.pending&&!duration))return json({error:'Indique una duración entre 1 minuto y 24 horas.'},400);
  if(requirements===null)return json({error:'Revise los requerimientos del caso.'},400);
  if(b.pending===true){
@@ -1416,7 +1438,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   if(!document||document.length>64||!name||name.length>160||!procedure||procedure.length>200||!cups)return json({error:'Completa documento, paciente, CUPS y procedimiento.'},400);
   const support=validateSurgicalSupport(b),printFields=validateProgramPrintFields(b),appointment=validateProgrammingAppointment(b);
   const error=support.error||printFields.error||appointment.error;if(error)return json({error},400);
-  const stamp=nowBog(),id='QX-P-'+randomUUID(),p={...support.payload,...printFields.payload,'ID CASO':id,'FECHA CIRUGÍA':'','HORA PROGRAMADA':'','SALA / QNO':'','ESTADO ACTUAL':'PENDIENTE PROGRAMACIÓN','DOCUMENTO':document,'PACIENTE':name.toUpperCase(),'CUPS':cups,'PROCEDIMIENTO':procedure.toUpperCase(),'TELÉFONO':String(b.telefono||'').trim().slice(0,40),'EDAD':String(b.edad||'').slice(0,8),'SEXO':String(b.sexo||'').slice(0,24),'ESPECIALIDAD':String(b.especialidad||'').trim().slice(0,120),'ESPECIALISTA':String(b.especialista||'').trim().slice(0,160),'TIPO DE ATENCIÓN':String(b.tipoAtencion||'').slice(0,120),'CAMA / UBICACIÓN PROGRAMADA':String(b.cama||'').slice(0,120),'FECHA CITA POP':appointment.fechaCitaPop,'HORA CITA POP':appointment.horaCitaPop,'UVR':String(b.uvr||'').slice(0,30),'TIEMPO QX ESTIMADO (MIN)':String(b.tiempoQx||'').slice(0,30),'RECURSOS / ALERTAS PREQUIRÚRGICAS':String(b.recursos||'').slice(0,600),'OBSERVACIONES':String(b.observaciones||'').slice(0,2000),'FUENTE DE PROGRAMACIÓN':'RAILWAY','ÚLTIMA ACTUALIZACIÓN WEB':stamp,'USUARIO ÚLTIMO MOVIMIENTO':s.user};
+  const stamp=nowBog(),id='QX-P-'+randomUUID(),p={...support.payload,...printFields.payload,'ID CASO':id,'FECHA CIRUGÍA':'','HORA PROGRAMADA':'','SALA / QNO':'','ESTADO ACTUAL':'PENDIENTE PROGRAMACIÓN','DOCUMENTO':document,'PACIENTE':name.toUpperCase(),'CUPS':cups,'PROCEDIMIENTO':procedure.toUpperCase(),'TELÉFONO':String(b.telefono||'').trim().slice(0,40),'EDAD':String(b.edad||'').slice(0,8),'SEXO':String(b.sexo||'').slice(0,24),'ESPECIALIDAD':String(b.especialidad||'').trim().slice(0,120),'ESPECIALISTA':String(b.especialista||'').trim().slice(0,160),'TIPO DE ATENCIÓN':String(b.tipoAtencion||'').slice(0,120),'CAMA / UBICACIÓN PROGRAMADA':String(b.cama||'').slice(0,120),'FECHA CITA POP':appointment.fechaCitaPop,'HORA CITA POP':appointment.horaCitaPop,'UVR':String(b.uvr||'').slice(0,30),'TIEMPO QX ESTIMADO (MIN)':String(b.tiempoQx||'').slice(0,30),'RECURSOS / ALERTAS PREQUIRÚRGICAS':String(b.recursos||'').slice(0,600),'OBSERVACIONES':String(b.observaciones||'').slice(0,2000),'FUENTE DE PROGRAMACIÓN':'RAILWAY',...(limited?{'OBSERVACIÓN ADMINISTRATIVA':b.notaAdministrativa||''}:{}),'ÚLTIMA ACTUALIZACIÓN WEB':stamp,'USUARIO ÚLTIMO MOVIMIENTO':s.user};
   await sql.begin(async tx=>{
    await saveCasePayload(p,tx);
    if(requirements?.length)await saveCaseRequirements(tx,id,0,requirements,stamp,s.user||'');
@@ -1424,7 +1446,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    await (localSite.getStore()?.raw||tx).unsafe('insert into '+ident(DB_SCHEMA)+'.qx_program_patient(document,name,phone,sex) values($1,$2,$3,$4) on conflict(document) do nothing',[document,p['PACIENTE'],p['TELÉFONO'],p['SEXO']]);
   });
   await outbox('PACIENTE',id,'CREAR',p);await audit(s,'INGRESAR PENDIENTE','PROGRAMACIÓN',id,'Sin hora ni quirófano asignados');
-  return json({ok:true,id,pending:true,case:mapCase(p),requirementsVersion:requirements===undefined?undefined:requirements.length?1:0},201);
+  return json({ok:true,id,pending:true,case:limited?undefined:mapCase(p),requirementsVersion:requirements===undefined?undefined:requirements.length?1:0},201);
  }const support=validateSurgicalSupport(b);if(support.error)return json({error:support.error},400);const printFields=validateProgramPrintFields(b);if(printFields.error)return json({error:printFields.error},400);const appointment=validateProgrammingAppointment(b);if(appointment.error)return json({error:appointment.error},400);const pcfg=await operationalConfig();if(b.qno&&!pcfg.qnos.includes(String(b.qno).trim().toUpperCase()))return json({error:"QNO no habilitado."},400);if(!b.fecha||!b.hora||!b.documento||!b.paciente||!b.procedimiento)return json({error:"Fecha, hora, documento, paciente y procedimiento son obligatorios."},400);if(!isProgramDay(String(b.fecha))||!Number.isFinite(programMinute(String(b.hora))))return json({error:"Fecha u hora de cirugía inválida."},400);const id="QX-"+String(b.fecha).replace(/-/g,"")+"-"+randomBytes(4).toString("hex").toUpperCase(),track="SEG-"+String(b.fecha).replace(/-/g,"")+"-"+randomBytes(3).toString("hex").toUpperCase(),token=await uniqueTrackingToken();const p={...support.payload,...printFields.payload,"ID CASO":id,"FECHA CIRUGÍA":safeDate(b.fecha),"HORA PROGRAMADA":String(b.hora).slice(0,5),"DOCUMENTO":String(b.documento).trim(),"TELÉFONO":String(b.telefono||"").trim(),"PACIENTE":String(b.paciente).trim().toUpperCase(),"EDAD":b.edad||"","SEXO":b.sexo||"","PROCEDIMIENTO":String(b.procedimiento).trim().toUpperCase(),"ESPECIALIDAD":String(b.especialidad||"").trim().toUpperCase(),"ESPECIALISTA":String(b.especialista||"").trim().toUpperCase(),"SALA / QNO":String(b.qno||"").toUpperCase(),"ESTADO ACTUAL":"PROGRAMADO","OBSERVACIONES":b.observaciones||"","TIPO DE ATENCIÓN":b.tipoAtencion||"","CAMA / UBICACIÓN PROGRAMADA":b.cama||"","FECHA CITA POP":appointment.fechaCitaPop,"HORA CITA POP":appointment.horaCitaPop,"CUPS":b.cups||"","UVR":b.uvr||"","TIEMPO QX ESTIMADO (MIN)":b.tiempoQx||"","RECURSOS / ALERTAS PREQUIRÚRGICAS":b.recursos||"","CÓDIGO SEGUIMIENTO":track,"TOKEN SEGUIMIENTO":token,"CREADO SEGUIMIENTO":nowBog(),"FUENTE DE PROGRAMACIÓN":"RAILWAY","ÚLTIMA ACTUALIZACIÓN WEB":nowBog()};const conflict=await sql.begin(async tx=>{
  const db=tx as unknown as typeof sql;
  await db.unsafe("lock table qx_cases in share row exclusive mode");
