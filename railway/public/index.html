@@ -837,7 +837,10 @@ header .logo{
  <div class="qx-spec-heading"><h2 id="qxSpecManageTitle">Solicitudes de especialistas</h2><button type="button" class="btn soft sm" data-qx-specialist-dismiss="qxSpecManage">Cerrar</button></div>
  <div class="qx-specialist-toolbar"><label>Mes <input type="month" id="qxSpecManageMonth"></label><button type="button" class="btn soft sm" id="qxSpecManageRefresh">Actualizar</button></div>
  <p id="qxSpecManageStatus" role="status"></p>
- <section class="qx-specialist-pane"><h3>Solicitudes</h3>
+ <section class="qx-specialist-pane" id="qxSpecManageCalendarPane"><h3>Malla de solicitudes</h3>
+  <div class="qx-spec-inbox-layout"><div id="qxSpecManageGrid"></div><div id="qxSpecManageDay" aria-label="Solicitudes del día"></div></div>
+ </section>
+ <section class="qx-specialist-pane" id="qxSpecManageListPane"><h3 id="qxSpecManageListTitle">Cancelaciones</h3>
   <div class="table-wrap"><table><thead><tr><th>Especialista</th><th>Fecha y horario</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="qxSpecInbox"></tbody></table></div>
  </section>
  <section class="qx-specialist-pane"><h3>Franjas para postularse</h3>

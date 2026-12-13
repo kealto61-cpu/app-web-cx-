@@ -23,7 +23,7 @@ class Element {
 }
 function fixture(){
  const doc={elements:new Map(),getElementById(id){return this.elements.get(id)||null;},createElement(){return new Element(this);},querySelectorAll(){return[];},addEventListener(){}};
- const ids='view-especialistas view-programacion programGrid qxSpecAvailable qxSpecClearSelection qxSpecSendSelection qxSpecSelectionCount qxSpecStatus qxSpecMine qxSpecOffers qxSpecInbox qxSpecManageRefresh qxSpecManageOpen qxSpecManage qxSpecBid qxSpecSendBid qxSpecBidStart qxSpecBidEnd qxSpecBidForm qxSpecOfferForm qxSpecOfferDate qxSpecOfferRoom qxSpecMonth qxSpecDay qxSpecPatientsMonth qxSpecRequestsPane qxSpecProgramPane qxSpecPatientsPane qxSpecManageMonth qxSpecManageStatus programMonth date userModal uRole uJob uUsername uPin uForceChange';
+ const ids='view-especialistas view-programacion programGrid qxSpecAvailable qxSpecClearSelection qxSpecSendSelection qxSpecSelectionCount qxSpecStatus qxSpecMine qxSpecOffers qxSpecInbox qxSpecManageGrid qxSpecManageDay qxSpecManageCalendarPane qxSpecManageListPane qxSpecManageListTitle qxSpecManageRefresh qxSpecManageOpen qxSpecManage qxSpecBid qxSpecSendBid qxSpecBidStart qxSpecBidEnd qxSpecBidForm qxSpecOfferForm qxSpecOfferDate qxSpecOfferRoom qxSpecMonth qxSpecDay qxSpecPatientsMonth qxSpecRequestsPane qxSpecProgramPane qxSpecPatientsPane qxSpecManageMonth qxSpecManageStatus programMonth date userModal uRole uJob uUsername uPin uForceChange';
  for(const id of ids.split(' ')){const e=doc.createElement();e.id=id;e.parent=doc.createElement();e.parent.label=doc.createElement();}
  for(const [key,value] of [['uJob','Cargo o especialidad'],['uPin','PIN inicial']])doc.getElementById(key).parent.label.textContent=value;
  for(const id of ['qxSpecAssigned','qxSpecProgramRows']){const e=doc.createElement();e.id=id;}
@@ -33,7 +33,7 @@ function fixture(){
  const calls=[],esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
  const r=(id,status,date,cancelStatus='')=>({id,date,status,cancelStatus,eligibleRooms:['QNO 1'],specialist:id,specialty:'Cirugía',start:'08:00',end:'10:00',room:'QNO 1'});
  const january=[r('Histórico','APROBADA','2027-01-10')];
- const february=[r('Solicitud nueva','PENDIENTE','2027-02-10'),r('Cancelación activa','APROBADA','2027-02-11','PENDIENTE'),r('Atendido','APROBADA','2027-02-12')];
+ const february=[r('Solicitud nueva','PENDIENTE','2027-02-10'),r('Cancelación activa','APROBADA','2027-02-11','PENDIENTE'),r('Atendido','APROBADA','2027-02-12'),r('Otro pendiente','PENDIENTE','2027-02-13')];
  const march=[r('Solicitud marzo','PENDIENTE','2027-03-09')];
  const api=async(url,options)=>{
   calls.push({url,options});
@@ -58,7 +58,13 @@ test('Malla notifications open from the current form, choose pending month, filt
  const opening=open.onclick();assert.equal($('qxSpecManage').open,true);
  await opening;await tick();
  assert.equal($('qxSpecManageMonth').value,'2027-02');
- assert.match($('qxSpecInbox').innerHTML,/Cancelación activa.*Aprobar cancelación.*Solicitud nueva.*Aprobar turno/);
+ assert.match($('qxSpecInbox').innerHTML,/Cancelación activa.*Aprobar cancelación/);
+ assert.doesNotMatch($('qxSpecInbox').innerHTML,/Solicitud nueva|Otro pendiente/);
+ assert.match($('qxSpecManageGrid').innerHTML,/data-manage-day="2027-02-10".*aria-pressed="true".*data-manage-day="2027-02-13"/);
+ assert.match($('qxSpecManageDay').innerHTML,/Solicitud nueva.*Aprobar turno/);
+ $('qxSpecManageGrid').onclick({target:{closest:()=>({dataset:{manageDay:'2027-02-13'}})}});
+ assert.match($('qxSpecManageDay').innerHTML,/Otro pendiente.*Aprobar turno/);
+ assert.doesNotMatch($('qxSpecManageDay').innerHTML,/Solicitud nueva/);
  assert.doesNotMatch($('qxSpecInbox').innerHTML,/Atendido/);
  $('qxSpecInboxFilter').value='cancellation';$('qxSpecInboxFilter').onchange();
  assert.match($('qxSpecInbox').innerHTML,/Cancelación activa/);
@@ -71,7 +77,12 @@ test('Malla notifications open from the current form, choose pending month, filt
  assert.equal(f.refreshes,1);
  $('qxSpecPendingMonths').value='2027-03';$('qxSpecPendingMonths').onchange();await tick();
  $('qxSpecInboxFilter').value='request';$('qxSpecInboxFilter').onchange();
- assert.match($('qxSpecInbox').innerHTML,/Solicitud marzo/);
+ assert.equal($('qxSpecManageListPane').hidden,true);
+ assert.match($('qxSpecManageDay').innerHTML,/Solicitud marzo/);
+ const next={disabled:false,dataset:{decision:'approve',id:'Solicitud marzo',kind:'decision'},closest:()=>({querySelector:()=>({value:'QNO 1'})})};
+ $('qxSpecManageDay').onclick({target:{closest:()=>next}});await tick();
+ const sent=f.calls.filter(x=>x.options?.method==='POST').at(-1);
+ assert.equal(sent.url,'/api/specialists/decision');assert.deepEqual(JSON.parse(sent.options.body),{id:'Solicitud marzo',action:'approve',room:'QNO 1',reason:''});
  $('qxSpecManage').close();assert.equal($('qxSpecManage').open,false);
 });
 
