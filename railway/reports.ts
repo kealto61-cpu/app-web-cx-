@@ -175,6 +175,7 @@ function profilaxisDataApp_(cases) {
       procedimiento: x.procedimiento,
       administrada: x.prof,
       medicamento: x.antibiotico,
+      dosis: x.profDosis || '',
       hora: x.profHora,
       minutos: x.profMin,
       clasificacion: x.clasif
@@ -709,12 +710,12 @@ function downloadApp_(token, dateIso, period, type) {
   if (t === 'PROFILAXIS') {
     headers = [
       'Fecha', 'Hora', 'Paciente', 'Documento', 'QNO', 'Administrada',
-      'Medicamento', 'Hora profilaxis', 'Minutos a incisión', 'Clasificación'
+      'Medicamento', 'Dosis administrada', 'Hora profilaxis (24 h)', 'Minutos a incisión (− si posterior)', 'Clasificación'
     ];
     data = rows.map(function(x) {
       return [
         x.fecha, x.hora, x.paciente, x.documento, x.qno,
-        x.prof, x.antibiotico, x.profHora, x.profMin, x.clasif
+        x.prof, x.antibiotico, x.profDosis || '', x.profHora, x.profMin, x.clasif
       ];
     });
   }

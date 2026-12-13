@@ -127,7 +127,7 @@
       ],actionPlan:true,notes:['Conclusión gerencial / decisión de dirección: ______________________________________________________']}
     ];
     const end=monthBounds(month)?.to||'';
-    for(const section of sections){section.intro=['Periodo evaluado: '+original.date+'   |   Sede / servicio: '+(format.site||'—')+' / Cirugía   |   Fecha de corte: '+end];section.notes.push('Usuario que realiza la gestión: '+rawText(actor,100)+'    |    Fecha de emisión: '+new Date().toLocaleString('es-CO',{timeZone:'America/Bogota'}));}
+    for(const section of sections){section.intro=['Periodo evaluado: '+original.date+'   |   Sede / servicio: '+(format.site||'—')+' / Cirugía   |   Fecha de corte: '+end];section.notes.push('Usuario que realiza la gestión: '+rawText(actor,100)+'    |    Fecha de emisión: '+new Date().toLocaleString('es-CO',{timeZone:'America/Bogota',year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}));}
     return {...original,title:'Informe gerencial de indicadores quirúrgicos',code:format.indicatorsCode||'FR-CE-003',version:format.indicatorsVersion||'01',
       meta:'',head:['Indicador','Denominador / unidad','Actual','Anterior','Meta','Análisis breve'],sections};
   }

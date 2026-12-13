@@ -3,7 +3,7 @@ const T=()=>globalThis.QxPaspPdfTemplate, identity=()=>globalThis.QxPdfIdentity.
 const join=(...x)=>x.flat().filter(v=>v!==null&&v!==undefined&&String(v).trim()!=='').join(' · ');
 const flag=x=>x===true?'Sí':x===false?'No':x||'';
 const stamp=(d,t)=>join(d,t);
-const instant=x=>{if(!x)return '';const d=new Date(x);return Number.isNaN(+d)?String(x):new Intl.DateTimeFormat('es-CO',{timeZone:'America/Bogota',dateStyle:'short',timeStyle:'short'}).format(d)};
+const instant=x=>{if(!x)return '';const d=new Date(x);return Number.isNaN(+d)?String(x):new Intl.DateTimeFormat('es-CO',{timeZone:'America/Bogota',year:'2-digit',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(d)};
 const keys=(src,m)=>Object.entries(m).filter(([k])=>String(src?.[k]??'').trim()).map(([k,l])=>l+': '+src[k]).join('\n');
 function paint(doc,t,brand){
  const blend=(arr,r)=>arr.map(n=>Math.round(n*r+255*(1-r)));

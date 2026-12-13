@@ -9,7 +9,7 @@
  const guard=s=>s&&s===session;
  const make=(type,value,cls)=>{const e=document.createElement(type);if(value!==undefined)e.textContent=value??'';if(cls)e.className=cls;return e};
  const label=(value)=>value!=null&&value!==''?String(value):'—';
- const time=value=>value?new Intl.DateTimeFormat('es-CO',{dateStyle:'short',timeStyle:'short',timeZone:'America/Bogota'}).format(new Date(value)):'';
+ const time=value=>value?new Intl.DateTimeFormat('es-CO',{year:'2-digit',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'America/Bogota'}).format(new Date(value)):'';
  const updateBadge=n=>{const badge=$('qxPharmacyBadge');badge.hidden=!n;badge.textContent=n>99?'99+':String(n||'');};
  function beep(){
   if(context?.state!=='running')return;

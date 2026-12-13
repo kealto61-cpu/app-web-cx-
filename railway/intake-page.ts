@@ -10,7 +10,7 @@ export function programmingIntakePage(source:string){
  unique('$("programFindPatient").hidden=false;','');
  unique('$("programFindPatient").hidden=true;','');
  unique('<div class="field"><label>Especialista</label><input id="fMed"></div>','<input id="fMed" type="hidden">');
- unique('<div class="field"><label for="fHoraIngreso">Hora de ingreso</label><input id="fHoraIngreso" type="time"></div>','<input id="fHoraIngreso" type="hidden">');
+ unique('<div class="field"><label for="fHoraIngreso">Hora de ingreso</label><input id="fHoraIngreso" type="text" data-qx-clock inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Hora de 00:00 a 23:59"></div>','<input id="fHoraIngreso" type="hidden">');
  unique('<span>CUPS adicionales</span>','<label for="fCups">Procedimiento</label>');
  unique('<label>Archivos / soportes del paciente</label><input id="patientFiles" type="file" multiple>', '<label for="patientFiles">Historia clínica, órdenes e imágenes</label><input id="patientFiles" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx"><button id="qxReadChosenOrder" class="btn soft sm" type="button" hidden>Leer orden</button><select id="qxOrderFile" aria-label="Archivo de la orden" hidden></select>');
  unique('const pdf=state.patientFiles.find(isPatientReadableFile);if(pdf&&!state.editPatientId)await readPatientFileIntoForm(pdf);else $("patientFilesStatus").textContent=state.patientFiles.length+" archivo(s) seleccionados. Se guardarán con el paciente.";','$("patientFilesStatus").textContent=state.patientFiles.length+" archivo(s) seleccionados.";');

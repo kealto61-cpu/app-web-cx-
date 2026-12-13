@@ -74,7 +74,7 @@
   },
   showReceipt({usuario,firstAccess}){
    receiptData.replaceChildren();
-   for(const [key,value] of [['Usuario',usuario],['Clave temporal institucional',firstAccess.temporary],['Código de activación',firstAccess.activation],['Vence',new Date(firstAccess.expiresAt).toLocaleString('es-CO',{timeZone:'America/Bogota'})]]){
+   for(const [key,value] of [['Usuario',usuario],['Clave temporal institucional',firstAccess.temporary],['Código de activación',firstAccess.activation],['Vence',new Date(firstAccess.expiresAt).toLocaleString('es-CO',{timeZone:'America/Bogota',year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})]]){
     const term=document.createElement('dt'),description=document.createElement('dd');term.textContent=key;description.textContent=value;description.style.overflowWrap='anywhere';receiptData.append(term,description);
    }
    digits.value='';receipt.showModal();

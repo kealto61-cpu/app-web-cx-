@@ -33,7 +33,11 @@
     for (const element of form.elements) {
       if (!element.name || element.matches(':disabled') || ['button', 'submit'].includes(element.type)) continue;
       if (element.type === 'radio' && !element.checked) continue;
-      setPath(result, element.name, element.type === 'checkbox' ? element.checked : element.value.trim());
+      const value = element.value.trim();
+      const dateTime = element.hasAttribute('data-pasp-datetime');
+      const original = dateTime ? element.getAttribute('data-original') || '' : '';
+      setPath(result, element.name, element.type === 'checkbox' ? element.checked :
+        dateTime ? (!value ? '' : value === localDatetime24(original) ? original : value.replace(' ','T')) : value);
     }
     return result;
   }
@@ -41,9 +45,24 @@
   function optionList(options, value, allowBlank = true) {
     return (allowBlank ? '<option value="">Seleccione</option>' : '') + options.map(option => '<option value="' + safe(option) + '"' + (String(option) === String(value) ? ' selected' : '') + '>' + safe(choiceLabels[option] || option) + '</option>').join('');
   }
+  const clock24Pattern = String.raw`(?:[01]\d|2[0-3]):[0-5]\d`;
+  function localDatetime24(value) {
+    const text = String(value ?? '');
+    const explicitZone = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i;
+    if (explicitZone.test(text) && !Number.isNaN(Date.parse(text))) {
+      const fields = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+        timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+      }).formatToParts(new Date(text)).map(x=>[x.type,x.value]));
+      return fields.year+'-'+fields.month+'-'+fields.day+' '+fields.hour+':'+fields.minute;
+    }
+    const local = /^(\d{4}-\d{2}-\d{2})[T ]((?:[01]\d|2[0-3]):[0-5]\d)(?::[0-5]\d(?:\.\d+)?)?$/.exec(text);
+    return local ? local[1]+' '+local[2] : text;
+  }
   function input(name, label, value, type = 'text', options = [], required = false, disabled = false) {
     const attrs = ' name="' + safe(name) + '"' + (required ? ' required' : '') + (disabled ? ' disabled' : '') + (['recipient','notification.recipient','escalationResponsible'].includes(name) ? ' list="paspEscalationDirectory"' : '');
-    const widget = type === 'select' ? '<select' + attrs + '>' + optionList(options, value) + '</select>' : type === 'textarea' ? '<textarea' + attrs + ' rows="3">' + safe(value) + '</textarea>' : type === 'boolean' ? '<input type="checkbox"' + attrs + (value ? ' checked' : '') + '>' : '<input type="' + safe(type) + '"' + attrs + ' value="' + safe(value) + '"' + (type === 'number' ? ' min="0" max="'+(/painScore$/.test(name)?10:/Minutes$/.test(name)?525600:365)+'" step="1"' : '') + '>';
+    const clock = type === 'time' ? '<input type="text"' + attrs + ' value="' + safe(value) + '" pattern="' + clock24Pattern + '" placeholder="HH:MM" title="Hora en formato de 24 horas (HH:MM)" data-qx-clock>' : '';
+    const dateTime = type === 'datetime-local' ? '<input type="text"' + attrs + ' value="' + safe(localDatetime24(value)) + '" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2} ' + clock24Pattern + '" placeholder="AAAA-MM-DD HH:MM" title="Fecha y hora de Bogotá: AAAA-MM-DD HH:MM" data-pasp-datetime data-original="' + safe(value) + '">' : '';
+    const widget = clock || dateTime || (type === 'select' ? '<select' + attrs + '>' + optionList(options, value) + '</select>' : type === 'textarea' ? '<textarea' + attrs + ' rows="3">' + safe(value) + '</textarea>' : type === 'boolean' ? '<input type="checkbox"' + attrs + (value ? ' checked' : '') + '>' : '<input type="' + safe(type) + '"' + attrs + ' value="' + safe(value) + '"' + (type === 'number' ? ' min="0" max="'+(/painScore$/.test(name)?10:/Minutes$/.test(name)?525600:365)+'" step="1"' : '') + '>');
     return '<label class="pasp-field' + (type === 'textarea' ? ' pasp-wide' : '') + '"><span>' + safe(label) + (required ? ' *' : '') + '</span>' + widget + '</label>';
   }
   function notice(message, kind = '') { return '<div class="pasp-notice ' + safe(kind) + '">' + safe(message) + '</div>'; }
@@ -316,7 +335,7 @@
     const actions = { NUEVO: ['RECIBIR', 'ANALIZAR', 'GESTIONAR', 'REESCALAR'], RECIBIDO: ['ANALIZAR', 'GESTIONAR', 'REESCALAR'], EN_ANALISIS: ['GESTIONAR', 'REESCALAR', 'RESOLVER'], EN_GESTION: ['ANALIZAR', 'REESCALAR', 'RESOLVER'], REESCALADO: ['RECIBIR', 'ANALIZAR', 'GESTIONAR', 'RESOLVER'], RESUELTO: ['CERRAR', 'ANALIZAR', 'GESTIONAR', 'REESCALAR'], CERRADO: ['REABRIR', 'GESTIONAR'] };
     const safetyFields = safety && canWrite ? input('eventClassification', 'Conclusión del análisis de Seguridad del Paciente', event.eventClassification || 'POR_ANALIZAR', 'select', ['POR_ANALIZAR', 'INCIDENTE_SIN_DANO', 'EVENTO_ADVERSO', 'COMPLICACION', 'RIESGO', 'DESCARTADO', 'INDETERMINADO']) + input('causality', 'Conclusión de causalidad documentada', event.causality || 'NO_DETERMINADA', 'select', ['NO_DETERMINADA', 'ASOCIADA_ATENCION', 'ENFERMEDAD_BASE', 'OTRA']) : '';
     const form = canWrite ? '<form id="paspEscalationForm" data-id="' + safe(id) + '"><div class="pasp-grid">' + input('action', 'Actuación efectivamente realizada', '', 'select', actions[event.status] || [], true) + input('recipient', 'Receptor / responsable de la gestión', event.recipient) + input('response', 'Respuesta recibida', event.response, 'textarea') + input('analysis', 'Análisis del hallazgo', event.analysis, 'textarea') + input('resolution', 'Gestión y resolución', event.resolution, 'textarea') + input('conduct', 'Conducta efectivamente realizada', event.conduct, 'textarea') + input('verification', 'Cómo se verificó la resolución', event.verification, 'textarea') + safetyFields + input('reason', 'Motivo de esta actualización', '', 'textarea', [], true) + '</div><button type="submit" class="btn">Guardar actuación</button></form>' : notice('Vista de consulta. La actuación corresponde al responsable autorizado de esta ruta.');
-    modal('Evento PASP simulado', notice('La clasificación inicial orienta la revisión y no confirma un evento adverso.') + '<p><b>Hallazgo:</b> ' + safe(event.assessment || event.classification || '') + ' · ' + safe(event.status) + '</p><p class="pasp-pre">' + safe(event.situation || event.reason || '') + '</p>' + (event.deadline ? '<p><b>Vencimiento institucional:</b> ' + safe(new Intl.DateTimeFormat('es-CO',{timeZone:'America/Bogota',dateStyle:'short',timeStyle:'short'}).format(new Date(event.deadline))) + ' (hora de Colombia)</p>' : '') + form + '<h4>Historial</h4><div class="pasp-history">' + (event.history || event.events || []).map(item => '<p>' + safe(item.action || item.eventType || item.type) + ' · ' + safe(item.actorName || item.actorId) + ' · ' + safe(item.timestamp || item.recordedAt || item.createdAt) + '</p>').join('') + '</div>');
+    modal('Evento PASP simulado', notice('La clasificación inicial orienta la revisión y no confirma un evento adverso.') + '<p><b>Hallazgo:</b> ' + safe(event.assessment || event.classification || '') + ' · ' + safe(event.status) + '</p><p class="pasp-pre">' + safe(event.situation || event.reason || '') + '</p>' + (event.deadline ? '<p><b>Vencimiento institucional:</b> ' + safe(new Intl.DateTimeFormat('es-CO',{timeZone:'America/Bogota',year:'2-digit',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(event.deadline))) + ' (hora de Colombia)</p>' : '') + form + '<h4>Historial</h4><div class="pasp-history">' + (event.history || event.events || []).map(item => '<p>' + safe(item.action || item.eventType || item.type) + ' · ' + safe(item.actorName || item.actorId) + ' · ' + safe(item.timestamp || item.recordedAt || item.createdAt) + '</p>').join('') + '</div>');
   }
   async function saveEscalation(form) {
     const event = P.escalations.find(item => item.id === form.dataset.id); const body = formObject(form);

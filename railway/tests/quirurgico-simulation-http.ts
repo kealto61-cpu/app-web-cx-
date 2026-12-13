@@ -53,8 +53,16 @@ try{
 
  await request('/api/case/finish',409,{id:c.id,destino:'ALTA',jefeTurno:chief});
  for(const state of ['PREPARACIÓN','QUIRÓFANO','RECUPERACIÓN']){
-  const x=await request('/api/case/move',200,{id:c.id,destino:state,jefeTurno:chief});assert.equal(x.estado,state);
+  const clinical=state==='RECUPERACIÓN'?{horaIngresoQno:'14:40',horaAnestesia:'14:45',horaInicioCirugia:'15:00',horaFinCirugia:'15:45',horaFinAnestesia:'15:50',horaSalidaQno:'16:00',profilaxisAdministrada:'SÍ',antibioticoProfilaxis:'ANTIBIÓTICO FICTICIO',dosisProfilaxis:'DOSIS FICTICIA',horaProfilaxis:'16:15',profilaxisDia:'0'}:{};
+  const x=await request('/api/case/move',200,{id:c.id,destino:state,jefeTurno:chief,...clinical});assert.equal(x.estado,state);
+  if(state==='RECUPERACIÓN'){
+   assert.equal(x.profMin,-75);assert.equal(x.profDosis,'DOSIS FICTICIA');
+   assert.deepEqual([x.horaIngresoQno,x.horaSalidaQno],['14:40','16:00']);
+  }
  }
+ const prophylaxis=await request('/api/profilaxis?date='+day);
+ assert.equal(prophylaxis.rows[0].dosis,'DOSIS FICTICIA');
+ assert.equal(prophylaxis.rows[0].minutos,-75);
  assert.equal((await request('/api/case/finish',200,{id:c.id,destino:'ALTA',jefeTurno:chief})).estado,'ALTA');
  const look=await request('/api/tracking?code='+encodeURIComponent(c.token),200,undefined,false);
  assert(!JSON.stringify(look).includes(document));assert(!JSON.stringify(look).includes(procedure));
