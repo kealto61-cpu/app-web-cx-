@@ -120,7 +120,8 @@
       &&(config.includeCancelled||!["CANCELADO","CANCELADA"].includes(qnoKey(p.estado))));
     const ordered=[...selected].sort((a,b)=>String(a.hora??"").localeCompare(String(b.hora??""))||String(a.paciente??"").localeCompare(String(b.paciente??""),"es"));
     const configured=forPrint?config.columns.filter(key=>key!=="estado"):config.columns;
-    const fields=configured.length?configured:defaults.columns.filter(key=>key!=="estado");
+    const selectedFields=configured.length?configured:defaults.columns.filter(key=>key!=="estado");
+    const fields=forPrint&&!selectedFields.includes("hora")?["hora",...selectedFields]:selectedFields;
     const table=list=>list.map(p=>fields.map(key=>p[key]??""));
     const groups=new Map();
     if(!room&&config.separateRooms){

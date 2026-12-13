@@ -75,4 +75,5 @@ test('external PDF omits estado on every format without changing the published s
     assert.doesNotMatch(JSON.stringify(pdf),/Estado|PROGRAMADO|Anestesiólogo/);
   }
   assert.ok(buildSchedule({...options,forPrint:true,format:{columns:['estado']}}).head.includes('Hora de cirugía'));
+  assert.deepEqual(buildSchedule({...options,forPrint:true,format:{columns:['paciente']}}).head,['Hora de cirugía','Paciente']);
 });
