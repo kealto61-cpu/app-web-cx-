@@ -29,6 +29,9 @@ alter table qx_pharmacy_request add column if not exists sent_signature text ref
 alter table qx_pharmacy_request add column if not exists receipt_signature text references qx_logistics_signature_snapshot(id);
 alter table qx_pharmacy_request add column if not exists received_at timestamptz;
 alter table qx_pharmacy_request add column if not exists superseded_at timestamptz;
+alter table qx_pharmacy_request add column if not exists closure_note text not null default '';
+alter table qx_pharmacy_request add column if not exists arrival_day text not null default '';
+alter table qx_pharmacy_request add column if not exists closure_supplier text not null default '';
 create index if not exists qx_pharmacy_request_inbox on qx_pharmacy_request(category,status,id desc);
 create index if not exists qx_pharmacy_request_case on qx_pharmacy_request(case_id,category,id desc) where superseded_at is null;
 `;
@@ -59,7 +62,7 @@ export function splitPharmacyRequest(items:unknown){
  return groups;
 }
 const hash=(payload:unknown)=>createHash('sha256').update(JSON.stringify(payload)).digest('hex');
-const signatureNeeded='Registre Mi firma de logística antes de enviar o marcar recibido.';
+const signatureNeeded='Completa documento y cargo con el administrador y guarda la firma en Mi perfil antes de enviar o marcar recibido.';
 const pharmacyOnly=['MATERIALES','INSUMOS','MEDICAMENTOS'] as Category[];
 const roleCategories=(s:any,has:any,p:any):Category[]=>{
  if(s.role==='CENTRAL_ESTERILIZACION'&&has(p,'CENTRAL_GESTIONAR'))return ['CENTRAL'];
@@ -78,9 +81,9 @@ export const logisticsRoles=[
 const logisticsSnapshot=(p:any)=>({day:labelText(p?.['FECHA CIRUGÍA'],10),hour:labelText(p?.['HORA PROGRAMADA'],5),room:labelText(p?.['SALA / QNO'],40),procedure:labelText(p?.PROCEDIMIENTO,240)});
 type LogisticsSchedule=ReturnType<typeof logisticsSnapshot>;
 const freshBatch=()=>randomUUID();
-async function signatureRef(tx:any,uid:string,table='qx_logistics_signature'){
- const signatory=await requireLogisticsSignature(tx,uid,table);if(!signatory)return null;
- const key=hash([uid,signatory.name,signatory.document,signatory.job,signatory.png]);
+async function signatureRef(tx:any,uid:string,table='qx_logistics_signature',resolver?:any){
+ const signatory=resolver?await resolver(tx,uid):await requireLogisticsSignature(tx,uid,table);if(!signatory)return null;
+ const key=hash([uid,signatory.name,signatory.documentType||'',signatory.document,signatory.job,signatory.png]);
  await tx.unsafe('insert into qx_logistics_signature_snapshot(id,user_id,signatory) values($1,$2,$3::jsonb) on conflict do nothing',[key,uid,JSON.stringify(signatory)]);
  return key;
 }
@@ -153,12 +156,15 @@ export function pharmacyProgram(snapshot:any){
 }
 const requestSelect=`select r.id::text as id,r.case_id as "caseId",r.category,r.items,r.status,r.created_at as "createdAt",r.event_type as "eventType",r.batch_id as "batchId",
  r.requested_by as "requestedBy",r.handled_by as "handledBy",r.handled_at as "handledAt",r.received_at as "receivedAt",
- r.before_day as "fromDay",r.before_hour as "fromHour",r.before_room as "fromRoom",
+ r.closure_note as "closureNote",r.arrival_day as "arrivalDate",r.closure_supplier as "closureSupplier",
+ case when exists (select 1 from jsonb_array_elements(r.items) i where i->>'type'='Instrumental')
+  then q.payload->>'CASA COMERCIAL DEL INSTRUMENTAL' else '' end as "instrumentSupplier",
+ r.before_day as "fromDay" ,r.before_hour as "fromHour",r.before_room as "fromRoom",
  (r.superseded_at is not null) as superseded,(r.receipt_signature is not null) as received,
  coalesce(r.schedule_day,q.surgery_date) as day,coalesce(r.schedule_hour,q.surgery_time) as hour,
  coalesce(r.schedule_room,q.payload->>'SALA / QNO') as room,
  coalesce(r.procedure_snapshot,q.procedure_name) as procedure`;
-export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasPermission,json,body,audit,signatureTable}:any){
+export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasPermission,json,body,audit,signatureTable,signatureResolver}:any){
  const path=url.pathname.slice('/api/pharmacy/'.length),method=req.method,origin=req.headers.get('origin');
  if(method!=='GET'&&origin){let allowed=false;try{const target=new URL(origin);allowed=['http:','https:'].includes(target.protocol)&&target.host===url.host}catch{}if(!allowed)return json({error:'Origen no autorizado.'},403)}
  const sender=hasPermission(permissions,'PROGRAMACION_EDITAR'),categories=roleCategories(s,hasPermission,permissions);
@@ -178,7 +184,7 @@ export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasP
     const plan=await planBatch(tx,day,kind,true,publishedOnly);
     if(!plan||plan.token!==b.token)return {error:'El programa cambió. Actualice la vista previa.',status:409};
     if(!plan.cases.length)return {error:'No hay requerimientos para este destino.',status:400};
-    const signature=await signatureRef(tx,s.uid,signatureTable);
+    const signature=await signatureRef(tx,s.uid,signatureTable,signatureResolver);
     if(!signature)return {error:signatureNeeded,status:409};
     const batch=freshBatch();let sent=0;
     for(const c of plan.cases)if(await insertEvent(tx,{...c,category:kind,batch,actor:s.user,signature}))sent++;
@@ -210,7 +216,7 @@ export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasP
     if(items.length)groups.set(category,items);
    }
    if(!groups.size)return {error:category===undefined?'Agrega un requerimiento antes de enviar.':category==='CENTRAL'?'Agrega un equipo con destino Central de Esterilización.':'Agrega un requerimiento para el destino seleccionado.',status:400};
-   const signature=await signatureRef(tx,s.uid,signatureTable);
+   const signature=await signatureRef(tx,s.uid,signatureTable,signatureResolver);
    if(!signature)return {error:signatureNeeded,status:409};
    const sent:Category[]=[],batch=freshBatch(),schedule=logisticsSnapshot(cases[0].payload);
    for(const [category,items] of groups){if(await insertEvent(tx,{id,category,items,schedule,batch,actor:s.user,signature}))sent.push(category)}
@@ -248,14 +254,34 @@ export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasP
   const b=await body(req),id=labelText(b.id,18),previous=labelText(b.previous,18);
   if(!/^\d{1,18}$/.test(id)||!Object.hasOwn(editableStatus,previous))return json({error:'Solicitud o estado no válido.'},400);
   const next=editableStatus[previous];
+  const closing=next==='ATENDIDA';
+  const raw=[b.observation,b.arrivalDate,b.supplier];
+  if(raw.some((v,i)=>v!==undefined&&(typeof v!=='string'||v.trim().length>[1200,10,300][i])))
+   return json({error:'Revisa la longitud de la observación, la fecha o la casa comercial.'},400);
+  const [note,arrival,supplier]=raw.map(v=>typeof v==='string'?v.trim():'');
+  if((note||arrival||supplier)&&!closing)return json({error:'Los datos de gestión se guardan al cerrar la solicitud.'},400);
+  if(arrival&&!isProgramDay(arrival))return json({error:'La fecha de llegada no es válida.'},400);
   const changed=await sql.begin(async(tx:any)=>{
-   const [row]=await tx.unsafe('select case_id,category,status,superseded_at from qx_pharmacy_request where id=$1::bigint for update',[id]);
+   // Respect the case → logistics order used by rescheduling and logistics sending.
+   const [ref]=await tx.unsafe('select case_id,category from qx_pharmacy_request where id=$1::bigint',[id]);
+   if(!ref||!categories.includes(ref.category)||!categoryOwner(s.role,ref.category))return {error:'Solo el área destinataria puede gestionar esta solicitud.',status:403};
+   const [patient]=supplier?await tx.unsafe('select payload from qx_cases where case_id=$1 for update',[ref.case_id]):[];
+   const [row]=await tx.unsafe('select case_id,category,status,superseded_at,event_type,items from qx_pharmacy_request where id=$1::bigint for update',[id]);
    if(!row||!categories.includes(row.category)||!categoryOwner(s.role,row.category))return {error:'Solo el área destinataria puede firmar el recibido.',status:403};
    if(row.status!==previous||row.superseded_at)return {error:'La solicitud cambió. Actualice la bandeja.',status:409};
-   const signature=previous==='NUEVA'?await signatureRef(tx,s.uid,signatureTable):null;
+   const signature=previous==='NUEVA'?await signatureRef(tx,s.uid,signatureTable,signatureResolver):null;
    if(previous==='NUEVA'&&!signature)return {error:signatureNeeded,status:409};
+   if(supplier){
+    const tools=(Array.isArray(row.items)?row.items:[]).filter((item:any)=>item?.type==='Instrumental').map((item:any)=>labelText(item.description,180)).filter(Boolean);
+    if(!tools.length||['CANCELADA','SIN_FECHA'].includes(row.event_type))return {error:'Solo se puede indicar casa comercial en una solicitud activa de instrumental.',status:400};
+    if(!patient)return {error:'No se encuentra la ficha del paciente en esta sede.',status:409};
+    const fields={...patient.payload,[supportColumns.casaComercial]:supplier};
+    if(!labelText(fields[supportColumns.instrumental],300))fields[supportColumns.instrumental]=[...new Set(tools)].join(' · ').slice(0,300);
+    await tx.unsafe('update qx_cases set payload=$2::jsonb,updated_at=now() where case_id=$1',[row.case_id,JSON.stringify(fields)]);
+   }
    await tx.unsafe(`update qx_pharmacy_request set status=$1,handled_by=$2,handled_at=now(),
-    receipt_signature=coalesce($3,receipt_signature),received_at=case when $3::text is null then received_at else now() end where id=$4::bigint`,[next,s.user||'',signature,id]);
+    receipt_signature=coalesce($3,receipt_signature),received_at=case when $3::text is null then received_at else now() end,
+    closure_note=$5,arrival_day=$6,closure_supplier=$7 where id=$4::bigint`,[next,s.user||'',signature,id,note,arrival,supplier]);
    return row;
   });
   if(changed.error)return json({error:changed.error},changed.status);

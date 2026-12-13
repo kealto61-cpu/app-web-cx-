@@ -491,14 +491,14 @@ main{max-width:1750px;margin:auto;padding:14px 16px 30px}.view{display:none}.vie
 
 #messageNotice{z-index:250}#messageNotice .modal-card{width:min(460px,100%);padding:26px;text-align:center;border-radius:20px}#messageNoticeText{font-size:15px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;color:#334155}#messageNoticeIcon{display:grid;place-items:center;width:56px;height:56px;margin:0 auto 14px;border-radius:50%;background:#e8f1ff;color:#2458a0;font-size:30px;font-weight:900}#messageNotice[data-kind="success"] #messageNoticeIcon{background:#e5f6eb;color:#197444}#messageNotice[data-kind="error"] #messageNoticeIcon{background:#fde8e8;color:#ad2636}#messageNotice[data-kind="warning"] #messageNoticeIcon{background:#fff2d7;color:#94600b}.patient-saving{opacity:.7}.patient-saving .actions{cursor:wait}
 
-.companion-public-mode{background:linear-gradient(145deg,#F4F9FD,#E9F3FA);min-height:100vh}
+.companion-public-mode{min-height:100vh}
 .companion-public-mode header,.companion-public-mode #login{display:none!important}
 .companion-public-mode main{max-width:100%;padding:0;min-height:100vh;display:grid;place-items:center}
 .companion-public-mode main>.view{display:none!important}
 .companion-public-mode #view-acompanantes{display:block!important;width:min(520px,94vw)}
 .companion-public-mode #companionInternalHero,.companion-public-mode #companionAdmin{display:none!important}
 .public-companion-card{background:#fff;border:1px solid #D8E7F2;border-radius:20px;padding:28px 26px;box-shadow:0 24px 70px rgba(7,59,111,.13);text-align:center}
-.public-companion-logo{width:190px;height:60px;background:var(--ama-logo) center/contain no-repeat;margin:0 auto 18px}
+
 .public-companion-card h2{margin:0;color:#073B6F;font-size:22px}
 .public-companion-card p{color:#688298;font-size:12px;line-height:1.55;margin:8px auto 20px;max-width:390px}
 .public-companion-card .trackrow{max-width:390px;margin:auto}
@@ -738,7 +738,7 @@ header .logo{
       <label class="field" id="qxLoginOtpField" hidden><span>Código del autenticador o de respaldo</span><input id="qxLoginOtp" autocomplete="one-time-code" maxlength="20"></label>
       <div class="err" id="le" role="status"></div>
       <button class="btn" id="lb">Ingresar</button>
-      <button type="button" class="btn soft" id="qxOpenFirstAccess">Primer ingreso</button>
+      
       <button type="button" class="btn soft" id="qxOpenRecovery">Olvidé mi PIN</button>
       <button class="btn soft" id="companionLogin">Soy acompañante</button>
       <div class="auth-secure-note"><b>Acceso protegido</b>Las acciones dentro del sistema quedan asociadas a la sesión institucional y a la trazabilidad operativa.</div>
@@ -907,11 +907,11 @@ header .logo{
   </div>
 
   <div class="public-companion-card" id="companionPublicPortal">
-    <div class="public-companion-logo" aria-label="Clínica AMA"></div>
+    <div class="qx-companion-brand"><img class="public-companion-logo" id="qxCompanionLogo" alt="" hidden><strong id="qxCompanionInstitution" hidden></strong></div>
     <div class="companion-care-tabs"><button type="button" class="btn soft active" data-companion-panel="tracking" aria-pressed="true">Seguimiento</button><button type="button" class="btn soft" data-companion-panel="care" aria-pressed="false">Cuidados POP</button></div>
     <div id="companionTrackingPanel"><h2>Seguimiento quirúrgico</h2>
     <p>Ingrese el código temporal entregado por el servicio para consultar el estado de su familiar.</p>
-    <div class="trackrow"><input id="trackCode" inputmode="text" autocomplete="off" autocapitalize="characters" maxlength="20" placeholder="Token de seguimiento"><button class="btn" id="trackBtn">Consultar</button></div>
+    <div class="trackrow"><input id="trackCode" inputmode="text" autocomplete="off" autocapitalize="characters" maxlength="20" placeholder="Token de seguimiento" aria-label="Token de seguimiento"><button class="btn" id="trackBtn">Consultar</button></div>
     <div id="trackResult" aria-live="polite" aria-atomic="true"></div>
     <div id="trackLiveControls" class="hidden" style="margin-top:12px">
       <p id="trackLiveStatus" role="status"></p>
@@ -1073,7 +1073,7 @@ header .logo{
 </div></div>
 <div class="modal" id="changePinModal"><div class="modal-card" style="max-width:520px"><div class="modal-head"><div><span class="kicker">SEGURIDAD</span><h3>Cambiar PIN</h3></div><button class="btn soft sm" data-close="changePinModal">Cerrar</button></div><div class="field"><label>PIN actual</label><input id="cpCurrent" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="64"></div><div class="field"><label>Nuevo PIN</label><input id="cpNew" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="64"></div><div class="field"><label>Confirmar nuevo PIN</label><input id="cpConfirm" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="64"></div><div class="notice">Use 4–16 letras o números, sin espacios. Se distinguen mayúsculas y minúsculas. No se permiten secuencias numéricas simples ni un único carácter repetido.</div><div class="modal-actions"><button class="btn soft" data-close="changePinModal">Cancelar</button><button class="btn" id="saveOwnPinBtn">Cambiar PIN</button></div></div></div>
 <div class="modal" id="userModal"><div class="modal-card" style="max-width:700px"><div class="modal-head"><div><span class="kicker">USUARIOS</span><h3 id="userModalTitle">Nuevo usuario</h3></div><button class="btn soft sm" data-close="userModal">Cerrar</button></div><input id="uId" type="hidden"><div class="formgrid"><div class="field"><label>Perfil de acceso *</label><select id="uRole"></select></div><div class="field span2 hidden" id="uProfileSignatureField"><label for="uProfileSignature">Firma de perfil (opcional)</label><input type="file" id="uProfileSignature" accept="image/png,image/jpeg,image/webp"><small id="uProfileSignatureStatus"></small><label><input id="uRemoveProfileSignature" type="checkbox" style="width:auto"> Quitar firma guardada</label></div><div class="field"><label>Usuario *</label><input id="uUsername"></div><div class="field span2"><label>Nombre completo *</label><input id="uName" maxlength="160"></div><div class="field"><label for="uJob">Cargo o especialidad</label><input id="uJob" maxlength="120"></div><div class="field hidden" id="uDocumentField"><label for="uDocument">Documento de identidad *</label><input id="uDocument" maxlength="40" autocomplete="off"></div><fieldset class="field"><legend>Sedes autorizadas</legend><div id="qxUserSites"></div></fieldset><div class="field"><label>Estado</label><select id="uState"><option>ACTIVO</option><option>INACTIVO</option></select></div><div class="field"><label>PIN inicial</label><input id="uPin" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="64"></div><div class="field span2"><label><input id="uForceChange" type="checkbox" style="width:auto;height:auto;margin-right:6px"> Exigir cambio de PIN en próximo ingreso</label></div></div><div class="modal-actions"><button class="btn soft" data-close="userModal">Cancelar</button><button class="btn" id="saveUserBtn">Guardar usuario</button></div></div></div>
-<div class="modal" id="resetPinModal"><div class="modal-card" style="max-width:520px"><div class="modal-head"><div><span class="kicker">USUARIOS</span><h3>Reiniciar PIN</h3></div><button class="btn soft sm" data-close="resetPinModal">Cerrar</button></div><input id="rpUserId" type="hidden"><div class="field"><label>Usuario</label><input id="rpUserName" disabled></div><div id="rpAutoField" class="qx-pin-mode hidden"><label for="rpAuto"><input type="checkbox" id="rpAuto" aria-describedby="rpAutoHint"><span>Generar acceso temporal</span></label><small id="rpAutoHint">Clave institucional y código de activación de un solo uso.</small></div><label class="field hidden">Últimos cuatro dígitos del documento<input id="rpLastFour" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></label><div class="field"><label for="rpPin">Nuevo PIN</label><input id="rpPin" type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="64" aria-describedby="rpManualHint"><small id="rpManualHint">Mínimo 6 caracteres. Admite letras, números y símbolos.</small></div><div class="field qx-pin-force"><label for="rpForce"><input id="rpForce" type="checkbox" checked> Exigir cambio de PIN al próximo ingreso</label></div><div class="modal-actions"><button class="btn soft" data-close="resetPinModal">Cancelar</button><button class="btn" id="saveResetPinBtn">Guardar nuevo PIN</button></div></div></div>
+<div class="modal" id="resetPinModal"><div class="modal-card" style="max-width:520px"><div class="modal-head"><div><span class="kicker">USUARIOS</span><h3>Reiniciar PIN</h3></div><button class="btn soft sm" data-close="resetPinModal">Cerrar</button></div><input id="rpUserId" type="hidden"><div class="field"><label>Usuario</label><input id="rpUserName" disabled></div><div id="rpAutoField" class="qx-pin-mode hidden"><label for="rpAuto"><input type="checkbox" id="rpAuto" aria-describedby="rpAutoHint"><span>Generar acceso temporal</span></label><small id="rpAutoHint">La persona entra con la contraseña temporal y la cambia enseguida.</small></div><div class="field"><label for="rpPin">Nuevo PIN</label><input id="rpPin" type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="64" aria-describedby="rpManualHint"><small id="rpManualHint">Mínimo 6 caracteres. Admite letras, números y símbolos.</small></div><div class="field qx-pin-force"><label for="rpForce"><input id="rpForce" type="checkbox" checked> Exigir cambio de PIN al próximo ingreso</label></div><div class="modal-actions"><button class="btn soft" data-close="resetPinModal">Cancelar</button><button class="btn" id="saveResetPinBtn">Guardar nuevo PIN</button></div></div></div>
 <div class="modal" id="roleModal"><div class="modal-card" style="max-width:900px"><div class="modal-head"><div><span class="kicker">ROLES Y PERMISOS</span><h3 id="roleModalTitle">Nuevo rol</h3></div><button class="btn soft sm" data-close="roleModal">Cerrar</button></div><input id="roleEditingId" type="hidden"><div class="formgrid"><div class="field"><label>Código del rol *</label><input id="roleId" placeholder="Ej. AUDITOR"></div><div class="field"><label>Nombre *</label><input id="roleName" placeholder="Ej. Auditor clínico"></div><div class="field"><label>Estado</label><select id="roleState"><option>ACTIVO</option><option>INACTIVO</option></select></div><div class="field" id="moveSiteField"><label for="moveSite">Sede destino</label><select id="moveSite"></select></div><div class="field span2" id="moveSiteReasonField" hidden><label for="moveSiteReason">Motivo del traslado</label><input id="moveSiteReason" maxlength="250"></div><div class="field span4"><label>Descripción</label><textarea id="roleDescription"></textarea></div></div><div class="ops-flow-title">Permisos del rol <button type="button" class="btn soft sm" id="qxPresetFlow">Plantilla operativa</button></div><div id="rolePermissions" class="permissions-grid"></div><div class="notice" id="roleProtectionNote" style="margin-top:10px">Los cambios de permisos quedan auditados. El rol SUPERADMIN conserva siempre acceso total.</div><div class="modal-actions"><button class="btn soft" data-close="roleModal">Cancelar</button><button class="btn" id="saveRoleBtn">Guardar rol</button></div></div></div>
 <div class="modal" id="programPatientModal"><div class="modal-card">
 <div class="modal-head"><div><span class="kicker">PROGRAMACIÓN</span><h2>Base de pacientes</h2></div><a class="btn soft sm" id="registryBack" href="/?view=programacion">Volver a la agenda</a></div>
@@ -1138,20 +1138,9 @@ header .logo{
 <form id="qxAccountForm"><div id="qxAccountFields"></div><button type="submit" class="btn" id="qxAccountSend" hidden>Continuar</button></form>
 <div id="qxAccountChoices"></div><p id="qxAccountStatus" role="status"></p>
 </dialog>
-<dialog id="qxFirstAccessDialog" class="panel" aria-labelledby="qxFirstAccessTitle" style="width:min(92vw,520px);max-height:86vh;overflow:auto">
-<div class="modal-head"><h2 id="qxFirstAccessTitle">Primer ingreso</h2><button type="button" class="btn soft" id="qxCloseFirstAccess">Cerrar</button></div>
-<form id="qxFirstAccessForm">
-<label class="field">Usuario<input required name="user" autocomplete="username" maxlength="40"></label>
-<label class="field">Clave temporal institucional<input required name="temporary" type="password" autocomplete="off" maxlength="104"></label>
-<label class="field">Código de activación<input required name="activation" autocomplete="one-time-code" maxlength="32" spellcheck="false" autocapitalize="off"></label>
-<label class="field">Nuevo PIN (6 a 64 caracteres; admite símbolos)<input required name="newPin" type="password" autocomplete="new-password" minlength="6" maxlength="64"></label>
-<label class="field">Confirma el nuevo PIN<input required name="confirmPin" type="password" autocomplete="new-password" minlength="6" maxlength="64"></label>
-<button type="submit" class="btn">Activar cuenta</button>
-</form><p id="qxFirstAccessStatus" role="status"></p>
-</dialog>
 <dialog id="qxFirstAccessReceipt" class="panel" aria-labelledby="qxFirstAccessReceiptTitle" style="width:min(92vw,520px);max-height:86vh;overflow:auto">
 <h2 id="qxFirstAccessReceiptTitle">Credenciales de primer ingreso</h2>
-<p>Entrega la clave y el código de forma privada. Esta pantalla se muestra una sola vez.</p>
+<p>Entrega la contraseña temporal en privado. Solo se muestra aquí y vence en 24 horas.</p>
 <dl id="qxFirstAccessReceiptData"></dl><button type="button" class="btn" id="qxCloseFirstAccessReceipt">Listo</button>
 </dialog>
 <script src="/account-security.js"></script><script src="/first-access.js"></script><script src="/user-profile-fields.js"></script><script src="/postop.js"></script><script src="/settings.js"></script><script src="/order-reader.js"></script><script src="/approved-formats.js"></script><script src="/pdf-identity.js"></script><script src="/pasp-pdf-template.js"></script><script src="/pasp-pdf.js"></script><script src="/programming-print.js"></script><script src="/programming-template.js"></script><script src="/programming-workspace.js"></script><script src="/programming-materials.js"></script><script src="/pharmacy.js"></script><script src="/logistics-signature.js"></script><script src="/logistics-batches.js"></script><script src="/programming-chrome.js"></script><script src="/programming-indicators.js"></script><script src="/report-packages.js"></script><script src="/specialist-availability.js"></script><script src="/sites.js"></script><script>
@@ -2825,8 +2814,9 @@ async function loadUsersAdmin(){
   const roleMap=Object.fromEntries(state.roles.map(r=>[r.id,r.nombre]));const body=$("usersBody");body.innerHTML=state.users.map(x=>'<tr><td><b>'+esc(x.usuario)+'</b></td><td>'+esc(x.nombre)+'</td><td>'+esc((roleMap[x.rol]||x.rol)+(roleMap[x.rol]?" ("+x.rol+")":""))+'</td><td>'+esc(x.estado)+'</td><td>'+esc(x.ultimoIngreso||"—")+'</td><td>'+(x.cambioPin?"Sí":"No")+'</td><td><button class="btn soft sm" onclick="openEditUser(\''+x.id+'\')">Editar</button> <button class="btn sm" onclick="openResetPin(\''+x.id+'\')">Reiniciar PIN</button></td></tr>').join("")||'<tr><td colspan="7">Sin usuarios</td></tr>';
 }
 function fillRoleSelect(sel,value){sel.innerHTML=state.roles.map(r=>'<option value="'+esc(r.id)+'">'+esc(roleOptionLabel(r))+'</option>').join("");if(value)sel.value=value}
-async function openNewUser(){if(!state.roles.length)await loadUsersAdmin();QxSites.grants();$("uId").value="";$("userModalTitle").textContent="Nuevo usuario";$("uUsername").disabled=false;$("uUsername").value="";$("uName").value="";$("uJob").value="";$("uForceChange").closest(".field").classList.remove("hidden");fillRoleSelect($("uRole"),"");$("uState").value="ACTIVO";$("uPin").value="";$("uPin").closest(".field").classList.remove("hidden");$("uForceChange").checked=true;window.QxUserProfileFields?.open(null);window.QxFirstAccess?.configureAdmin(true);openModal("userModal")}
-async function openEditUser(id){window.QxFirstAccess?.configureAdmin(false);const u=state.users.find(x=>x.id===id);if(!u)return;if(!state.roles.length)await loadUsersAdmin();QxSites.grants(u.sites);$("uId").value=id;$("userModalTitle").textContent="Editar usuario";$("uUsername").disabled=true;$("uUsername").value=u.usuario;$("uName").value=u.nombre;$("uJob").value=u.cargo||"";$("uForceChange").closest(".field").classList.add("hidden");fillRoleSelect($("uRole"),u.rol);$("uState").value=u.estado||"ACTIVO";$("uPin").value="";$("uPin").closest(".field").classList.add("hidden");$("uForceChange").checked=Boolean(u.cambioPin);window.QxUserProfileFields?.open(u);openModal("userModal")}
+async function openNewUser(){++qxUserEditTicket;if(!state.roles.length)await loadUsersAdmin();QxSites.grants();$("uId").value="";$("userModalTitle").textContent="Nuevo usuario";$("uUsername").disabled=false;$("uUsername").value="";$("uName").value="";$("uJob").value="";$("uForceChange").closest(".field").classList.remove("hidden");fillRoleSelect($("uRole"),"");$("uState").value="ACTIVO";$("uPin").value="";$("uPin").closest(".field").classList.remove("hidden");$("uForceChange").checked=true;window.QxUserProfileFields?.open(null);window.QxFirstAccess?.configureAdmin(true);openModal("userModal")}
+let qxUserEditTicket=0;
+async function openEditUser(id){const ticket=++qxUserEditTicket;window.QxFirstAccess?.configureAdmin(false);const u=state.users.find(x=>x.id===id);if(!u)return;if(!state.roles.length)await loadUsersAdmin();let identity;try{identity=await api("/api/users/identity",{method:"POST",body:JSON.stringify({id})});}catch(e){if(ticket===qxUserEditTicket)appAlert(e.message,"error");return;}if(ticket!==qxUserEditTicket)return;QxSites.grants(u.sites);$("uId").value=id;$("userModalTitle").textContent="Editar usuario";$("uUsername").disabled=true;$("uUsername").value=u.usuario;$("uName").value=u.nombre;$("uJob").value=u.cargo||"";$("uForceChange").closest(".field").classList.add("hidden");fillRoleSelect($("uRole"),u.rol);$("uState").value=u.estado||"ACTIVO";$("uPin").value="";$("uPin").closest(".field").classList.add("hidden");$("uForceChange").checked=Boolean(u.cambioPin);window.QxUserProfileFields?.open(u,identity);openModal("userModal")}
 async function saveUser(){const id=$("uId").value,button=$("saveUserBtn");if(button.disabled)return;button.disabled=true;try{const profileFields=await window.QxUserProfileFields?.values();if(id){await api("/api/users/update",{method:"POST",body:JSON.stringify({id,sites:QxSites.selectedGrants(),nombre:$("uName").value,cargo:$("uJob").value,...profileFields,rol:$("uRole").value,estado:$("uState").value})});}else{const result=await api("/api/users",{method:"POST",body:JSON.stringify({usuario:$("uUsername").value,sites:QxSites.selectedGrants(),nombre:$("uName").value,cargo:$("uJob").value,...profileFields,rol:$("uRole").value,pin:$("uPin").value,forceChange:$("uForceChange").checked,...window.QxFirstAccess?.adminFields()})});if(result.firstAccess)window.QxFirstAccess?.showReceipt(result);}window.QxUserProfileFields?.clear();closeModal("userModal");await loadUsersAdmin()}catch(e){appAlert(e.message,"error")}finally{$("saveUserBtn").disabled=false;}}
 function openResetPin(id){const u=state.users.find(x=>x.id===id);if(!u)return;$("rpUserId").value=id;$("rpUserName").value=u.usuario+" · "+u.nombre;$("rpPin").value="";$("rpForce").checked=true;window.QxFirstAccess?.configureReset(u);openModal("resetPinModal")}
 async function saveResetPin(){const button=$("saveResetPinBtn");if(button.disabled)return;button.disabled=true;try{const result=await api("/api/users/reset-pin",{method:"POST",body:JSON.stringify({id:$("rpUserId").value,pin:$("rpPin").value,forceChange:$("rpForce").checked,...window.QxFirstAccess?.resetFields()})});closeModal("resetPinModal");if(result.firstAccess)window.QxFirstAccess?.showReceipt(result);else appAlert("PIN actualizado.");await loadUsersAdmin()}catch(e){appAlert(e.message,"error")}finally{button.disabled=false}}
@@ -2838,7 +2828,29 @@ function showAppStatus(message,kind){
   node.classList.toggle("qx-board-empty",inline);
   if(message&&kind!=="inline")appAlert(message,kind||"error");
 }
+let lastActivity=0,lastSessionCheck=0,sessionRefresh=null;
+const sessionActivityWindow=20*60*1000,sessionCheckInterval=8*60*1000;
+function clearSessionRenewal(){
+  sessionRefresh?.abort();sessionRefresh=null;lastActivity=0;lastSessionCheck=0;
+}
+async function keepSessionActive(){
+  const now=Date.now(),current=state.session;
+  if(!current||current.mustChangePin||document.hidden||sessionRefresh||!lastActivity||now-lastActivity>sessionActivityWindow||now-lastSessionCheck<sessionCheckInterval)return;
+  lastSessionCheck=now;
+  const controller=new AbortController();sessionRefresh=controller;
+  try{
+   const response=await fetch('/api/session/renew',{method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal});
+   if(!controller.signal.aborted&&state.session===current&&response.status===401)returnToLogin('Tu sesión venció. Vuelve a ingresar.');
+  }catch(error){if(!controller.signal.aborted&&state.session===current)lastSessionCheck=Date.now()-sessionCheckInterval+60000;}
+  finally{if(sessionRefresh===controller)sessionRefresh=null;}
+}
+for(const kind of ['pointerdown','keydown','wheel'])document.addEventListener(kind,event=>{
+ if(event.isTrusted&&!document.hidden&&state.session&&!state.session.mustChangePin){lastActivity=Date.now();void keepSessionActive();}
+},{passive:true});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void keepSessionActive();});
+setInterval(keepSessionActive,60*1000);
 function returnToLogin(message){
+  clearSessionRenewal();
   window.QxAccountSecurity?.clear();$("qxLoginOtpField").hidden=true;$("qxLoginOtp").value="";
   window.QxSites?.clear();resetChiefDirectory();window.QxSpecialistAvailability?.clear();document.body.classList.remove("qx-specialist-view");
   window.QxPharmacy?.clear();window.QxLogisticsSignature?.clear();window.QxLogisticsBatches?.clear();
@@ -2869,7 +2881,7 @@ function returnToLogin(message){
   $("login").classList.remove("hidden");$("lu").focus();
 }
 async function enterSession(session){
-  state.session=session;
+  clearSessionRenewal();state.session=session;
   $("sn").textContent=session.name||session.user;
   $("sr").textContent=session.role||"";
   $("le").textContent="";$("lp").value="";

@@ -33,7 +33,7 @@ async function request(path,expected=200,payload?,authenticated=true){
 try{
  const document='FICT-QX-INTEGRAL-01',name='PERSONA FICTICIA SIMULACRO',procedure='PROCEDIMIENTO FICTICIO SIMULACRO',surgeon='CIRUJANO FICTICIO MALLA',chief='ENFERMERÍA FICTICIA';
  const day=new Date(Date.now()+10*86400000).toISOString().slice(0,10);
- const pin='Ficticia987',users=new Map<string,string>(),png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR2sAAAAASUVORK5CYII=';
+ const pin='Ficticia987',users=new Map<string,string>(),profileNames=new Map<string,string>(),png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR2sAAAAASUVORK5CYII=';
  async function login(user:string,credential=pin){await request('/api/login',200,{user,pin:credential},false);users.set(user,cookie)}
  function as(user:string){const key=users.get(user);assert(key,'Missing '+user);cookie=key;}
  async function sign(user:string){as(user);await request('/api/logistics-signature',200,{name:user,document:'FICT-0001',job:'Prueba de flujo',png})}
@@ -49,7 +49,8 @@ try{
   ['central.demo','CENTRAL_ESTERILIZACION','CENTRAL FICTICIA','Central'],
   ['compras.demo','COMPRAS','COMPRAS FICTICIA','Compras']
  ]) {
-  await request('/api/users',200,{usuario:user,rol,nombre,cargo,pin,document:'TEST-1000'});
+  profileNames.set(user,nombre);
+  await request('/api/users',200,{usuario:user,rol,nombre,cargo,pin,document:'TEST-1000',documentType:'OT'});
   await login(user);
   if(rol==='ESPECIALISTA'){
    await request('/api/specialists/availability?month='+day.slice(0,7),403);
@@ -57,6 +58,10 @@ try{
    await login(user,'Especialista84');
   }
   await request('/api/users',403);
+  const own=(await request('/api/account/profile')).profile;
+  assert.equal(own.documentType,'OT',rol);assert.equal(own.document,'TEST-1000',rol);
+  assert.equal(own.name,nombre,rol);
+  await request('/api/users/identity',403,{id:'other-profile'});
   as('demo');
  }
  as('programacion.demo');
@@ -69,7 +74,7 @@ try{
  assert.equal((await request('/api/specialists/notifications')).total,1);
  await request('/api/specialists/decision',200,{id:bid.id,action:'approve',room:'QNO 1'});
  console.log('PASS · Superadmin crea perfiles; Programación asigna sala y aprueba postulación; especialista no elige sala ni gestiona usuarios.');
- const c=(await request('/api/patient',200,{fecha:day,hora:'15:00',documento:document,paciente:name,procedimiento:procedure,qno:'QNO 1',cups:'123456',tiempoQx:'60',medicoOrdenante:'ORDENANTE FICTICIO'})).case;
+ const c=(await request('/api/patient',200,{fecha:day,hora:'15:00',documento:document,paciente:name,procedimiento:procedure,qno:'QNO 1',cups:'123456',tiempoQx:'60',medicoOrdenante:'ORDENANTE FICTICIO',equipos:'Torre ficticia conservada'})).case;
  assert.equal(c.especialista,surgeon);
  const previous=(await request('/api/programming/publication?date='+day)).publication;assert.equal(previous,null);
  await request('/api/programming/publication',201,{date:day,expectedRevision:0});
@@ -123,8 +128,18 @@ try{
   await sign(user);
   await request('/api/pharmacy/status',200,{id:row.id,previous:'NUEVA'});
   const doc=(await request('/api/pharmacy/document?id='+row.id)).row;
-  assert.equal(doc.sentSignature.name,'programacion.demo');
-  assert.equal(doc.receiptSignature.name,user);
+  assert.equal(doc.sentSignature.name,profileNames.get('programacion.demo'));
+  assert.equal(doc.receiptSignature.name,profileNames.get(user));
+  assert.equal(doc.sentSignature.document,'TEST-1000');assert.equal(doc.sentSignature.documentType,'OT');
+  assert.equal(doc.receiptSignature.document,'TEST-1000');assert.equal(doc.receiptSignature.documentType,'OT');
+  await request('/api/pharmacy/status',400,{id:row.id,previous:'EN_GESTION',arrivalDate:'2026-02-31'});
+  if(category!=='CENTRAL')await request('/api/pharmacy/status',400,{id:row.id,previous:'EN_GESTION',supplier:'No corresponde'});
+  const details={observation:'Gestión logística ficticia',arrivalDate:day,...(category==='CENTRAL'?{supplier:'Proveedor ficticio'}:{})};
+  await request('/api/pharmacy/status',200,{id:row.id,previous:'EN_GESTION',...details});
+  const closed=(await request('/api/pharmacy/document?id='+row.id)).row;
+  assert.equal(closed.closureNote,details.observation);assert.equal(closed.arrivalDate,details.arrivalDate);
+  assert.equal(closed.receiptSignature.name,profileNames.get(user));
+  if(category==='CENTRAL')assert.equal(closed.closureSupplier,'Proveedor ficticio');
   const program=await request('/api/pharmacy/program?day='+day);
   assert(program.rows.some((x:any)=>x.caseId===c.id));assert(!JSON.stringify(program).includes(document)&&!JSON.stringify(program).includes(name));
  }
@@ -132,7 +147,10 @@ try{
  as('farmacia.demo');await request('/api/pharmacy/inbox?category=CENTRAL',403);
  as('enfermeria.demo');await request('/api/pharmacy/notifications',403);
  await request('/api/programming/materials',403,{});
- assert((await request('/api/board?date='+day)).rows.some((x:any)=>x.id===c.id));
+ const operativeCase=(await request('/api/board?date='+day)).rows.find((x:any)=>x.id===c.id);
+ assert(operativeCase);
+ assert.equal(operativeCase.casaComercial,'Proveedor ficticio');assert.equal(operativeCase.instrumental,'Caja ficticia');
+ assert.equal(operativeCase.equipos,'Torre ficticia conservada');
  console.log('PASS · Farmacia, Compras y Central reciben y firman sus bandejas; datos de impresión contienen ambas firmas; agenda logística minimizada.');
  const paspDay='2026-10-14';
  as('programacion.demo');

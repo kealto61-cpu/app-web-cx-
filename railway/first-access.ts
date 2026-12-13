@@ -8,6 +8,15 @@ const MAX_AGE = 24 * 60 * 60 * 1000;
 export const FIRST_ACCESS_FIELD = 'PRIMER INGRESO PENDIENTE';
 export const supportsFirstAccess = (role:unknown) => STAFF_ROLES.has(firstRole(role)) || isMedicalFirstAccess(role);
 
+export const TEMPORARY_PIN_EXPIRES_FIELD='VENCIMIENTO PIN TEMPORAL';
+export function issueTemporaryPin(now=Date.now()){
+ // 96 random bits; not derived from the organization or from personal data.
+ return {temporary:randomBytes(12).toString('base64url'),expiresAt:now+MAX_AGE};
+}
+export function temporaryPinUsable(expiresAt:unknown,now=Date.now()){
+ return expiresAt===undefined||(typeof expiresAt==='number'&&Number.isSafeInteger(expiresAt)&&expiresAt>now);
+}
+
 function verifier(secret:string,uid:string,version:string,expiresAt:number,temporary:string,activation:string){
  return createHmac('sha256',secret).update(JSON.stringify(['qx-staff-activate-v1',uid,version,expiresAt,temporary,activation])).digest('hex');
 }

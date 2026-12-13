@@ -11,7 +11,7 @@
  const type=q('uDocumentType');
  const deactivate=document.createElement('button');deactivate.type='button';deactivate.id='uDeactivate';deactivate.className='btn red hidden';deactivate.textContent='Desactivar perfil';
  q('saveUserBtn').before(deactivate);
- let saved=null;
+ let saved=null,originalDocument='';
  deactivate.addEventListener('click',async()=>{
   const target=saved,save=q('saveUserBtn');
   if(!target?.id||deactivate.disabled||save.disabled||String(target.estado).toUpperCase()!=='ACTIVO')return;
@@ -29,10 +29,11 @@
   const {admin,requires}=scope();
   deactivate.classList.toggle('hidden',String(saved?.estado||'').toUpperCase()!=='ACTIVO');
   q('uProfileSignatureField').classList.toggle('hidden',!admin);
-  q('uDocumentField').classList.toggle('hidden',!requires);typeField.classList.toggle('hidden',!requires);
+  q('uDocumentField').classList.remove('hidden');typeField.classList.remove('hidden');
+  typeField.querySelector('span').textContent=requires?'Tipo de documento *':'Tipo de documento';
+  q('uDocumentField').querySelector('label').textContent=requires?'Número de documento *':'Número de documento';
   remove.parentElement.classList.toggle('hidden',!admin||!saved?.hasProfileSignature);
   if(!admin){photo.value='';remove.checked=false;}
-  if(!requires){documentInput.value='';type.value='';}
   documentInput.placeholder=saved?.hasDocument?'Documento registrado':'Digita el número';
   notice.textContent=saved?.hasProfileSignature?'Firma registrada':'PNG, JPG o WEBP';
  }
@@ -52,21 +53,21 @@
   }finally{image.close?.();}
  }
  window.QxUserProfileFields={
-  open(user){saved=user;type.value=user?.documentType||'';documentInput.value='';photo.value='';remove.checked=false;refresh();},
+  open(user,identity){saved=user;type.value=identity?.documentType||'';originalDocument=identity?.document||'';documentInput.value=originalDocument;photo.value='';remove.checked=false;refresh();},
   async values(){
    const {admin,requires}=scope(),doc=documentInput.value.trim(),out={};
    if(requires&&!doc&&!saved?.hasDocument&&(!saved||saved.rol!==role.value))throw Error('Digita el documento.');
-   if(requires&&(doc||saved?.hasDocument||type.value)){
+   if(doc||type.value||(requires&&saved?.hasDocument)){
     if(!type.value)throw Error('Selecciona el tipo de documento.');
     if(!doc&&!saved?.hasDocument)throw Error('Digita el número de documento.');
     out.documentType=type.value;
    }
-   if(requires&&doc){if(!/^[\p{L}\d][\p{L}\d.-]{2,39}$/u.test(doc))throw Error('Digita un número de documento válido.');out.document=doc;}
+   if(doc&&doc!==originalDocument){if(!/^[\p{L}\d][\p{L}\d.-]{2,39}$/u.test(doc))throw Error('Digita un número de documento válido.');out.document=doc;}
    if(admin&&photo.files[0]&&remove.checked)throw Error('Para reemplazar la firma, quita la selección «Quitar firma guardada».');
    if(admin&&photo.files[0])out.profileSignature=await toSignature(photo.files[0]);
    if(admin&&remove.checked)out.profileSignature=null;
    return out;
   },
-  clear(){photo.value='';type.value='';documentInput.value='';remove.checked=false;}
+  clear(){originalDocument='';photo.value='';type.value='';documentInput.value='';remove.checked=false;}
  };
 })();

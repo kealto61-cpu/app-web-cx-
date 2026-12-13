@@ -78,14 +78,16 @@ try{
 
  const nurse=r.body.access.find(x=>x.role==='enfermeria');
  const users=(await go('/api/users')).body.rows;
- for(const [account,lastFour] of [[old,'9104'],[nurse,'9101']]){
+ for(const account of [old,nurse]){
   const u=users.find(x=>x.usuario===account.user);
   assert(u.hasDocument&&u.firstAccessEligible);
   const issued=await go('/api/users/reset-pin',{id:u.id,firstAccess:true});
   assert.equal(issued.status,200,JSON.stringify({status:issued.status,error:issued.body.error}));
-  assert(issued.body.firstAccess.temporary.endsWith(lastFour));
-  assert.equal((await go('/api/login',{user:u.usuario,pin:issued.body.firstAccess.temporary},'nonadmin')).status,401);
-  assert.equal((await go('/api/account/first-access',{user:u.usuario,...issued.body.firstAccess,newPin:'Ab3!z#'},'nonadmin')).status,200);
+  assert.match(issued.body.firstAccess.temporary,/^[A-Za-z0-9_-]{16}$/);
+  assert.equal(issued.body.firstAccess.activation,undefined);
+  const first=await go('/api/login',{user:u.usuario,pin:issued.body.firstAccess.temporary},'nonadmin');
+  assert.equal(first.status,200);assert.equal(first.body.mustChangePin,true);
+  assert.equal((await go('/api/change-pin',{currentPin:issued.body.firstAccess.temporary,newPin:'Ab3!z#'},'nonadmin')).status,200);
   assert.equal((await go('/api/login',{user:u.usuario,pin:'Ab3!z#'},'nonadmin')).status,200);
  }
 

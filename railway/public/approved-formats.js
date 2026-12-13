@@ -210,14 +210,13 @@
    input.value=item[key]??(key==='type'?'Equipo':key==='quantity'?'1':key==='destination'?'Central de Esterilización':'');
    wrap.append(input);row.append(wrap);return input;
   };
-  const types=['Equipo','Insumo','Material','Medicamento','Soporte'];
-  if(item.type==='Instrumental')types.push('Instrumental');
+  const types=['Equipo','Instrumental','Insumo','Material','Medicamento','Soporte'];
   const type=field('type','Tipo de requerimiento',types),name=field('description','Nombre del requerimiento');
   name.maxLength=180;name.placeholder='Ej. torre de video o malla 2 × 2';
   const quantity=field('quantity','Cantidad');quantity.type='number';quantity.min='0.01';quantity.max='100000';quantity.step='any';
   const route=field('destination','Destino',['Central de Esterilización','Farmacia','Compras']);
   const toggle=()=>{const one=type.value==='Equipo';quantity.parentElement.hidden=one;quantity.disabled=one;if(!one&&!quantity.value)quantity.value='1';};
-  type.onchange=()=>{route.value=type.value==='Equipo'?'Central de Esterilización':'Farmacia';toggle();};
+  type.onchange=()=>{route.value=['Equipo','Instrumental'].includes(type.value)?'Central de Esterilización':'Farmacia';toggle();};
   const remove=e('button','Quitar','btn soft sm');remove.type='button';remove.onclick=()=>row.remove();row.append(remove);
   row.previousFields={unit:item.unit||'unidad',specification:item.specification||''};target.append(row);toggle();
  }

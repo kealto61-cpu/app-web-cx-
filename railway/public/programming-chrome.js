@@ -75,6 +75,14 @@
   title.hidden=!clinic;
   if(clinic)title.setAttribute('aria-label',clinic);else title.removeAttribute('aria-label');
   document.title=clinic?clinic+' · '+platformTitle:platformTitle;
+  const companionLogo=$('qxCompanionLogo'),companionName=$('qxCompanionInstitution');
+  if(companionLogo){
+   const source=f.logo?.base64?'data:image/png;base64,'+f.logo.base64:'';
+   if(source){if(companionLogo.getAttribute('src')!==source)companionLogo.src=source;}
+   else companionLogo.removeAttribute('src');
+   companionLogo.hidden=!source;
+  }
+  if(companionName){companionName.textContent=clinic;companionName.hidden=!clinic;}
   previewIdentity(f);
   const login=$('login');
   login?.classList.add('qx-public-identity');

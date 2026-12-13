@@ -32,7 +32,8 @@
       #qx-print-report .qx-print-page+.qx-print-page{break-before:page}
       #qx-print-report .qx-print-signatures{display:flex;gap:14pt;margin:10pt 0;break-inside:avoid}
       #qx-print-report .qx-print-signer{flex:1;padding:7pt;border:.5pt solid #aab3b9;overflow-wrap:anywhere}
-      #qx-print-report .qx-print-signer img{display:block;width:auto;max-width:120pt;height:auto;max-height:42pt;margin:5pt 0 0;object-fit:contain}
+      #qx-print-report .qx-print-signer img{display:block;width:auto;max-width:120pt;height:auto;max-height:42pt;margin:0 0 5pt;object-fit:contain}
+      #qx-print-report .qx-print-signer-role{display:block;font-size:8pt;margin-top:4pt;color:#394964}
       #qx-print-report .qx-print-confidential{font-size:8pt;margin-top:6pt;color:#394964}
       #qx-print-report .qx-supply{--form-accent:#293b55;color:#1e2831}
       #qx-print-report .qx-supply header{display:grid;grid-template-columns:minmax(0,1fr) 106pt;gap:14pt;align-items:center;padding:0 0 10pt;margin:0 0 12pt;border-bottom:1.6pt solid var(--form-accent)}
@@ -204,13 +205,29 @@
     page.append(elem("footer",model.printFooter||"Uso interno · Información confidencial · No enviar a proveedores","qx-supply-foot"));
     return page;
   }
+  const signatureDateTime = new Intl.DateTimeFormat('es-CO',{
+    timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit',
+    hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+  });
   function signerBlock(signatures){
     const host=elem('aside',undefined,'qx-print-signatures');
     for(const signer of signatures){
       const card=elem('section',undefined,'qx-print-signer');
-      card.append(elem('b',signer.label));
-      for(const line of [signer.name,signer.document?'Documento: '+signer.document:'',signer.job,signer.at])if(line)card.append(elem('p',line));
-      if(typeof signer.png==='string'&&/^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(signer.png)&&signer.png.length<=350000){const img=elem('img');img.src='data:image/png;base64,'+signer.png;img.alt='Firma registrada';card.append(img);}
+      if(signer.label)card.setAttribute('aria-label',signer.label);
+      if(typeof signer.png==='string'&&/^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(signer.png)&&signer.png.length<=350000){
+        const img=elem('img');img.src='data:image/png;base64,'+signer.png;img.alt='Firma registrada';card.append(img);
+      }
+      const documentType=String(signer.documentType||signer.tipoDocumento||'').trim();
+      const documentNumber=String(signer.document??'').trim();
+      const documentLabel=documentNumber?(documentType||'Documento')+': '+documentNumber:'';
+      let at=signer.at;
+      if(typeof signer.signedAt==='string'&&/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(signer.signedAt)){
+        const stamp=new Date(signer.signedAt);
+        if(!Number.isNaN(stamp.valueOf()))at=signatureDateTime.format(stamp);
+      }
+      if(signer.name)card.append(elem('b',signer.name));
+      for(const line of [documentLabel,signer.job,at])if(line)card.append(elem('p',line));
+      if(signer.label)card.append(elem('span',signer.label,'qx-print-signer-role'));
       host.append(card);
     }
     return host;

@@ -91,6 +91,8 @@ try {
  const batch=category=>api('pharmacy/batch?day='+day+'&category='+category+'&publishedOnly=true');
  assert.equal((await batch('INSUMOS')).body.cases.length,0);
  assert.equal((await api('programming/publication',{date:day,expectedRevision:0})).status,201);
+ const fixtureAdmin=(await api('users')).body.rows.find(x=>x.rol==='SUPERADMIN');
+ assert.equal((await api('users/update',{id:fixtureAdmin.id,document:'FICT-QX-ADMIN',documentType:'OT',cargo:'Coordinación ficticia'})).status,200);
  const signed=await api('logistics-signature',{name:'Firma Demo',document:'FICTICIO',job:'Programación',png:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR2sAAAAASUVORK5CYII='});
  assert.equal(signed.status,200,JSON.stringify(signed.body));
  for(const category of ['INSUMOS','COMPRAS','CENTRAL']){
@@ -116,7 +118,10 @@ try {
  assert.equal((await api('account/profile',{name:'  ',phone:''})).status,400);
  assert.equal((await api('account/profile',{name:'Demo de perfil',phone:'inválido'})).status,400);
  const changed=await api('account/profile',{name:'  Demo de perfil  ',phone:'+57 300 000 0000',id:'otra-cuenta',role:'OPERATIVO',job:'Cargo no autorizado'});
- assert.equal(changed.status,200);assert.equal(changed.body.profile.role,'SUPERADMIN');assert.equal(changed.body.profile.job,'');
+ assert.equal(changed.status,200);assert.equal(changed.body.profile.role,'SUPERADMIN');assert.equal(changed.body.profile.job,'Coordinación ficticia');
+ assert.equal(changed.body.profile.documentType,'OT');assert.equal(changed.body.profile.document,'FICT-QX-ADMIN');
+ assert.deepEqual((await api('users/identity',{id:fixtureAdmin.id})).body,{documentType:'OT',document:'FICT-QX-ADMIN'});
+ assert.ok(!(await api('users')).body.rows.some(x=>Object.hasOwn(x,'document')));
  assert.equal(changed.body.profile.phone,'+57 300 000 0000');assert.equal((await api('me')).body.name,'Demo de perfil');
  assert.equal((await api('account/email-draft',{email:'pending@example.invalid',currentPin:'Invalid61'})).status,401);
  assert.equal((await api('account/email-draft',{email:'pending@example.invalid',currentPin:'Synthetic61'})).status,200);

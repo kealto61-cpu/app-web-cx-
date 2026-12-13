@@ -47,8 +47,7 @@
    if(name==='quantity'){el.type='number';el.min='0.01';el.max='100000';el.step='any'}
    el.value=item[name]??values?.[0]??'';wrap.append(el);row.append(wrap);
   }
-  const types=['Equipo','Material','Insumo','Medicamento','Soporte'];
-  if(item.type==='Instrumental')types.push('Instrumental');
+  const types=['Equipo','Instrumental','Material','Insumo','Medicamento','Soporte'];
   input('type','Tipo',types);
   input('description','Nombre del requerimiento',null,180);
   input('quantity','Cantidad');
@@ -62,7 +61,7 @@
    quantity.disabled=equipment;
    if(!equipment&&!quantity.value)quantity.value='1';
   }
-  field('type').onchange=()=>{if(hasNoQuantity())field('destination').value=options.CENTRAL.destination;updateQuantity()};
+  field('type').onchange=()=>{if(['Equipo','Instrumental'].includes(field('type').value))field('destination').value=options.CENTRAL.destination;updateQuantity()};
   if(!item.destination&&hasNoQuantity())field('destination').value=options.CENTRAL.destination;
   updateQuantity();
   const remove=node('button','Quitar línea');remove.type='button';remove.className='btn soft sm';remove.onclick=()=>row.remove();row.append(remove);

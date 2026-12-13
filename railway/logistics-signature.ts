@@ -2,10 +2,10 @@ export const logisticsSignatureSchema=`
 create table if not exists qx_logistics_signature(user_id text primary key,signatory jsonb not null,updated_at timestamptz not null default now());
 create table if not exists qx_logistics_signature_snapshot(id text primary key,user_id text not null,signatory jsonb not null,created_at timestamptz not null default now());
 `;
-export type SignatureSnapshot={name:string,document:string,job:string,png:string};
+export type SignatureSnapshot={name:string,document:string,documentType?:string,job:string,png:string};
 const clean=(v:unknown,max:number)=>typeof v==='string'&&v.trim().length<=max&&!/[\u0000-\u001f\u007f]/.test(v.trim())?v.trim():'';
 export function normalizeLogisticsSignature(x:any):SignatureSnapshot|null{
- const name=clean(x?.name,160),document=clean(x?.document,40),job=clean(x?.job,120),png=x?.png;
+ const name=clean(x?.name,160),document=clean(x?.document,40),documentType=clean(x?.documentType,10),job=clean(x?.job,120),png=x?.png;
  if(!name||!document||!job||typeof png!=='string'||png.length>350000||png.length%4||!/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(png))return null;
  const b=Buffer.from(png,'base64');
  if(b.toString('base64')!==png||b.length<57||b.readUInt32BE(8)!==13||b.toString('ascii',12,16)!=='IHDR')return null;
@@ -16,7 +16,7 @@ export function normalizeLogisticsSignature(x:any):SignatureSnapshot|null{
   const n=b.readUInt32BE(p),tag=b.toString('ascii',p+4,p+8);
   if(n>b.length-p-12||!['IHDR','IDAT','IEND','sRGB','pHYs','PLTE','tRNS','gAMA','cHRM','sBIT'].includes(tag)||(tag==='IHDR'&&p!==8))return null;
   p+=n+12;if(tag==='IDAT'&&n)data=true;
-  if(tag==='IEND')return n===0&&p===b.length&&data?{name,document,job,png}:null;
+  if(tag==='IEND')return n===0&&p===b.length&&data?{name,document,...(documentType?{documentType}:{}),job,png}:null;
  }
  return null;
 }

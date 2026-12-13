@@ -335,3 +335,64 @@
 .qx-pdf-box[aria-pressed=true]{outline:2px solid #037269;z-index:1}
 .qx-pdf-box img{width:100%;height:100%;object-fit:contain;object-position:left center}
 @media(max-width:720px){.qx-pdf-layout{grid-template-columns:1fr}}
+#qxAccountDialog:has(.qx-profile-sheet){width:min(94vw,760px)!important;max-height:88dvh!important}
+.qx-profile-sheet{display:grid;gap:.85rem}
+.qx-profile-section{border:1px solid var(--line,#d8e2e8);border-radius:.65rem;padding:.8rem;min-width:0}
+.qx-profile-section h3{margin:0 0 .55rem;font-size:1rem}
+.qx-profile-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem .7rem}
+.qx-profile-section input[readonly]{background:var(--soft,#f3f6f8);color:var(--muted,#536572)}
+.qx-profile-section input[hidden],.qx-profile-section label[hidden],.qx-profile-section button[hidden]{display:none!important}
+.qx-profile-status{margin:.4rem 0;font-size:.83rem}
+.qx-profile-status:empty{display:none}
+.qx-profile-buttons{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;margin-top:.65rem}
+.qx-profile-file{position:relative;cursor:pointer}
+.qx-profile-file input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.qx-profile-file:focus-within{outline:2px solid var(--primary,#087f8c);outline-offset:2px}
+.qx-profile-sign-identity{display:grid;gap:.18rem;margin-top:.5rem;font-size:.88rem}
+#qxProfileSignature #qxSignPad{display:block;width:100%;max-width:500px;height:auto;border:1px dashed var(--line,#b4c3ce);border-radius:8px;background:white;touch-action:none;cursor:crosshair}
+@media(max-width:480px){.qx-profile-fields{grid-template-columns:1fr}}
+
+/* Portal público y bandeja interna de acompañantes: solo identidad institucional publicada. */
+body.companion-public-mode{
+ background:var(--qx-ui-background,#f2f7f7);
+ background-image:var(--qx-ui-backdrop,none);
+ background-size:var(--qx-ui-backdrop-size,auto);
+ background-repeat:var(--qx-ui-backdrop-repeat,repeat);
+ color:var(--qx-ui-text,#203638);
+ font-family:var(--qx-ui-font,system-ui,sans-serif)
+}
+#view-acompanantes{
+ --companion-accent:var(--qx-ui-accent,#17615e);
+ --companion-text:var(--qx-ui-text,#203638);
+ --companion-panel:color-mix(in srgb,var(--companion-accent) 6%,white);
+ --companion-border:color-mix(in srgb,var(--companion-accent) 21%,white);
+ --navy:var(--companion-accent);--navy2:var(--companion-accent);
+ --text:var(--companion-text);--line:var(--companion-border);--line2:var(--companion-border);
+ color:var(--companion-text);font-family:var(--qx-ui-font,system-ui,sans-serif);
+ font-size:var(--qx-ui-body,13px)
+}
+#view-acompanantes .public-companion-card{
+ border-color:var(--companion-border);
+ box-shadow:0 24px 65px color-mix(in srgb,var(--companion-accent) 13%,transparent)
+}
+#view-acompanantes .qx-companion-brand{display:grid;justify-items:center;gap:7px}
+#view-acompanantes .qx-companion-brand [hidden]{display:none}
+#view-acompanantes .public-companion-logo{
+ width:var(--qx-ui-logo,168px);max-width:100%;height:64px;object-fit:contain
+}
+#qxCompanionInstitution{font-size:var(--qx-ui-heading,19px);color:var(--companion-text);overflow-wrap:anywhere}
+#view-acompanantes :is(.public-companion-card h2,#companionInternalHero h2){
+ color:var(--companion-text);font-size:var(--qx-ui-heading,19px)
+}
+#view-acompanantes .public-companion-card p{color:var(--companion-text);font-size:var(--qx-ui-body,13px)}
+#view-acompanantes :is(input,select,button){font-family:inherit}
+#view-acompanantes .trackrow input{min-width:0}
+#view-acompanantes .btn:not(.soft),#view-acompanantes .companion-care-tabs button[aria-pressed=true]{
+ background:var(--companion-accent);color:white
+}
+#view-acompanantes .btn.soft:not([aria-pressed=true]){background:var(--companion-panel);color:var(--companion-text)}
+#view-acompanantes :is(.statusbox,.companion-notice-tag,.companion-final-notice,.tracking-url){
+ background:var(--companion-panel);border-color:var(--companion-border);color:var(--companion-text)
+}
+#view-acompanantes :is(.tracking-copy p,.care-search-hint,.kicker,.muted){color:var(--companion-text)}
+#view-acompanantes .companion-admin th{background:var(--companion-panel);color:var(--companion-text)}

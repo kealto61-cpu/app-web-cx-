@@ -58,6 +58,12 @@
   }
   return list;
  }
+ const dateLabel=value=>/^\d{4}-\d{2}-\d{2}$/.test(value||'')?value.split('-').reverse().join('/'):value;
+ const closureLines=row=>[
+  row.closureNote?'Observación: '+row.closureNote:'',
+  row.arrivalDate?'Fecha de llegada: '+dateLabel(row.arrivalDate):'',
+  row.closureSupplier?'Casa comercial: '+row.closureSupplier:''
+ ].filter(Boolean);
  const schedule=(d,h,r)=>[d,h,r].filter(Boolean).join(' · ')||'Sin fecha';
  function scheduleLines(row){
   const current=schedule(row.day,row.hour,row.room),before=schedule(row.fromDay,row.fromHour,row.fromRoom);
@@ -71,8 +77,8 @@
   try{
    const {row}=await request('/api/pharmacy/document?'+new URLSearchParams({id}));if(!guard(token)||!row)return;
    const title=({REPROGRAMADA:'Aviso de reprogramación',CANCELADA:'Aviso de cancelación',SIN_FECHA:'Aviso de retiro'})[row.eventType]||'Solicitud de '+(names[row.category]||'requerimientos').toLowerCase();
-   const confirmations=[row.sentSignature?{...row.sentSignature,label:'Enviado por',at:time(row.createdAt)}:null,row.receiptSignature?{...row.receiptSignature,label:'Recibido por',at:time(row.receivedAt)}:null].filter(Boolean);
-   const notes=[];
+   const confirmations=[row.sentSignature?{...row.sentSignature,label:'Enviado por',signedAt:row.createdAt,at:time(row.createdAt)}:null,row.receiptSignature?{...row.receiptSignature,label:'Recibido por',signedAt:row.receivedAt,at:time(row.receivedAt)}:null].filter(Boolean);
+   const notes=closureLines(row);
    if(!row.sentSignature)notes.push(row.requestedBy==='Sistema'?'Aviso automático del sistema.':'El envío no tiene una firma registrada.');
    if(!row.receiptSignature)notes.push('Recibido: sin firma registrada.');
    if(row.category!=='CENTRAL'&&window.QxProgramMaterials?.approvedSupply){
@@ -87,7 +93,41 @@
   }catch(error){if(guard(token))$('qxPharmacyStatus').textContent=error.message}
   finally{button.disabled=false}
  }
+ let closeDialog;
+ function closeManagement(row,trigger){
+  if(closeDialog?.open)return;
+  const token=session;
+  const dialog=closeDialog=make('dialog',undefined,'panel');
+  dialog.setAttribute('aria-labelledby','qxLogisticsClosureTitle');
+  dialog.style.cssText='width:min(460px,calc(100% - 32px));border:1px solid var(--line);border-radius:12px;max-height:90vh;overflow:auto';
+  const form=make('form'),title=make('h3','Cerrar solicitud #'+row.id);title.id='qxLogisticsClosureTitle';
+  const itemField=(text,tag='input')=>{const label=make('label',text,'field'),field=make(tag);label.append(field);form.append(label);return field;};
+  form.append(title);
+  const instrumental=(row.items||[]).some(item=>item.type==='Instrumental')&&!['CANCELADA','SIN_FECHA'].includes(row.eventType);
+  const supplier=instrumental?itemField('Casa comercial del instrumental'):null;
+  if(supplier){supplier.maxLength=300;supplier.value=row.instrumentSupplier||'';}
+  const arrival=itemField('Fecha de llegada');arrival.type='date';
+  const observation=itemField('Observación','textarea');observation.maxLength=1200;observation.rows=3;
+  const status=make('p');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+  const actions=make('div',undefined,'actions'),confirm=make('button','Guardar y cerrar','btn'),cancel=make('button','Volver','btn soft');
+  confirm.type='submit';cancel.type='button';cancel.onclick=()=>dialog.close();
+  actions.append(confirm,cancel);form.append(status,actions);dialog.append(form);document.body.append(dialog);
+  dialog.onclose=()=>{dialog.remove();if(closeDialog===dialog)closeDialog=null;if(trigger.isConnected)trigger.focus();};
+  dialog.addEventListener('cancel',event=>{if(confirm.disabled)event.preventDefault();});
+  form.onsubmit=async event=>{
+   event.preventDefault();if(!guard(token)||confirm.disabled)return;
+   confirm.disabled=cancel.disabled=true;status.textContent='Guardando…';
+   try{
+    const value=supplier?.value.trim()||'';
+    await request('/api/pharmacy/status',{method:'POST',body:JSON.stringify({id:row.id,previous:row.status,observation:observation.value,arrivalDate:arrival.value,...(value&&value!==row.instrumentSupplier?{supplier:value}:{})})});
+    if(guard(token)){dialog.close();await load();void poll();}
+   }catch(error){if(guard(token))status.textContent=error.message;}
+   finally{confirm.disabled=cancel.disabled=false;}
+  };
+  dialog.showModal();
+ }
  async function setStatus(row,button){
+  if(row.canManage){closeManagement(row,button);return;}
   const token=session;if(!token||button.disabled)return;button.disabled=true;
   try{
    await request('/api/pharmacy/status',{method:'POST',body:JSON.stringify({id:row.id,previous:row.status})});
@@ -115,7 +155,7 @@
    if(r.rows.length)content.append(table(['Solicitud','Caso y cirugía actual','Requerimientos','Estado','Gestión'],r.rows.map(row=>{
     const record=make('div','#'+row.id);record.append(make('small',events[row.eventType]||'Enviada'),make('small',time(row.createdAt)),make('small',row.requestedBy));if(row.batchId)record.append(make('small','Lote: '+row.batchId.slice(0,8)));
     const surgery=make('div',row.caseId);surgery.append(...scheduleLines(row).map(x=>make('small',x)),make('small',row.procedure));
-    const statusEl=make('div',row.superseded?'Sustituida':states[row.status]||row.status);if(row.received)statusEl.append(make('small','Recibido firmado'));
+    const statusEl=make('div',row.superseded?'Sustituida':states[row.status]||row.status);if(row.received)statusEl.append(make('small','Recibido firmado'));statusEl.append(...closureLines(row).map(x=>make('small',x)));
     const action=make('div',undefined,'actions'),print=make('button','Ver / imprimir','btn soft');print.type='button';print.onclick=()=>printDocument(row.id,print);action.append(print);
     if(!row.superseded&&(row.canReceive||row.canManage)){const accept=make('button',row.status==='NUEVA'?'Marcar recibido':'Marcar atendida','btn soft');accept.type='button';accept.onclick=()=>setStatus(row,accept);action.append(accept);}
     return [record,surgery,items(row),statusEl,action];
@@ -131,6 +171,7 @@
   $('qxPharmacyFilterWrap').hidden=next==='PROGRAM';void load();
  }
  function clear(){
+  if(closeDialog?.open)closeDialog.close();
   session=null;polling=null;latest=null;viewRead++;page=0;display='MATERIALES';clearInterval(timer);timer=null;
   if(context){Promise.resolve(context.close()).catch(()=>{});context=null}
   $('qxPharmacySound').textContent='Activar sonido';$('qxPharmacySound').setAttribute('aria-pressed','false');$('qxPharmacyNotify').textContent='';
