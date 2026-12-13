@@ -15,7 +15,7 @@ import {documentManagementPage} from './document-management-page.ts';
 import {documentManagementSchema,handleDocumentManagement} from './document-management.ts';
 import {serveReaderAsset} from "./reader-assets.ts";
 import {PIN_ALGORITHM,hashPin,verifyPin,validPinShape,challengeHash,validChallenge,newCode,validEmail,sendSecurityCode,newTotpSecret,sealSecret,openSecret,totpStep,consumeSecond,generateRecoveryCodes} from './auth-security.ts';
-import {FIRST_ACCESS_FIELD,TEMPORARY_PIN_EXPIRES_FIELD,issueTemporaryPin,temporaryPinUsable,supportsFirstAccess,verifyFirstAccess} from './first-access.ts';
+import {FIRST_ACCESS_FIELD,TEMPORARY_PIN_EXPIRES_FIELD,TEMPORARY_PIN_USED_FIELD,issueTemporaryPin,temporaryPinUsable,supportsFirstAccess,verifyFirstAccess} from './first-access.ts';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {simulationSchema} from './simulation-schema.ts';
 import {PRIMARY_SITE,ident,siteRows,initSites,siteAdmin,chooseSite,siteGrants,inSite,adaptSiteSql} from './sites.ts';
@@ -767,7 +767,7 @@ async function handleAccountSecurity(req,url,session=null){
    if(!u['RECOVERY EMAIL']||!valid(u['RECOVERY REQUEST'],'reset'))return fail('Código de recuperación inválido o vencido.');
    if(u['MFA SECRET']&&!otp)return {requiresOtp:true};
    if(!consumeSecond(u,otp,AUTH_PEPPER_V2,uid))return fail('Código de autenticación incorrecto.');
-   await rehashPin(u,String(b.newPin));delete u[TEMPORARY_PIN_EXPIRES_FIELD];delete u[FIRST_ACCESS_FIELD];delete u['RECOVERY REQUEST'];delete u['RECOVERY ENROLL'];delete u['MFA ENROLL'];
+   await rehashPin(u,String(b.newPin));delete u[TEMPORARY_PIN_EXPIRES_FIELD];delete u[TEMPORARY_PIN_USED_FIELD];delete u[FIRST_ACCESS_FIELD];delete u['RECOVERY REQUEST'];delete u['RECOVERY ENROLL'];delete u['MFA ENROLL'];
    u['BLOQUEADO HASTA']='';u['INTENTOS FALLIDOS']='0';u['CAMBIO PIN REQUERIDO']='NO';u['PIN ACTUALIZADO EN']=nowBog();
    u['VERSIÓN SESIÓN']=String(Number(ver)+1);await save();return {ok:true,auditUid:uid,auditAction:'RECUPERAR PIN'};
   }
@@ -891,11 +891,13 @@ Bun.serve({port:PORT,async fetch(req,server){try{
     if(!r.length){await verifyUserPinPayload({"ALGORITMO PIN":PIN_ALGORITHM,"HASH PIN":dummyPinHash},pin);return null}
     let x=objectPayload(r[0].payload);
     const blocked=parseBlockedUntil(x["BLOQUEADO HASTA"])>Date.now(),active=norm(x["ESTADO"])==="ACTIVO";
-    const ok=!blocked&&active&&!x[FIRST_ACCESS_FIELD]&&temporaryPinUsable(x[TEMPORARY_PIN_EXPIRES_FIELD])&&await verifyUserPinPayload(x,pin);
-    if(!ok){if(active&&!blocked)await registerLoginFailurePayload(x,db);return null}
+    const spent=x[TEMPORARY_PIN_USED_FIELD]===true;
+    const ok=!blocked&&active&&!spent&&!x[FIRST_ACCESS_FIELD]&&temporaryPinUsable(x[TEMPORARY_PIN_EXPIRES_FIELD])&&await verifyUserPinPayload(x,pin);
+    if(!ok){if(active&&!blocked&&!spent)await registerLoginFailurePayload(x,db);return null}
     if(x['MFA SECRET']&&!otp)return {requiresOtp:true};
     if(!consumeSecond(x,otp,AUTH_PEPPER_V2,r[0].user_id)){await registerLoginFailurePayload(x,db);return null}
     if(x['ALGORITMO PIN']!==PIN_ALGORITHM)await rehashPin(x,pin);
+    if(x[TEMPORARY_PIN_USED_FIELD]===false)x[TEMPORARY_PIN_USED_FIELD]=true;
     return {account:await clearLoginFailuresPayload(x,db)};
    });
    if(!login){await authDelay();return json({error:"Credenciales o código incorrectos."},401)}
@@ -1124,7 +1126,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
     const hit=hits[0];if(!hit||norm(hit.payload['ESTADO'])!=='ACTIVO'||String(hit.payload['VERSIÓN SESIÓN']||'1')!==String(s.ver||'1'))return null;
     const u={...hit.payload};
     if(!temporaryPinUsable(u[TEMPORARY_PIN_EXPIRES_FIELD])||!await verifyUserPinPayload(u,current))return null;
-    await rehashPin(u,next);delete u[TEMPORARY_PIN_EXPIRES_FIELD];delete u[FIRST_ACCESS_FIELD];
+    await rehashPin(u,next);delete u[TEMPORARY_PIN_EXPIRES_FIELD];delete u[TEMPORARY_PIN_USED_FIELD];delete u[FIRST_ACCESS_FIELD];
     delete u['RECOVERY REQUEST'];delete u['RECOVERY ENROLL'];delete u['MFA ENROLL'];
     u["PIN ACTUALIZADO EN"]=nowBog();u["CAMBIO PIN REQUERIDO"]="NO";u["VERSIÓN SESIÓN"]=String(Number(s.ver||1)+1);u["ACTUALIZADO EN"]=nowBog();
     await patchUserRow(hit.user_id,u,db);return u;
@@ -1211,7 +1213,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    const issued=firstAccess&&canIssueFirstAccess(usuario,rol)?issueTemporaryPin():null;
    if(firstAccess&&!issued)return json({error:'Este perfil requiere un PIN manual.'},400);
    const u={"ID USUARIO":id,"USUARIO":usuario,"NOMBRE":nombre,"SEDES AUTORIZADAS":grants,"CARGO":String(b.cargo??(rol==="ESPECIALISTA"?specialty:"")).trim().slice(0,120),"SERVICIO":rol==="ESPECIALISTA"?specialty:"Cirugía","ROL":rol,"HASH PIN":await hashRailwayPin(issued?.temporary||pin),"ESTADO":"ACTIVO","CREADO EN":created,"CREADO POR":s.user,"ÚLTIMO INGRESO":"","ACTUALIZADO EN":created,"CAMBIO PIN REQUERIDO":issued||b.forceChange||rol==="ESPECIALISTA"?"SI":"NO","SALT PIN":"","PIN ACTUALIZADO EN":created,"INTENTOS FALLIDOS":"0","BLOQUEADO HASTA":"","VERSIÓN SESIÓN":"1","ALGORITMO PIN":PIN_ALGORITHM};
-   if(issued)u[TEMPORARY_PIN_EXPIRES_FIELD]=issued.expiresAt;
+   if(issued){u[TEMPORARY_PIN_EXPIRES_FIELD]=issued.expiresAt;u[TEMPORARY_PIN_USED_FIELD]=false;}
    if(document)u["DOCUMENTO PERFIL CIFRADO"]=sealSecret(document,AUTH_PEPPER_V2,id+'|PROFILE_DOCUMENT');
    if(documentType)u["TIPO DOCUMENTO PERFIL"]=documentType;
    if(b.profileSignature)u["FIRMA PERFIL CIFRADA"]=sealSecret(b.profileSignature,AUTH_PEPPER_V2,id+'|PROFILE_SIGNATURE');
@@ -1280,8 +1282,8 @@ Bun.serve({port:PORT,async fetch(req,server){try{
       if(u['MFA SECRET'])return {error:'Esta cuenta tiene autenticador. Usa un PIN manual; el autenticador no se cambia.',status:409};
       issued=issueTemporaryPin();
       await rehashPin(u,issued.temporary);
-      u[TEMPORARY_PIN_EXPIRES_FIELD]=issued.expiresAt;
-    }else{await rehashPin(u,pin);delete u[TEMPORARY_PIN_EXPIRES_FIELD];}
+      u[TEMPORARY_PIN_EXPIRES_FIELD]=issued.expiresAt;u[TEMPORARY_PIN_USED_FIELD]=false;
+    }else{await rehashPin(u,pin);delete u[TEMPORARY_PIN_EXPIRES_FIELD];delete u[TEMPORARY_PIN_USED_FIELD];}
     delete u[FIRST_ACCESS_FIELD];
     delete u['RECOVERY REQUEST'];delete u['RECOVERY ENROLL'];delete u['MFA ENROLL'];
     u["PIN ACTUALIZADO EN"]=nowBog();u["CAMBIO PIN REQUERIDO"]=issued||b.forceChange?"SI":"NO";u["VERSIÓN SESIÓN"]=version;u["ACTUALIZADO EN"]=nowBog();u["INTENTOS FALLIDOS"]="0";u["BLOQUEADO HASTA"]="";

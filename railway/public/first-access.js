@@ -8,7 +8,7 @@
  const createBox=document.createElement('section');createBox.hidden=true;createBox.style.gridColumn='1 / -1';
  const label=document.createElement('label'),createAuto=document.createElement('input');
  createAuto.id='qxCreateTempPin';createAuto.type='checkbox';createAuto.style.cssText='width:1rem;height:1rem;min-height:0';
- label.append(createAuto,' Generar contraseña temporal');createBox.append(label);pin.closest('.field').after(createBox);
+ label.append(createAuto,' Generar código temporal de 6 dígitos');createBox.append(label);pin.closest('.field').after(createBox);
  let creating=false,resetUser=null;
  const allowedCreate=()=>creating&&supported.has(normalizedRole(role.value));
  const allowedReset=()=>Boolean(resetUser&&resetUser.estado!=='INACTIVO'&&(resetUser.firstAccessEligible===true||supported.has(normalizedRole(resetUser.rol))));
@@ -21,8 +21,8 @@
   rpPin.disabled=automatic;rpPin.closest('.field').classList.toggle('hidden',automatic);
   rpForce.closest('.field').classList.toggle('hidden',automatic);rpSave.textContent=automatic?'Generar acceso':'Guardar nuevo PIN';
  }
- const rpLabel=rpField.querySelector('label span');if(rpLabel)rpLabel.textContent='Generar contraseña temporal';
- const rpHint=q('rpAutoHint');if(rpHint)rpHint.textContent='Vence en 24 horas y exige cambio al entrar.';
+ const rpLabel=rpField.querySelector('label span');if(rpLabel)rpLabel.textContent='Generar código temporal de 6 dígitos';
+ const rpHint=q('rpAutoHint');if(rpHint)rpHint.textContent='Vence en 15 minutos. Úsalo una vez para elegir tu contraseña.';
  createAuto.addEventListener('change',refreshCreate);role.addEventListener('change',refreshCreate);rpAuto.addEventListener('change',refreshReset);
  close.onclick=()=>receipt.close();receipt.addEventListener('close',()=>receiptData.replaceChildren());
  window.QxFirstAccess={
@@ -33,7 +33,7 @@
   showReceipt({usuario,firstAccess}){
    if(!firstAccess?.temporary)return;receiptData.replaceChildren();
    const until=new Intl.DateTimeFormat('es-CO',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(firstAccess.expiresAt));
-   for(const [key,value] of [['Usuario',usuario],['Contraseña temporal',firstAccess.temporary],['Vence',until]]){
+   for(const [key,value] of [['Usuario',usuario],['Código temporal',firstAccess.temporary],['Vence',until]]){
     const term=document.createElement('dt'),description=document.createElement('dd');term.textContent=key;description.textContent=value;description.style.overflowWrap='anywhere';receiptData.append(term,description);
    }receipt.showModal();
   }
