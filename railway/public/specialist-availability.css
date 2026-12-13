@@ -60,3 +60,27 @@ button.qx-spec-slot[aria-pressed=true],.qx-spec-calendar-key span:nth-child(3){b
 .qx-spec-offer-weekdays input{width:auto}
 .qx-specialist-toolbar [hidden]{display:none!important}
 @media(max-width:540px){.qx-spec-request-matrix th:first-child{min-width:5.3rem;width:5.3rem}.qx-spec-request-matrix th:nth-child(2){left:5.3rem;min-width:5.7rem;width:5.7rem}.qx-spec-request-matrix th,.qx-spec-request-matrix td{padding:.25rem}}
+
+/* Mis pacientes: fechas y datos de identificación visibles; adjuntos bajo demanda. */
+#qxSpecPatientsPane>.qx-specialist-toolbar{justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.75rem}
+#qxSpecPatientsPane>.qx-specialist-toolbar h3{margin:0}
+#qxSpecPatientsPane>.qx-specialist-toolbar label{display:flex;align-items:center;gap:.45rem;font-size:.8rem}
+#qxSpecAssigned{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr));gap:.6rem;align-items:start}
+.qx-spec-patient-card{min-width:0;padding:.7rem .8rem;border:1px solid var(--line,#dbe2e9);border-radius:10px;background:var(--surface,#fff);overflow-wrap:anywhere}
+.qx-spec-patient-header{display:flex;justify-content:space-between;align-items:flex-start;gap:.45rem .7rem;flex-wrap:wrap}
+.qx-spec-patient-header h4{margin:0;font-size:.93rem;color:var(--text,#15283c)}
+.qx-spec-patient-muted{color:var(--muted,#536271);font-size:.75rem}
+.qx-spec-patient-header .qx-spec-review-pending{margin-left:0}
+.qx-spec-patient-schedule{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,.75fr) minmax(0,.9fr);gap:.35rem;margin:.55rem 0 .4rem;padding:.45rem .55rem;background:var(--soft,#eff4f7);border-radius:7px}
+.qx-spec-patient-card dt,.qx-spec-patient-procedure b{font-size:.71rem;color:var(--muted,#536271);font-weight:650}
+.qx-spec-patient-card dd{margin:.12rem 0 0;font-size:.83rem;font-weight:750;color:var(--text,#15283c)}
+.qx-spec-patient-procedure{display:grid;gap:.14rem;font-size:.82rem;margin:.45rem 0 .25rem}
+.qx-spec-patient-detail>summary{cursor:pointer;font-weight:700;font-size:.77rem;padding:.42rem 0 .05rem;color:var(--text,#15283c)}
+.qx-spec-patient-extra{margin-top:.45rem;padding-top:.45rem;border-top:1px solid var(--line,#dbe2e9);font-size:.79rem}
+.qx-spec-patient-extra h5,.qx-spec-patient-contact{margin:.15rem 0 .35rem}
+.qx-spec-patient-extra ul{margin:.25rem 0 .4rem}
+.qx-spec-patient-files{padding:0;list-style:none}
+.qx-spec-patient-files li{margin:.28rem 0;padding:.4rem;border:1px solid var(--line,#dbe2e9);border-radius:6px;overflow-wrap:anywhere}
+.qx-spec-patient-files strong,.qx-spec-patient-files small{display:block;margin:.15rem 0}
+.qx-spec-patient-files .btn{display:inline-flex;margin:.15rem .3rem .15rem 0}
+.qx-spec-patient-empty{margin:.1rem 0;color:var(--muted,#536271)}

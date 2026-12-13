@@ -208,27 +208,52 @@
  function renderAssigned(result){
   const container=$('qxSpecAssigned');container.replaceChildren();
   const el=(tag,msg)=>{const e=document.createElement(tag);if(msg)e.textContent=msg;return e};
-  if(!result?.cases?.length){container.append(el('p',result?.error||'No tienes pacientes asignados en este mes.'));return}
+  const styled=(tag,cls,msg)=>{const node=el(tag,msg);node.className=cls;return node;};
+  const field=(label,value,{datetime}={})=>{
+   const row=el('div'),term=el('dt',label),data=el('dd');
+   const item=el(datetime?'time':'span',value||'—');
+   if(datetime)item.dateTime=datetime;
+   data.append(item);row.append(term,data);return row;
+  };
+  const dates=new Intl.DateTimeFormat('es-CO',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});
+  const labelDate=value=>{const parsed=new Date(value+'T12:00:00Z');return Number.isNaN(parsed.valueOf())?'':dates.format(parsed);};
+  if(!result?.cases?.length){container.append(styled('p','qx-spec-patient-empty',result?.error||'No tienes pacientes asignados en este mes.'));return}
   for(const c of result.cases){
-   const detail=el('details'),label=[date(c.date),c.time,c.room,c.patient].filter(Boolean).join(' · ');
-   const summary=el('summary',label);
+   const card=styled('article','qx-spec-patient-card'),header=styled('header','qx-spec-patient-header'),id=el('div');
+   id.append(el('h4',c.patient||'Paciente sin nombre'));
+   const documentLine=[c.document&&'Documento: '+c.document,c.age&&'Edad: '+c.age].filter(Boolean).join(' · ');
+   if(documentLine)id.append(styled('small','qx-spec-patient-muted',documentLine));
+   header.append(id);card.append(header);
    const pending=(c.attachments||[]).filter(f=>!f.review?.confirmedAt);
-   if(pending.length){
-    const badge=el('span','Pendiente revisar historia clínica');badge.className='qx-spec-review-pending';summary.append(badge);
+   if(pending.length)header.append(styled('span','qx-spec-review-pending','Pendiente revisar historia clínica'));
+   const schedule=styled('dl','qx-spec-patient-schedule');
+   schedule.append(field('Fecha de cirugía',labelDate(c.date),{datetime:c.date}),field('Hora',c.time,{datetime:c.time}),field('Quirófano',c.room));
+   card.append(schedule);
+   const procedure=[c.procedure,c.cups&&'CUPS '+c.cups,c.laterality].filter(Boolean).join(' · ');
+   if(procedure){const row=styled('p','qx-spec-patient-procedure');row.append(el('b','Procedimiento'),el('span',procedure));card.append(row);}
+   const detail=styled('details','qx-spec-patient-detail');
+   const count=c.attachments?.length||0;
+   detail.append(el('summary',count?'Ver detalles y documentos ('+count+')':'Ver detalles'));
+   const body=styled('div','qx-spec-patient-extra');detail.append(body);
+   const extra=c.extra||[];
+   if(c.phone){const contact=styled('dl','qx-spec-patient-contact');contact.append(field('Contacto',c.phone));body.append(contact);}
+   if(extra.length){
+    body.append(el('h5','Procedimientos adicionales'));
+    const list=el('ul');for(const p of extra)list.append(el('li',[p.procedure,p.cups&&'CUPS '+p.cups,p.laterality].filter(Boolean).join(' · ')));
+    body.append(list);
    }
-   detail.append(summary,el('p',[c.document&&'Documento: '+c.document,c.age&&'Edad: '+c.age,c.phone&&'Contacto: '+c.phone].filter(Boolean).join(' · ')));
-   for(const p of [c,...(c.extra||[])])detail.append(el('p',[p.cups,p.procedure,p.laterality].filter(Boolean).join(' · ')));
    if(c.attachments?.length){
-    const files=el('ul');
+    const files=styled('ul','qx-spec-patient-files');
     for(const f of c.attachments){
-     const li=el('li'),a=el('a',f.name);
+     const li=el('li'),a=styled('a','btn soft sm','Descargar');
+     a.setAttribute('aria-label','Descargar '+f.name);li.append(el('strong',f.name));
      a.href=window.QxSites.requestUrl(endpoint+'case-attachment?id='+encodeURIComponent(f.id));a.download='';
      const status=el('small');status.setAttribute('role','status');
      const reviewTime=raw=>{const timestamp=new Date(raw);return Number.isNaN(timestamp.valueOf())?'':timestamp.toLocaleString('es-CO',{timeZone:'America/Bogota',year:'2-digit',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});};
      const describe=review=>review?.confirmedAt?'Revisión confirmada por '+review.name+' · '+reviewTime(review.confirmedAt):review?.accessedAt?'Acceso registrado por '+review.name+' · '+reviewTime(review.accessedAt):'';
      status.textContent=describe(f.review);
      if(f.preview){
-      const open=el('a','Abrir');open.href=window.QxSites.requestUrl(endpoint+'case-attachment?id='+encodeURIComponent(f.id)+'&preview=1');
+      const open=styled('a','btn soft sm','Abrir');open.href=window.QxSites.requestUrl(endpoint+'case-attachment?id='+encodeURIComponent(f.id)+'&preview=1');
       open.target='_blank';open.rel='noopener noreferrer';open.setAttribute('aria-label','Abrir '+f.name+' en otra pestaña');
       li.append(open,document.createTextNode(' · '));
      }
@@ -240,16 +265,17 @@
        try{
         const result=await h.api(endpoint+'case-review',{method:'POST',body:JSON.stringify({id:f.id})});
         status.textContent=describe(result.review);f.review=result.review;confirm.remove();
-        if((c.attachments||[]).every(doc=>doc.review?.confirmedAt))summary.querySelector('.qx-spec-review-pending')?.remove();
+        if((c.attachments||[]).every(doc=>doc.review?.confirmedAt))header.querySelector('.qx-spec-review-pending')?.remove();
        }catch(error){status.textContent=error.message;confirm.disabled=false;}
       });
       li.append(document.createTextNode(' '),confirm);
      }
      li.append(document.createTextNode(' '),status);files.append(li);
     }
-    detail.append(el('strong','Evoluciones y documentos'),files);
+    body.append(el('h5','Evoluciones y documentos'),files);
    }
-   container.append(detail);
+   if(body.childElementCount)card.append(detail);
+   container.append(card);
   }
  }
  function enter(){
