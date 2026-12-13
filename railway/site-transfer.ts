@@ -67,8 +67,8 @@ export async function transferCase(req:Request,url:URL,d:any){
  if(conflict)return json({error:conflict},409);
  // Historical logistics stay in the source site; the new destination sees a new unsigned system notice.
  await raw.unsafe('update '+source+'.qx_pharmacy_request set procedure_snapshot=coalesce(procedure_snapshot,$2),schedule_day=coalesce(schedule_day,$3),schedule_hour=coalesce(schedule_hour,$4),schedule_room=coalesce(schedule_room,$5) where case_id=$1',[id,c.procedimiento,c.fecha,c.hora,c.qno]);
- const notices=await raw.unsafe(`select distinct on(category) category,items,schedule_day,schedule_hour,schedule_room,before_day,before_hour,before_room from ${source}.qx_pharmacy_request
-  where case_id=$1 and superseded_at is null and event_type<>'CANCELADA' order by category,id desc`,[id]);
+ const notices=await raw.unsafe(`select distinct on(category,route_key) category,route_key,referral_note,items,schedule_day,schedule_hour,schedule_room,before_day,before_hour,before_room from ${source}.qx_pharmacy_request
+  where case_id=$1 and superseded_at is null and event_type<>'CANCELADA' order by category,route_key,id desc`,[id]);
  const next={...p,...admissionFields(date,time),'ESPECIALISTA':proposed.especialista,'ESPECIALIDAD':proposed.especialidad,'FECHA CIRUGÍA':date,'HORA PROGRAMADA':time,'SALA / QNO':room,'ESTADO ACTUAL':'PROGRAMADO','CAMA / UBICACIÓN PROGRAMADA':'','ÚLTIMA ACTUALIZACIÓN WEB':nowBog(),'USUARIO ÚLTIMO MOVIMIENTO':s.user,'AVISO ACOMPAÑANTE':'','AVISO ACOMPAÑANTE ID':'','FECHA/HORA AVISO ACOMPAÑANTE':''};
  await raw.unsafe('insert into '+to+'.qx_cases(case_id,surgery_date,surgery_time,document,procedure_name,tracking_token,payload,created_at,updated_at) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8,now())',[id,date,time,row.document,row.procedure_name,row.tracking_token,JSON.stringify(next),row.created_at]);
  await raw.unsafe('insert into '+to+'.qx_program_material_request select * from '+source+'.qx_program_material_request where case_id=$1',[id]);

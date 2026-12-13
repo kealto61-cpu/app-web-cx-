@@ -4,11 +4,13 @@
  const options={
   COMPRAS:{title:'Solicitud de compra',destination:'Compras',type:'Insumo'},
   CENTRAL:{title:'Solicitud de equipos',destination:'Central de Esterilización',type:'Equipo'},
-  INSUMOS:{title:'Solicitud de insumos',destination:'Farmacia',type:'Insumo'}
+  FARMACIA:{title:'Solicitud a Farmacia',destination:'Farmacia',type:'Insumo'}
  };
  function chooseDelivery(id,caseRow){
   if(!canEdit()||!caseRow?.fecha||sendPicker.open)return;
   sendPicker.targetRecord={id,caseRow};
+  sendPicker.querySelectorAll('input[type=checkbox]').forEach(x=>x.checked=false);
+  sendPicker.querySelector('.btn:not(.soft)').disabled=true;
   $('qxChooseSendCase').textContent=(caseRow.paciente||'Paciente')+' · '+caseRow.fecha+' · '+caseRow.qno;
   sendPicker.showModal();
  }
@@ -16,12 +18,21 @@
   sendPicker=node('dialog');sendPicker.id='qxPatientSendPicker';sendPicker.setAttribute('aria-labelledby','qxChooseSendTitle');
   sendPicker.style.cssText='max-width:min(90vw,520px);padding:16px;border:1px solid #d9e3e3;border-radius:12px';
   sendPicker.innerHTML='<h3 id="qxChooseSendTitle">Enviar solicitud</h3><p id="qxChooseSendCase"></p><div class="program-tabbar" id="qxChooseSendActions"></div>';
-  const controls=sendPicker.querySelector('#qxChooseSendActions');
-  for(const [category,option] of Object.entries(options)){
-   const button=node('button',option.title);button.type='button';button.className='btn soft';
-   button.onclick=()=>{const target=sendPicker.targetRecord;sendPicker.close();if(target)void edit(target.id,target.caseRow,category);};controls.append(button);
+  const controls=sendPicker.querySelector('#qxChooseSendActions'),destinations=node('fieldset');
+  destinations.className='program-fields';destinations.append(node('legend','Destinos'));
+  const next=node('button','Continuar');next.type='button';next.className='btn';next.disabled=true;
+  for(const category of ['CENTRAL','FARMACIA','COMPRAS']){
+   const label=node('label'),check=node('input');check.type='checkbox';check.value=category;
+   label.append(check,node('span',options[category].destination));destinations.append(label);
+   check.onchange=()=>{next.disabled=!destinations.querySelector('input:checked');};
   }
-  const cancel=node('button','Cancelar');cancel.type='button';cancel.className='btn soft';cancel.onclick=()=>sendPicker.close();controls.append(cancel);
+  const cancel=node('button','Cancelar');cancel.type='button';cancel.className='btn soft';cancel.onclick=()=>sendPicker.close();
+  controls.before(destinations);controls.append(cancel,next);
+  next.onclick=()=>{
+   const target=sendPicker.targetRecord,selected=[...destinations.querySelectorAll('input:checked')].map(x=>x.value);
+   if(!target||!selected.length)return;
+   sendPicker.close();void edit(target.id,target.caseRow,selected);
+  };
   sendPicker.onclose=()=>{sendPicker.targetRecord=null;$('qxChooseSendCase').textContent='';};
   document.body.append(sendPicker);
  }
@@ -61,28 +72,32 @@
    quantity.disabled=equipment;
    if(!equipment&&!quantity.value)quantity.value='1';
   }
-  field('type').onchange=()=>{if(['Equipo','Instrumental'].includes(field('type').value))field('destination').value=options.CENTRAL.destination;updateQuantity()};
+  field('type').onchange=updateQuantity;
   if(!item.destination&&hasNoQuantity())field('destination').value=options.CENTRAL.destination;
   updateQuantity();
   const remove=node('button','Quitar línea');remove.type='button';remove.className='btn soft sm';remove.onclick=()=>row.remove();row.append(remove);
   if(!canEdit())row.disabled=true;
   rows.append(row);
  }
- async function edit(id,caseRow,category){
+ const coversCentral=c=>Boolean(String(c?.instrumental||'').trim()||String(c?.equipos||'').trim());
+ const named=item=>Boolean(item.description?.trim());
+ const hasDestination=(selected,items,c)=>items.some(x=>named(x)&&x.destination===options[selected].destination)||(selected==='CENTRAL'&&coversCentral(c));
+ async function edit(id,caseRow,selected=[]){
   const n=++epoch;record=null;
-  const destination=options[category];
-  $('materialItems').replaceChildren();$('materialCase').textContent=[destination?.title,caseRow?.procedimiento||'Caso quirúrgico',caseRow?.fecha||'Sin fecha programada',caseRow?.qno].filter(Boolean).join(' · ');
-  $('materialSendPharmacy').textContent=destination?'Firmar y enviar a '+destination.destination:'Firmar y enviar';
+  const label=selected.map(x=>options[x].destination).join(' · ');
+  $('materialItems').replaceChildren();$('materialCase').textContent=[label,caseRow?.procedimiento||'Caso quirúrgico',caseRow?.fecha||'Sin fecha programada',caseRow?.qno].filter(Boolean).join(' · ');
+  $('materialSendPharmacy').textContent=selected.length===1?'Firmar y enviar a '+label:'Firmar y enviar';
   $('materialSave').hidden=!canEdit();$('materialSendPharmacy').hidden=!canEdit();$('materialSendPharmacy').disabled=true;$('materialAdd').hidden=!canEdit();
   $('materialSave').disabled=true;$('materialAdd').disabled=true;$('materialState').textContent='Cargando…';
   open('programMaterialModal');
   try{
    const r=await api('/api/programming/materials?id='+encodeURIComponent(id));
    if(n!==epoch||!$('programMaterialModal').classList.contains('show'))return;
-   record={id,version:r.version,date:caseRow?.fecha,caseRow,items:r.items,category};$('materialState').textContent=!record.date?'Puedes guardar los requerimientos. Programa el caso para enviarlos.':r.items.length?'':'Agrega un requerimiento.';
+   record={id,version:r.version,date:caseRow?.fecha,caseRow,items:r.items,selected};$('materialState').textContent=!record.date?'Puedes guardar los requerimientos. Programa el caso para enviarlos.':r.items.length?'':'Agrega un requerimiento.';
    r.items.forEach(addItem);
-   if(destination&&!r.items.some(x=>x.destination===destination.destination&&(category!=='INSUMOS'||x.type==='Insumo'))&&!(category==='CENTRAL'&&(caseRow.instrumental||caseRow.equipos)))
-    addItem({type:destination.type,destination:destination.destination,quantity:1,unit:'unidad'});
+   for(const key of selected){
+    const destination=options[key];if(!hasDestination(key,r.items,caseRow))addItem({type:destination.type,destination:destination.destination,quantity:1,unit:'unidad'});
+   }
   }catch(e){if(n===epoch)$('materialState').textContent=e.message}
   finally{if(n===epoch){$('materialSave').disabled=!record;$('materialSendPharmacy').disabled=!record||!record.date;$('materialAdd').disabled=!record}}
  }
@@ -95,19 +110,17 @@
   });
   if(send){
    if(!source.date)throw Error('Programa el caso para poder enviar la solicitud.');
-   const chosen=options[source.category];
-   const caseEquipment=Boolean(String(source.caseRow?.equipos||'').trim()||String(source.caseRow?.instrumental||'').trim());
-   if(chosen&&!items.some(x=>x.description?.trim()&&x.destination===chosen.destination&&(source.category!=='INSUMOS'||x.type==='Insumo'))&&!(source.category==='CENTRAL'&&caseEquipment))
-    throw Error(source.category==='CENTRAL'?'Agrega un equipo con destino Central de Esterilización.':source.category==='INSUMOS'?'Agrega un insumo con destino Farmacia.':'Agrega un requerimiento con destino Compras.');
-   if(!chosen&&!caseEquipment&&!items.some(x=>x.description?.trim()))throw Error('Agrega al menos un requerimiento antes de enviar.');
+   const missing=source.selected.filter(key=>!hasDestination(key,items,source.caseRow)).map(key=>options[key].destination);
+   if(missing.length)throw Error('Agrega un requerimiento para: '+missing.join(', ')+'.');
+   if(!coversCentral(source.caseRow)&&!items.some(named))throw Error('Agrega al menos un requerimiento antes de enviar.');
   }
   const r=await post('materials',{id:source.id,expectedVersion:source.version,items});
   if(record!==source)return;
   record.version=r.version;record.items=r.items;
   if(send){
-   const delivery=await api('/api/pharmacy/send',{method:'POST',body:JSON.stringify({id:source.id,version:r.version,...(source.category?{category:source.category}:{})})});
+   const delivery=await api('/api/pharmacy/send',{method:'POST',body:JSON.stringify({id:source.id,version:r.version,...(source.selected.length?{destinations:source.selected}:{})})});
    if(record!==source)return;
-   close('programMaterialModal');alert(delivery.sent.length?(source.category?'Solicitud enviada a '+options[source.category].destination+'.':'Solicitud enviada.'):'Estos requerimientos ya se habían enviado.','success');
+   close('programMaterialModal');alert(delivery.sent.length?(source.selected.length?'Solicitud enviada a '+source.selected.map(x=>options[x].destination).join(', ')+'.':'Solicitud enviada.'):'Estos requerimientos ya se habían enviado.','success');
   }else{close('programMaterialModal');alert('Requerimientos guardados.','success');}
  }
  function clear(){if(sendPicker?.open)sendPicker.close();epoch++;record=null;$('materialItems').replaceChildren();$('materialCase').textContent='';$('materialState').textContent='';$('materialReportPreview').replaceChildren();$('materialReportState').textContent=''}
@@ -200,7 +213,7 @@
  }
  function mount(o){
   ({api,alert,open,close,format,canEdit}=o);
-  $('materialAdd').onclick=()=>{const preset=options[record?.category];addItem(preset?{type:preset.type,destination:preset.destination}:{type:'Insumo',destination:'Farmacia'});};
+  $('materialAdd').onclick=()=>{const preset=options[record?.selected?.[0]];addItem(preset?{type:preset.type,destination:preset.destination}:{type:'Insumo',destination:'Farmacia'});};
   $('materialSave').onclick=e=>on(e.currentTarget,save);
   buildSendPicker();
   $('materialSendPharmacy').onclick=e=>on(e.currentTarget,async()=>{

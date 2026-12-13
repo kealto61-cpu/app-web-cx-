@@ -5,10 +5,8 @@
  if(!role||!documentInput||!photo)return;
  const administrative=new Set(['SUPERADMIN','ADMIN','ADMINISTRADOR','ADMINISTRATIVO','COORDINADOR','PROGRAMACION','PROGRAMADOR','COMPRAS','FARMACIA','CENTRAL_ESTERILIZACION']);
  const medical=new Set(['ESPECIALISTA','MEDICO','MEDICO_GENERAL','MEDICO_ESPECIALISTA','ANESTESIOLOGO','CIRUJANO']);
- const typeField=document.createElement('label');typeField.id='uDocumentTypeField';typeField.className='field hidden';
- typeField.innerHTML='<span>Tipo de documento *</span><select id="uDocumentType" aria-label="Tipo de documento"><option value="">Selecciona</option><option value="CC">Cédula de ciudadanía</option><option value="CE">Cédula de extranjería</option><option value="TI">Tarjeta de identidad</option><option value="PA">Pasaporte</option><option value="PPT">Permiso por Protección Temporal</option><option value="PEP">Permiso Especial de Permanencia</option><option value="RC">Registro civil</option><option value="OT">Otro documento</option></select>';
- q('uDocumentField').before(typeField);
- const type=q('uDocumentType');
+ const type=q('uDocumentType'),typeLabel=q('uDocumentTypeLabel');
+ if(!type||!typeLabel)return;
  const deactivate=document.createElement('button');deactivate.type='button';deactivate.id='uDeactivate';deactivate.className='btn red hidden';deactivate.textContent='Desactivar perfil';
  q('saveUserBtn').before(deactivate);
  let saved=null,originalDocument='';
@@ -29,8 +27,7 @@
   const {admin,requires}=scope();
   deactivate.classList.toggle('hidden',String(saved?.estado||'').toUpperCase()!=='ACTIVO');
   q('uProfileSignatureField').classList.toggle('hidden',!admin);
-  q('uDocumentField').classList.remove('hidden');typeField.classList.remove('hidden');
-  typeField.querySelector('span').textContent=requires?'Tipo de documento *':'Tipo de documento';
+  typeLabel.textContent=requires?'Tipo de documento *':'Tipo de documento';
   q('uDocumentField').querySelector('label').textContent=requires?'Número de documento *':'Número de documento';
   remove.parentElement.classList.toggle('hidden',!admin||!saved?.hasProfileSignature);
   if(!admin){photo.value='';remove.checked=false;}

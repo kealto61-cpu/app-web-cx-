@@ -32,12 +32,16 @@ alter table qx_pharmacy_request add column if not exists superseded_at timestamp
 alter table qx_pharmacy_request add column if not exists closure_note text not null default '';
 alter table qx_pharmacy_request add column if not exists arrival_day text not null default '';
 alter table qx_pharmacy_request add column if not exists closure_supplier text not null default '';
+alter table qx_pharmacy_request add column if not exists route_key text not null default '';
+alter table qx_pharmacy_request add column if not exists referred_from bigint references qx_pharmacy_request(id);
+alter table qx_pharmacy_request add column if not exists referral_note text not null default '';
+create unique index if not exists qx_pharmacy_request_referred_from on qx_pharmacy_request(referred_from) where referred_from is not null;
 create index if not exists qx_pharmacy_request_inbox on qx_pharmacy_request(category,status,id desc);
 create index if not exists qx_pharmacy_request_case on qx_pharmacy_request(case_id,category,id desc) where superseded_at is null;
 `;
 export const pharmacyCategories=['MATERIALES','INSUMOS','MEDICAMENTOS','COMPRAS','CENTRAL'] as const;
 type Category=typeof pharmacyCategories[number];
-const statusList=['NUEVA','EN_GESTION','ATENDIDA'];
+const statusList=['NUEVA','EN_GESTION','GESTIONADA','ATENDIDA'];
 const labelText=(raw:unknown,n=180)=>typeof raw==='string'?raw.trim().slice(0,n):'';
 const editableStatus:Record<string,string>={NUEVA:'EN_GESTION',EN_GESTION:'ATENDIDA'};
 export const pharmacyRole={ 'ID ROL':'COMPRAS','NOMBRE':'Compras','DESCRIPCIÓN':'Bandejas de Farmacia y consulta del programa publicado.','ESTADO':'ACTIVO','PERMISOS JSON':'[]','SISTEMA':'SI' };
@@ -64,6 +68,8 @@ export function splitPharmacyRequest(items:unknown){
 const hash=(payload:unknown)=>createHash('sha256').update(JSON.stringify(payload)).digest('hex');
 const signatureNeeded='Completa documento y cargo con el administrador y guarda la firma en Mi perfil antes de enviar o marcar recibido.';
 const pharmacyOnly=['MATERIALES','INSUMOS','MEDICAMENTOS'] as Category[];
+const publicStatus=(stored:string)=>stored==='ATENDIDA'?'GESTIONADA':stored; // Existing rows and rollback remain compatible.
+const canRefer=(role:string,category:Category)=>role==='FARMACIA'?pharmacyOnly.includes(category):role==='CENTRAL_ESTERILIZACION'&&category==='CENTRAL';
 const roleCategories=(s:any,has:any,p:any):Category[]=>{
  if(s.role==='CENTRAL_ESTERILIZACION'&&has(p,'CENTRAL_GESTIONAR'))return ['CENTRAL'];
  if(!has(p,'FARMACIA_GESTIONAR'))return [];
@@ -95,31 +101,31 @@ function logisticsItemsForCentral(p:any,items:unknown){
  if(instrumental&&!result.some(x=>x.description.toLowerCase()===instrumental.toLowerCase()))result.push({type:'Instrumental',description:instrumental,specification:provider,quantity:'',unit:''});
  return result;
 }
-async function insertEvent(tx:any,{id,category,items,schedule,before,eventType='ENVIADA',batch,actor,signature}:{
- id:string;category:Category;items:any[];schedule:LogisticsSchedule;before?:LogisticsSchedule;eventType?:string;batch:string;actor:string;signature:string|null;
+async function insertEvent(tx:any,{id,category,items,schedule,before,eventType='ENVIADA',batch,actor,signature,routeKey='',referredFrom=null,referralNote=''}:{
+ id:string;category:Category;items:any[];schedule:LogisticsSchedule;before?:LogisticsSchedule;eventType?:string;batch:string;actor:string;signature:string|null;routeKey?:string;referredFrom?:string|null;referralNote?:string;
 }){
  const active=await tx.unsafe(`select id::text as id,event_type,items,schedule_day,schedule_hour,schedule_room from qx_pharmacy_request
-  where case_id=$1 and category=$2 and superseded_at is null order by id desc limit 1 for update`,[id,category]);
- if(eventType==='ENVIADA'&&active[0]?.event_type!=='CANCELADA'&&active[0]?.event_type!=='SIN_FECHA'){
+  where case_id=$1 and category=$2 and route_key=$3 and superseded_at is null order by id desc limit 1 for update`,[id,category,routeKey]);
+ if((eventType==='ENVIADA'||eventType==='REMITIDA')&&active[0]?.event_type!=='CANCELADA'&&active[0]?.event_type!=='SIN_FECHA'){
   const state=active[0];
   const norm=(list:any[])=>list.map(x=>JSON.stringify(Object.entries(x).sort())).sort().join('\n');
   if(state&&state.schedule_day===schedule.day&&state.schedule_hour===schedule.hour&&state.schedule_room===schedule.room&&norm(state.items||[])===norm(items))return false;
  }
- await tx.unsafe('update qx_pharmacy_request set superseded_at=now() where case_id=$1 and category=$2 and superseded_at is null',[id,category]);
- await tx.unsafe(`insert into qx_pharmacy_request(case_id,category,fingerprint,items,requested_by,event_type,batch_id,schedule_day,schedule_hour,schedule_room,procedure_snapshot,before_day,before_hour,before_room,sent_signature)
-  values($1,$2,$3,$4::jsonb,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,[id,category,freshBatch(),JSON.stringify(items),actor,eventType,batch,schedule.day,schedule.hour,schedule.room,schedule.procedure,before?.day||'',before?.hour||'',before?.room||'',signature]);
+ await tx.unsafe('update qx_pharmacy_request set superseded_at=now() where case_id=$1 and category=$2 and route_key=$3 and superseded_at is null',[id,category,routeKey]);
+ await tx.unsafe(`insert into qx_pharmacy_request(case_id,category,fingerprint,items,requested_by,event_type,batch_id,schedule_day,schedule_hour,schedule_room,procedure_snapshot,before_day,before_hour,before_room,sent_signature,route_key,referred_from,referral_note)
+  values($1,$2,$3,$4::jsonb,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::bigint,$18)`,[id,category,freshBatch(),JSON.stringify(items),actor,eventType,batch,schedule.day,schedule.hour,schedule.room,schedule.procedure,before?.day||'',before?.hour||'',before?.room||'',signature,routeKey,referredFrom,referralNote]);
  return true;
 }
 export async function notifyLogisticsChange(tx:any,id:string,prior:any,next:any,eventType:'REPROGRAMADA'|'CANCELADA'|'SIN_FECHA'){
  const before=logisticsSnapshot(prior),after=logisticsSnapshot(next);
  if(eventType==='REPROGRAMADA'&&before.day===after.day&&before.hour===after.hour&&before.room===after.room)return;
  if(prior?.['ESTADO ACTUAL']==='CANCELADO')return;
- const records=await tx.unsafe(`select distinct on(category) category,items,schedule_day,schedule_hour,schedule_room,before_day,before_hour,before_room from qx_pharmacy_request
-  where case_id=$1 and superseded_at is null order by category,id desc`,[id]);
+ const records=await tx.unsafe(`select distinct on(category,route_key) category,route_key,referral_note,items,schedule_day,schedule_hour,schedule_room,before_day,before_hour,before_room from qx_pharmacy_request
+  where case_id=$1 and superseded_at is null order by category,route_key,id desc`,[id]);
  const recordedBatch=freshBatch(),notified=eventType==='CANCELADA'?{...after,day:'',hour:'',room:''}:after;
  for(const r of records){
   const priorSchedule=before.day?before:{...before,day:r.schedule_day||r.before_day||'',hour:r.schedule_hour||r.before_hour||'',room:r.schedule_room||r.before_room||''};
-  await insertEvent(tx,{id,category:r.category,items:r.items,schedule:notified,before:priorSchedule,eventType,batch:recordedBatch,actor:'Sistema',signature:null});
+  await insertEvent(tx,{id,category:r.category,items:r.items,schedule:notified,before:priorSchedule,eventType,batch:recordedBatch,actor:'Sistema',signature:null,routeKey:r.route_key,referralNote:r.referral_note});
  }
 }
 export async function receiveSiteTransfer(db:any,id:string,prior:any,next:any,source:string,records:any[]){
@@ -128,7 +134,7 @@ export async function receiveSiteTransfer(db:any,id:string,prior:any,next:any,so
   const priorRoom=before.room||r.schedule_room||r.before_room||'';
   await insertEvent(db,{id,category:r.category,items:r.items,schedule:after,
    before:{...before,day:before.day||r.schedule_day||r.before_day||'',hour:before.hour||r.schedule_hour||r.before_hour||'',room:source+(priorRoom?' · '+priorRoom:'')},
-   eventType:'REPROGRAMADA',batch,actor:'Sistema',signature:null});
+   eventType:'REPROGRAMADA',batch,actor:'Sistema',signature:null,routeKey:r.route_key,referralNote:r.referral_note});
  }
 }
 async function planBatch(db:any,day:string,kind:Category,lock=false,publishedOnly=false){
@@ -156,7 +162,7 @@ export function pharmacyProgram(snapshot:any){
 }
 const requestSelect=`select r.id::text as id,r.case_id as "caseId",r.category,r.items,r.status,r.created_at as "createdAt",r.event_type as "eventType",r.batch_id as "batchId",
  r.requested_by as "requestedBy",r.handled_by as "handledBy",r.handled_at as "handledAt",r.received_at as "receivedAt",
- r.closure_note as "closureNote",r.arrival_day as "arrivalDate",r.closure_supplier as "closureSupplier",
+ r.route_key as "referralCategory",r.referred_from::text as "referredFrom",r.referral_note as "referralNote",r.closure_note as "closureNote",r.arrival_day as "arrivalDate",r.closure_supplier as "closureSupplier",
  case when exists (select 1 from jsonb_array_elements(r.items) i where i->>'type'='Instrumental')
   then q.payload->>'CASA COMERCIAL DEL INSTRUMENTAL' else '' end as "instrumentSupplier",
  r.before_day as "fromDay" ,r.before_hour as "fromHour",r.before_room as "fromRoom",
@@ -196,7 +202,11 @@ export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasP
   }
   if(method!=='POST')return json({error:'Método no permitido.'},405);
   const b=await body(req),id=labelText(b.id,128),version=b.version,category=b.category;
-  if(category!==undefined&&!['COMPRAS','CENTRAL','INSUMOS'].includes(category))return json({error:'Selecciona compra, equipos o insumos.'},400);
+  const destinations=['COMPRAS','CENTRAL','FARMACIA'];
+  const selected:string[]|undefined=b.destinations;
+  if((category!==undefined&&!['COMPRAS','CENTRAL','INSUMOS'].includes(category))||
+     (selected!==undefined&&(category!==undefined||!Array.isArray(selected)||!selected.length||selected.length>3||new Set(selected).size!==selected.length||selected.some(x=>!destinations.includes(x)))))
+   return json({error:'Selecciona destinos válidos: Central, Farmacia o Compras.'},400);
   if(!id||!Number.isSafeInteger(version)||version<1)return json({error:'Guarde los requerimientos antes de enviar.'},400);
   const result=await sql.begin(async(tx:any)=>{
    const cases=await tx.unsafe('select surgery_date,payload from qx_cases where case_id=$1 for update',[id]);
@@ -206,14 +216,22 @@ export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasP
    const [record]=await tx.unsafe('select version,items from qx_program_material_request where case_id=$1',[id]);
    if(record?.version!==version)return {error:'Los requerimientos cambiaron. Vuelva a abrir el caso.',status:409};
    const allGroups=splitPharmacyRequest(record.items);
-   const groups=category===undefined?allGroups:new Map<Category,any[]>();
-   if(category===undefined){
+   const groups=category===undefined&&selected===undefined?allGroups:new Map<Category,any[]>();
+   if(category===undefined&&selected===undefined){
     const central=logisticsItemsForCentral(cases[0].payload,record.items);
     if(central.length)groups.set('CENTRAL',central);
    }
    if(category!==undefined){
     const items=category==='CENTRAL'?logisticsItemsForCentral(cases[0].payload,record.items):allGroups.get(category)||[];
     if(items.length)groups.set(category,items);
+   }
+   if(selected){
+    for(const destination of selected){
+     const required:Category[]=destination==='FARMACIA'?pharmacyOnly:[destination as Category];
+     const parts=required.map(category=>[category,category==='CENTRAL'?logisticsItemsForCentral(cases[0].payload,record.items):allGroups.get(category)||[]] as const);
+     if(!parts.some(([,items])=>items.length))return {error:'Faltan requerimientos para '+({CENTRAL:'Central de Esterilización',FARMACIA:'Farmacia',COMPRAS:'Compras'}[destination])+'. No se envió la solicitud.',status:400};
+     for(const [category,items] of parts)if(items.length)groups.set(category,items);
+    }
    }
    if(!groups.size)return {error:category===undefined?'Agrega un requerimiento antes de enviar.':category==='CENTRAL'?'Agrega un equipo con destino Central de Esterilización.':'Agrega un requerimiento para el destino seleccionado.',status:400};
    const signature=await signatureRef(tx,s.uid,signatureTable,signatureResolver);
@@ -232,9 +250,32 @@ export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasP
    from qx_pharmacy_request r left join qx_cases q on q.case_id=r.case_id
    left join qx_logistics_signature_snapshot ss on ss.id=r.sent_signature left join qx_logistics_signature_snapshot rs on rs.id=r.receipt_signature
    where r.id=$1::bigint and ($2 or r.category=any($3::text[]))`,[id,sender,categories]);
-  return row?json({row}):json({error:'Solicitud no disponible.'},404);
+  return row?json({row:{...row,status:publicStatus(row.status)}}):json({error:'Solicitud no disponible.'},404);
  }
  if(!categories.length)return json({error:'No tiene acceso a las bandejas de logística.'},403);
+ if(path==='refer'&&method==='POST'){
+  const b=await body(req),id=labelText(b.id,18);
+  if(!['FARMACIA','CENTRAL_ESTERILIZACION'].includes(s.role))return json({error:'Solo Central y Farmacia pueden remitir solicitudes a Compras.'},403);
+  if(!/^\d{1,18}$/.test(id)||(b.note!==undefined&&(typeof b.note!=='string'||b.note.trim().length>1200)))return json({error:'Revisa la solicitud y la observación.'},400);
+  const note=labelText(b.note,1200);
+  const result=await sql.begin(async(tx:any)=>{
+   const [pointer]=await tx.unsafe('select case_id,category from qx_pharmacy_request where id=$1::bigint',[id]);
+   if(!pointer||!categories.includes(pointer.category)||!canRefer(s.role,pointer.category))return {error:'No puede remitir una solicitud de otra bandeja.',status:403};
+   const [patient]=await tx.unsafe('select surgery_date,payload from qx_cases where case_id=$1 for update',[pointer.case_id]);
+   const [source]=await tx.unsafe('select case_id,category,status,superseded_at,event_type,items from qx_pharmacy_request where id=$1::bigint for update',[id]);
+   if(!source||!patient||!isProgramDay(patient.surgery_date)||patient.payload?.['ESTADO ACTUAL']==='CANCELADO'||source.superseded_at||['CANCELADA','SIN_FECHA'].includes(source.event_type)||source.status==='NUEVA')
+    return {error:'La remisión requiere una solicitud activa y recibida de un caso programado.',status:409};
+   const [prior]=await tx.unsafe('select id::text as id from qx_pharmacy_request where referred_from=$1::bigint',[id]);
+   if(prior)return {sent:false,caseId:source.case_id};
+   const signature=await signatureRef(tx,s.uid,signatureTable,signatureResolver);
+   if(!signature)return {error:signatureNeeded,status:409};
+   const sent=await insertEvent(tx,{id:source.case_id,category:'COMPRAS',items:source.items,schedule:logisticsSnapshot(patient.payload),eventType:'REMITIDA',batch:freshBatch(),actor:s.user,signature,routeKey:source.category,referredFrom:id,referralNote:note});
+   return {sent,caseId:source.case_id};
+  });
+  if(result.error)return json({error:result.error},result.status);
+  if(result.sent)await audit(s,'REMITIR A COMPRAS','LOGÍSTICA',result.caseId,'Solicitud '+id);
+  return json({ok:true,sent:result.sent});
+ }
  if(path==='notifications'&&method==='GET'){
   const [counts]=await sql.unsafe(`select coalesce(max(id),0)::text as latest,
     count(*) filter(where status='NUEVA' and superseded_at is null)::int as unread from qx_pharmacy_request where category=any($1::text[])`,[categories]);
@@ -245,10 +286,10 @@ export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasP
   const page=Math.min(10000,Math.max(0,parseInt(url.searchParams.get('page')||'0',10)||0));
   if(!categories.includes(category))return json({error:'No puede consultar esta bandeja.'},403);
   if(status&&!statusList.includes(status))return json({error:'Estado no válido.'},400);
-  const rows=await sql.unsafe(requestSelect+` from qx_pharmacy_request r left join qx_cases q on q.case_id=r.case_id
-   where r.category=$1 and ($2='' or (r.status=$2 and r.superseded_at is null)) order by r.id desc limit 31 offset $3`,[category,status,page*30]);
+  const rows=await sql.unsafe(requestSelect+`,exists(select 1 from qx_pharmacy_request target where target.referred_from=r.id) as referred from qx_pharmacy_request r left join qx_cases q on q.case_id=r.case_id
+   where r.category=$1 and ($2='' or (r.status=$2 and r.superseded_at is null)) order by r.id desc limit 31 offset $3`,[category,status==='GESTIONADA'?'ATENDIDA':status,page*30]);
   const own=categoryOwner(s.role,category);
-  return json({rows:rows.slice(0,30).map((x:any)=>({...x,canReceive:own&&!x.superseded&&x.status==='NUEVA',canManage:own&&!x.superseded&&x.status==='EN_GESTION'})),more:rows.length>30,page});
+  return json({rows:rows.slice(0,30).map((x:any)=>({...x,status:publicStatus(x.status),canReceive:own&&!x.superseded&&x.status==='NUEVA',canManage:own&&!x.superseded&&x.status==='EN_GESTION',canRefer:canRefer(s.role,category)&&!x.superseded&&!x.referred&&x.status!=='NUEVA'&&!['CANCELADA','SIN_FECHA'].includes(x.eventType)})),more:rows.length>30,page});
  }
  if(path==='status'&&method==='POST'){
   const b=await body(req),id=labelText(b.id,18),previous=labelText(b.previous,18);
@@ -286,7 +327,7 @@ export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasP
   });
   if(changed.error)return json({error:changed.error},changed.status);
   await audit(s,previous==='NUEVA'?'RECIBIDO FIRMADO':next,'FARMACIA',changed.case_id,'Solicitud '+id);
-  return json({ok:true,status:next});
+  return json({ok:true,status:publicStatus(next)});
  }
  if(path==='program'&&method==='GET'){
   const day=url.searchParams.get('day')||'';if(!isProgramDay(day))return json({error:'Fecha no válida.'},400);

@@ -109,13 +109,14 @@ try{
   {type:'Instrumental',description:'Caja ficticia',quantity:1,unit:'unidad',destination:'Central de Esterilización'}
  ]});
  await request('/api/pharmacy/send',400,{id:c.id,version:requirements.version,category:'DESCONOCIDA'});
- for(const category of ['COMPRAS','CENTRAL','INSUMOS']){
-  const result=await request('/api/pharmacy/send',200,{id:c.id,version:requirements.version,category});
-  assert.deepEqual(result.sent,[category]);
- }
- const rest=await request('/api/pharmacy/send',200,{id:c.id,version:requirements.version});
- assert.deepEqual(rest.sent.sort(),['MATERIALES','MEDICAMENTOS']);
-
+ await request('/api/pharmacy/send',400,{id:c.id,version:requirements.version,destinations:['CENTRAL','CENTRAL']});
+ const two=await request('/api/pharmacy/send',200,{id:c.id,version:requirements.version,destinations:['CENTRAL','COMPRAS']});
+ assert.deepEqual(two.sent,['CENTRAL','COMPRAS']);
+ as('farmacia.demo');assert.equal((await request('/api/pharmacy/notifications')).unread,0);
+ as('programacion.demo');
+ const three=await request('/api/pharmacy/send',200,{id:c.id,version:requirements.version,destinations:['CENTRAL','COMPRAS','FARMACIA']});
+ assert.deepEqual(three.sent.sort(),['INSUMOS','MATERIALES','MEDICAMENTOS']);
+ assert.deepEqual((await request('/api/pharmacy/send',200,{id:c.id,version:requirements.version,destinations:['FARMACIA','CENTRAL','COMPRAS']})).sent,[]);
  const preview=await request('/api/pharmacy/batch?category=CENTRAL&day='+day);
  assert.equal(preview.cases.length,1);
  await request('/api/pharmacy/batch',200,{category:'CENTRAL',day,token:preview.token});
@@ -123,7 +124,8 @@ try{
   as(user);
   const counts=await request('/api/pharmacy/notifications');assert(counts.unread>=1);
   const {rows}=await request('/api/pharmacy/inbox?category='+category);
-  const row=rows.find((x:any)=>x.caseId===c.id);assert(row?.canReceive);
+  const row=rows.find((x:any)=>x.caseId===c.id&&!x.referralCategory);assert(row?.canReceive);
+  if(category!=='COMPRAS')await request('/api/pharmacy/refer',409,{id:row.id});
   await request('/api/pharmacy/status',409,{id:row.id,previous:'NUEVA'});
   await sign(user);
   await request('/api/pharmacy/status',200,{id:row.id,previous:'NUEVA'});
@@ -137,21 +139,49 @@ try{
   const details={observation:'Gestión logística ficticia',arrivalDate:day,...(category==='CENTRAL'?{supplier:'Proveedor ficticio'}:{})};
   await request('/api/pharmacy/status',200,{id:row.id,previous:'EN_GESTION',...details});
   const closed=(await request('/api/pharmacy/document?id='+row.id)).row;
+  assert.equal(closed.status,'GESTIONADA');
+  assert((await request('/api/pharmacy/inbox?category='+category+'&status=GESTIONADA')).rows.some((x:any)=>x.id===row.id));
   assert.equal(closed.closureNote,details.observation);assert.equal(closed.arrivalDate,details.arrivalDate);
   assert.equal(closed.receiptSignature.name,profileNames.get(user));
   if(category==='CENTRAL')assert.equal(closed.closureSupplier,'Proveedor ficticio');
+  if(category!=='COMPRAS'){
+   const ref=(await request('/api/pharmacy/inbox?category='+category)).rows.find((x:any)=>x.id===row.id);
+   assert(ref.canRefer);
+   assert.equal((await request('/api/pharmacy/refer',200,{id:row.id,note:'Cotización ficticia '+category})).sent,true);
+   assert.equal((await request('/api/pharmacy/refer',200,{id:row.id})).sent,false);
+   const linked=(await request('/api/pharmacy/inbox?category='+category)).rows.find((x:any)=>x.id===row.id);
+   assert(linked.referred);assert(!linked.canRefer);assert.equal(linked.status,'GESTIONADA');
+  }
   const program=await request('/api/pharmacy/program?day='+day);
   assert(program.rows.some((x:any)=>x.caseId===c.id));assert(!JSON.stringify(program).includes(document)&&!JSON.stringify(program).includes(name));
  }
  as('central.demo');await request('/api/pharmacy/inbox?category=MEDICAMENTOS',403);
  as('farmacia.demo');await request('/api/pharmacy/inbox?category=CENTRAL',403);
+ as('compras.demo');
+ const purchases=(await request('/api/pharmacy/inbox?category=COMPRAS')).rows.filter((x:any)=>x.caseId===c.id&&!x.superseded);
+ assert.deepEqual(purchases.map((x:any)=>x.referralCategory).sort(),['','CENTRAL','INSUMOS']);
+ for(const referral of purchases.filter((x:any)=>x.referralCategory)){
+  assert.equal(referral.eventType,'REMITIDA');assert(referral.referredFrom);
+  const trace=(await request('/api/pharmacy/document?id='+referral.id)).row;
+  assert.match(trace.referralNote,/Cotización ficticia/);
+  assert.equal(trace.sentSignature.name,profileNames.get(referral.referralCategory==='CENTRAL'?'central.demo':'farmacia.demo'));
+  assert.equal(trace.sentSignature.documentType,'OT');
+  await request('/api/pharmacy/refer',403,{id:referral.id});
+ }
+ as('farmacia.demo');await request('/api/pharmacy/refer',403,{id:purchases.find((x:any)=>!x.referralCategory).id});
  as('enfermeria.demo');await request('/api/pharmacy/notifications',403);
  await request('/api/programming/materials',403,{});
  const operativeCase=(await request('/api/board?date='+day)).rows.find((x:any)=>x.id===c.id);
  assert(operativeCase);
  assert.equal(operativeCase.casaComercial,'Proveedor ficticio');assert.equal(operativeCase.instrumental,'Caja ficticia');
  assert.equal(operativeCase.equipos,'Torre ficticia conservada');
- console.log('PASS · Farmacia, Compras y Central reciben y firman sus bandejas; datos de impresión contienen ambas firmas; agenda logística minimizada.');
+ as('programacion.demo');
+ await request('/api/programming/move',200,{id:c.id,originalDate:day,originalTime:'15:00',originalRoom:'QNO 1',date:day,time:'15:15',room:'QNO 1'});
+ as('compras.demo');
+ const moved=(await request('/api/pharmacy/inbox?category=COMPRAS')).rows.filter((x:any)=>x.caseId===c.id&&!x.superseded);
+ assert.deepEqual(moved.map((x:any)=>x.referralCategory).sort(),['','CENTRAL','INSUMOS']);
+ assert(moved.every((x:any)=>x.eventType==='REPROGRAMADA'&&x.fromHour==='15:00'&&x.hour==='15:15'));
+ console.log('PASS · Envío a dos/tres destinos, gestión y remisiones firmadas; se conservan compras directas sin duplicados.');
  const paspDay='2026-10-14';
  as('programacion.demo');
  await request('/api/programming/grid',200,{date:paspDay,room:'QNO 1',specialist:surgeon,specialty:'CIRUGÍA GENERAL',start:'14:00',end:'17:00'});

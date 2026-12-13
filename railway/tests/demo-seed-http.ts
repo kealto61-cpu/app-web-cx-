@@ -63,6 +63,8 @@ try{
  const save=await go('/api/programming/materials',{id:nextCase,expectedVersion:requirements.body.version,items:eq},'programacion');
  assert.equal(save.status,200,JSON.stringify(save.body));
  assert.deepEqual(save.body.items.map(x=>[x.destination,x.quantity,x.unit]),[['Central de Esterilización','',''],['Central de Esterilización','','']]);
+ const missing=await go('/api/pharmacy/send',{id:nextCase,version:save.body.version,destinations:['CENTRAL','COMPRAS']},'programacion');
+ assert.equal(missing.status,400);
  const send=await go('/api/pharmacy/send',{id:nextCase,version:save.body.version},'programacion');
  assert.equal(send.status,200,JSON.stringify(send.body));assert.deepEqual(send.body.sent,['CENTRAL']);
  const inbox=await go('/api/pharmacy/inbox?category=CENTRAL',undefined,'central');

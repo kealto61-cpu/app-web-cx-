@@ -3,8 +3,8 @@
  const $=id=>document.getElementById(id);
  const names={MATERIALES:'Materiales',INSUMOS:'Insumos',MEDICAMENTOS:'Medicamentos',COMPRAS:'Compras',CENTRAL:'Equipos de esterilización'};
  const queues={COMPRAS:['MATERIALES','INSUMOS','MEDICAMENTOS','COMPRAS'],FARMACIA:['MATERIALES','INSUMOS','MEDICAMENTOS'],CENTRAL_ESTERILIZACION:['CENTRAL']};
- const events={ENVIADA:'Enviada',REPROGRAMADA:'Reprogramación',CANCELADA:'Cancelación',SIN_FECHA:'Retirada de la agenda'};
- const states={NUEVA:'Nueva',EN_GESTION:'Recibida',ATENDIDA:'Atendida'};
+ const events={ENVIADA:'Enviada',REMITIDA:'Remitida a Compras',REPROGRAMADA:'Reprogramación',CANCELADA:'Cancelación',SIN_FECHA:'Retirada de la agenda'};
+ const states={NUEVA:'Nueva',EN_GESTION:'Recibida',GESTIONADA:'Gestionado',ATENDIDA:'Gestionado'};
  let request,session=null,display='MATERIALES',page=0,viewRead=0,timer=null,latest=null,context=null,polling=null;
  const guard=s=>s&&s===session;
  const make=(type,value,cls)=>{const e=document.createElement(type);if(value!==undefined)e.textContent=value??'';if(cls)e.className=cls;return e};
@@ -59,7 +59,10 @@
   return list;
  }
  const dateLabel=value=>/^\d{4}-\d{2}-\d{2}$/.test(value||'')?value.split('-').reverse().join('/'):value;
+ const referralArea=key=>key==='CENTRAL'?'Central de Esterilización':key?'Farmacia':'';
  const closureLines=row=>[
+  row.referralCategory?'Remisión de '+referralArea(row.referralCategory)+(row.referredFrom?' · Solicitud #'+row.referredFrom:''):'',
+  row.referralNote?'Observación de la remisión: '+row.referralNote:'',
   row.closureNote?'Observación: '+row.closureNote:'',
   row.arrivalDate?'Fecha de llegada: '+dateLabel(row.arrivalDate):'',
   row.closureSupplier?'Casa comercial: '+row.closureSupplier:''
@@ -76,8 +79,8 @@
   const token=session;if(!token||button.disabled)return;button.disabled=true;
   try{
    const {row}=await request('/api/pharmacy/document?'+new URLSearchParams({id}));if(!guard(token)||!row)return;
-   const title=({REPROGRAMADA:'Aviso de reprogramación',CANCELADA:'Aviso de cancelación',SIN_FECHA:'Aviso de retiro'})[row.eventType]||'Solicitud de '+(names[row.category]||'requerimientos').toLowerCase();
-   const confirmations=[row.sentSignature?{...row.sentSignature,label:'Enviado por',signedAt:row.createdAt,at:time(row.createdAt)}:null,row.receiptSignature?{...row.receiptSignature,label:'Recibido por',signedAt:row.receivedAt,at:time(row.receivedAt)}:null].filter(Boolean);
+   const title=({REMITIDA:'Remisión a Compras',REPROGRAMADA:'Aviso de reprogramación',CANCELADA:'Aviso de cancelación',SIN_FECHA:'Aviso de retiro'})[row.eventType]||'Solicitud de '+(names[row.category]||'requerimientos').toLowerCase();
+   const confirmations=[row.sentSignature?{...row.sentSignature,label:row.eventType==='REMITIDA'?'Remitido por':'Enviado por',signedAt:row.createdAt,at:time(row.createdAt)}:null,row.receiptSignature?{...row.receiptSignature,label:'Recibido por',signedAt:row.receivedAt,at:time(row.receivedAt)}:null].filter(Boolean);
    const notes=closureLines(row);
    if(!row.sentSignature)notes.push(row.requestedBy==='Sistema'?'Aviso automático del sistema.':'El envío no tiene una firma registrada.');
    if(!row.receiptSignature)notes.push('Recibido: sin firma registrada.');
@@ -100,7 +103,7 @@
   const dialog=closeDialog=make('dialog',undefined,'panel');
   dialog.setAttribute('aria-labelledby','qxLogisticsClosureTitle');
   dialog.style.cssText='width:min(460px,calc(100% - 32px));border:1px solid var(--line);border-radius:12px;max-height:90vh;overflow:auto';
-  const form=make('form'),title=make('h3','Cerrar solicitud #'+row.id);title.id='qxLogisticsClosureTitle';
+  const form=make('form'),title=make('h3','Gestionar solicitud #'+row.id);title.id='qxLogisticsClosureTitle';
   const itemField=(text,tag='input')=>{const label=make('label',text,'field'),field=make(tag);label.append(field);form.append(label);return field;};
   form.append(title);
   const instrumental=(row.items||[]).some(item=>item.type==='Instrumental')&&!['CANCELADA','SIN_FECHA'].includes(row.eventType);
@@ -109,7 +112,7 @@
   const arrival=itemField('Fecha de llegada');arrival.type='date';
   const observation=itemField('Observación','textarea');observation.maxLength=1200;observation.rows=3;
   const status=make('p');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
-  const actions=make('div',undefined,'actions'),confirm=make('button','Guardar y cerrar','btn'),cancel=make('button','Volver','btn soft');
+  const actions=make('div',undefined,'actions'),confirm=make('button','Marcar como gestionado','btn'),cancel=make('button','Volver','btn soft');
   confirm.type='submit';cancel.type='button';cancel.onclick=()=>dialog.close();
   actions.append(confirm,cancel);form.append(status,actions);dialog.append(form);document.body.append(dialog);
   dialog.onclose=()=>{dialog.remove();if(closeDialog===dialog)closeDialog=null;if(trigger.isConnected)trigger.focus();};
@@ -135,6 +138,32 @@
   }catch(error){if(guard(token))$('qxPharmacyStatus').textContent=error.message}
   finally{button.disabled=false}
  }
+ function referToPurchases(row,trigger){
+  if(closeDialog?.open)return;
+  const token=session,dialog=closeDialog=make('dialog',undefined,'panel'),form=make('form');
+  dialog.style.cssText='width:min(460px,calc(100% - 32px));border:1px solid var(--line);border-radius:12px';
+  const title=make('h3','Remitir a Compras · #'+row.id);title.id='qxReferralTitle';dialog.setAttribute('aria-labelledby',title.id);
+  const label=make('label','Observación (opcional)','field'),note=make('textarea');note.rows=3;note.maxLength=1200;label.append(note);
+  const message=make('p');message.setAttribute('role','status');
+  const send=make('button','Firmar y remitir','btn'),cancel=make('button','Cancelar','btn soft');send.type='submit';cancel.type='button';
+  const actions=make('div',undefined,'actions');actions.append(cancel,send);
+  form.append(title,label,message,actions);dialog.append(form);document.body.append(dialog);
+  cancel.onclick=()=>dialog.close();
+  dialog.onclose=()=>{dialog.remove();if(closeDialog===dialog)closeDialog=null;if(trigger.isConnected)trigger.focus();};
+  dialog.addEventListener('cancel',event=>{if(send.disabled)event.preventDefault();});
+  form.onsubmit=async event=>{
+   event.preventDefault();if(!guard(token)||send.disabled)return;send.disabled=cancel.disabled=true;message.textContent='Remitiendo…';
+   try{
+    const result=await request('/api/pharmacy/refer',{method:'POST',body:JSON.stringify({id:row.id,note:note.value})});
+    if(guard(token)){
+     dialog.close();await load();void poll();
+     if(guard(token))$('qxPharmacyNotify').textContent=result.sent?'Solicitud remitida a Compras.':'La solicitud ya se había remitido a Compras.';
+    }
+   }catch(error){if(guard(token))message.textContent=error.message;}
+   finally{send.disabled=cancel.disabled=false;}
+  };
+  dialog.showModal();
+ }
  async function load(){
   if(!session)return;
   const token=session,id=++viewRead, selected=display, status=$('qxPharmacyStatus'),content=$('qxPharmacyContent'),day=$('date').value;
@@ -155,9 +184,10 @@
    if(r.rows.length)content.append(table(['Solicitud','Caso y cirugía actual','Requerimientos','Estado','Gestión'],r.rows.map(row=>{
     const record=make('div','#'+row.id);record.append(make('small',events[row.eventType]||'Enviada'),make('small',time(row.createdAt)),make('small',row.requestedBy));if(row.batchId)record.append(make('small','Lote: '+row.batchId.slice(0,8)));
     const surgery=make('div',row.caseId);surgery.append(...scheduleLines(row).map(x=>make('small',x)),make('small',row.procedure));
-    const statusEl=make('div',row.superseded?'Sustituida':states[row.status]||row.status);if(row.received)statusEl.append(make('small','Recibido firmado'));statusEl.append(...closureLines(row).map(x=>make('small',x)));
+    const statusEl=make('div',row.superseded?'Sustituida':states[row.status]||row.status);if(row.received)statusEl.append(make('small','Recibido firmado'));if(row.referred)statusEl.append(make('small','Remitida a Compras'));statusEl.append(...closureLines(row).map(x=>make('small',x)));
     const action=make('div',undefined,'actions'),print=make('button','Ver / imprimir','btn soft');print.type='button';print.onclick=()=>printDocument(row.id,print);action.append(print);
-    if(!row.superseded&&(row.canReceive||row.canManage)){const accept=make('button',row.status==='NUEVA'?'Marcar recibido':'Marcar atendida','btn soft');accept.type='button';accept.onclick=()=>setStatus(row,accept);action.append(accept);}
+    if(!row.superseded&&(row.canReceive||row.canManage)){const accept=make('button',row.status==='NUEVA'?'Marcar recibido':'Marcar como gestionado','btn soft');accept.type='button';accept.onclick=()=>setStatus(row,accept);action.append(accept);}
+    if(row.canRefer){const refer=make('button','Remitir a Compras','btn soft');refer.type='button';refer.onclick=()=>referToPurchases(row,refer);action.append(refer);}
     return [record,surgery,items(row),statusEl,action];
    })));
    $('qxPharmacyPager').hidden=page===0&&!r.more;$('qxPharmacyPrev').disabled=page===0;$('qxPharmacyNext').disabled=!r.more;
