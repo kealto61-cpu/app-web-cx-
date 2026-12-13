@@ -1006,11 +1006,17 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    const quota=await sql.unsafe("select coalesce(sum(size_bytes),0)::bigint as bytes,count(*)::int as n from case_attachments where uploaded_by=$1 and created_at>=date_trunc('day',now())",[s.user||""]);
    const used=Number(quota[0]?.bytes||0),count=Number(quota[0]?.n||0);
    if(count>=100||used+f.size>50*1024*1024)return json({error:"Se alcanzó la cuota diaria de carga de archivos."},429);
-   let metadata={};try{metadata=JSON.parse(String(fd.get("metadata")||"{}"))}catch{}
+   let metadata:any={};try{const parsed=JSON.parse(String(fd.get("metadata")||"{}"));if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed))metadata=parsed}catch{}
+   delete metadata.displayName;
+   if(context==="PATIENT_NEW"||context==="PATIENT_UPDATE"){
+    const label=fd.get("displayName");
+    if(label!==null&&(typeof label!=="string"||label.length>100||/[\p{Cc}\p{Cf}]/u.test(label)))return json({error:"Escribe un nombre de documento válido (máximo 100 caracteres)."},400);
+    if(typeof label==="string"&&label.trim())metadata.displayName=label.trim().normalize("NFC");
+   }
    const buf=Buffer.from(await f.arrayBuffer()),digest=createHash("sha256").update(buf).digest("hex"),id=randomUUID();
    await sql.unsafe("insert into case_attachments(id,case_id,upload_context,original_name,mime_type,size_bytes,sha256,content_base64,metadata,uploaded_by) values($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10)",[id,caseId,context,String(f.name||"archivo").slice(0,255),mime,f.size,digest,buf.toString("base64"),JSON.stringify(metadata||{}),s.user||""]);
    await audit(s,"CARGA ARCHIVO","ARCHIVOS",caseId,String(f.name||"archivo")+" · "+f.size+" bytes");
-   return json({ok:true,id,caseId,context,name:f.name,type:mime,size:f.size,sha256:digest});
+   return json({ok:true,id,caseId,context,name:f.name,...(metadata.displayName?{displayName:metadata.displayName}:{}),type:mime,size:f.size,sha256:digest});
  }
 
  if(url.pathname==='/api/programming/transfer'&&req.method==='POST'){

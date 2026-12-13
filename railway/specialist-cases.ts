@@ -63,13 +63,13 @@ export async function handleSpecialistCases(url:URL,d:any,req?:Request){
   if(preview)secured['content-security-policy']="default-src 'none'; script-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
   return new Response(bytes,{headers:secured});
  }
- const files=allowed.size?await sql.unsafe(`select a.id::text,a.case_id,a.original_name,a.size_bytes,a.mime_type,r.reviewer_name,r.accessed_at,r.confirmed_at from case_attachments a
+ const files=allowed.size?await sql.unsafe(`select a.id::text,a.case_id,a.original_name,a.metadata->>'displayName' as display_name,a.size_bytes,a.mime_type,r.reviewer_name,r.accessed_at,r.confirmed_at from case_attachments a
  left join qx_clinical_file_review r on r.attachment_id=a.id and r.case_id=a.case_id and r.reviewer_uid=$3
  where a.case_id=any($1::text[]) and a.upload_context=any($2::text[]) order by a.created_at,a.id`,[[...allowed.keys()],fileContexts,s.uid]):[];
  const byCase=new Map<string,any[]>();
  for(const file of files){
   if(!byCase.has(file.case_id))byCase.set(file.case_id,[]);
-  byCase.get(file.case_id)!.push({id:file.id,name:file.original_name,size:Number(file.size_bytes),preview:previewMimes.has(String(file.mime_type||'').toLowerCase()),review:file.accessed_at?visibleFileReview(file):null});
+  byCase.get(file.case_id)!.push({id:file.id,name:file.original_name,...(file.display_name?{displayName:file.display_name}:{}),size:Number(file.size_bytes),preview:previewMimes.has(String(file.mime_type||'').toLowerCase()),review:file.accessed_at?visibleFileReview(file):null});
  }
  return json({cases:[...allowed.values()].map(({c})=>({id:c.id,date:c.fecha,time:c.hora,room:c.qno,patient:c.paciente,
   document:c.documento,phone:c.telefono,age:c.edad,procedure:c.procedimiento,cups:c.cups,laterality:c.lateralidad,

@@ -254,7 +254,9 @@
     const files=styled('ul','qx-spec-patient-files');
     for(const f of c.attachments){
      const li=el('li'),a=styled('a','btn soft sm','Descargar');
-     a.setAttribute('aria-label','Descargar '+f.name);li.append(el('strong',f.name));
+     const title=f.displayName||f.name;
+     a.setAttribute('aria-label','Descargar '+title);li.append(el('strong',title));
+     if(f.displayName&&f.displayName!==f.name)li.append(styled('small','qx-spec-patient-muted',f.name));
      a.href=window.QxSites.requestUrl(endpoint+'case-attachment?id='+encodeURIComponent(f.id));a.download='';
      const status=el('small');status.setAttribute('role','status');
      const reviewTime=raw=>{const timestamp=new Date(raw);return Number.isNaN(timestamp.valueOf())?'':timestamp.toLocaleString('es-CO',{timeZone:'America/Bogota',year:'2-digit',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});};
@@ -262,7 +264,7 @@
      status.textContent=describe(f.review);
      if(f.preview){
       const open=styled('a','btn soft sm','Abrir');open.href=window.QxSites.requestUrl(endpoint+'case-attachment?id='+encodeURIComponent(f.id)+'&preview=1');
-      open.target='_blank';open.rel='noopener noreferrer';open.setAttribute('aria-label','Abrir '+f.name+' en otra pestaña');
+      open.target='_blank';open.rel='noopener noreferrer';open.setAttribute('aria-label','Abrir '+title+' en otra pestaña');
       li.append(open,document.createTextNode(' · '));
      }
      li.append(a);
