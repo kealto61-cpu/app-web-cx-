@@ -84,3 +84,10 @@ button.qx-spec-slot[aria-pressed=true],.qx-spec-calendar-key span:nth-child(3){b
 .qx-spec-patient-files strong,.qx-spec-patient-files small{display:block;margin:.15rem 0}
 .qx-spec-patient-files .btn{display:inline-flex;margin:.15rem .3rem .15rem 0}
 .qx-spec-patient-empty{margin:.1rem 0;color:var(--muted,#536271)}
+
+.qx-spec-patient-history{margin-top:.55rem}
+.qx-spec-patient-history>summary.btn{display:inline-flex;align-items:center;gap:.45rem;cursor:pointer;min-height:34px;list-style:none}
+.qx-spec-patient-history>summary::-webkit-details-marker{display:none}
+.qx-spec-patient-history>summary::after{content:'▾';font-size:.7rem}
+.qx-spec-patient-history[open]>summary::after{content:'▴'}
+.qx-spec-patient-history-empty{margin:.48rem 0 0;color:var(--muted,#536271);font-size:.75rem}

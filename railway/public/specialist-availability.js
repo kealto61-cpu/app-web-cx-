@@ -233,7 +233,7 @@
    if(procedure){const row=styled('p','qx-spec-patient-procedure');row.append(el('b','Procedimiento'),el('span',procedure));card.append(row);}
    const detail=styled('details','qx-spec-patient-detail');
    const count=c.attachments?.length||0;
-   detail.append(el('summary',count?'Ver detalles y documentos ('+count+')':'Ver detalles'));
+   detail.append(el('summary','Ver detalles del paciente'));
    const body=styled('div','qx-spec-patient-extra');detail.append(body);
    const extra=c.extra||[];
    if(c.phone){const contact=styled('dl','qx-spec-patient-contact');contact.append(field('Contacto',c.phone));body.append(contact);}
@@ -242,7 +242,15 @@
     const list=el('ul');for(const p of extra)list.append(el('li',[p.procedure,p.cups&&'CUPS '+p.cups,p.laterality].filter(Boolean).join(' · ')));
     body.append(list);
    }
-   if(c.attachments?.length){
+   if(body.childElementCount)card.append(detail);
+   if(count){
+    const history=styled('details','qx-spec-patient-history');
+    const trigger=styled('summary','btn soft sm','Ver historia clínica ('+count+')');
+    history.append(trigger);
+    const clinical=styled('div','qx-spec-patient-extra');
+    clinical.append(el('h5','Historia clínica y documentos adjuntos'));
+    history.append(clinical);
+
     const files=styled('ul','qx-spec-patient-files');
     for(const f of c.attachments){
      const li=el('li'),a=styled('a','btn soft sm','Descargar');
@@ -272,9 +280,11 @@
      }
      li.append(document.createTextNode(' '),status);files.append(li);
     }
-    body.append(el('h5','Evoluciones y documentos'),files);
+    clinical.append(files);
+    card.append(history);
+   }else{
+    card.append(styled('p','qx-spec-patient-history-empty','Sin historia clínica ni documentos adjuntos'));
    }
-   if(body.childElementCount)card.append(detail);
    container.append(card);
   }
  }
