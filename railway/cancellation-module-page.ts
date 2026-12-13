@@ -1,13 +1,13 @@
 export const cancellationPanelHtml=`<section id="qxAnalyticsCancel" data-qx-panel="cancelaciones" hidden aria-labelledby="qxAnalyticsTitle">
  <p id="qxCancelScope" class="muted"></p>
  <form id="qxCancelFilters" class="panel">
-  <div class="toolbar" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))">
+  <div class="toolbar qx-cancel-filter-row">
    <label class="field"><span>Periodo</span><select id="qxCancelPeriod"><option value="MES">Mensual</option><option value="DIA">Día seleccionado</option><option value="RANGO">Rango de fechas</option></select></label>
    <label class="field" id="qxCancelMonthField"><span>Mes</span><input id="qxCancelMonth" type="month"></label>
    <label class="field" id="qxCancelFromField" hidden><span>Desde</span><input id="qxCancelFrom" type="date"></label>
    <label class="field" id="qxCancelToField" hidden><span>Hasta</span><input id="qxCancelTo" type="date"></label>
    <label class="field"><span>Especialidad</span><select id="qxCancelSpecialty"><option value="">Todas las especialidades</option></select></label>
-   <button type="submit" class="btn">Consultar</button>
+   <button type="submit" class="btn qx-query-icon" aria-label="Consultar cancelaciones" title="Consultar cancelaciones"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></svg></button>
   </div>
  </form>
  <p id="qxCancelStatus" role="status" aria-live="polite"></p>

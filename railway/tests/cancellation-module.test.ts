@@ -46,5 +46,8 @@ test('Cancelaciones tiene un único panel inicialmente oculto, dentro de Indicad
  expect(indicators).toContain('id="qxCancelDashboard"');
  expect(indicators).toContain('id="qxCancelPeriod"');
  expect(indicators).toContain('id="qxCancelSpecialty"');
+ expect(indicators).toContain('type="submit" class="btn qx-query-icon" aria-label="Consultar cancelaciones"');
+ expect(html).toContain('id="trackBtn" aria-label="Consultar seguimiento"');
+ expect(indicators).not.toContain('>Consultar</button>');
  expect(page.split('src="/cancellation-module.js"')).toHaveLength(2);
 });
