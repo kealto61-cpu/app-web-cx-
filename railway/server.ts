@@ -28,7 +28,7 @@ import {normalizeIntraoperativeCard,intraoperativePatch,requiredIntraoperativeEr
 import {resolveReportRange} from './report-range.ts';
 import {DATABASE_JSON_TYPES,repairSimulationJson} from './database-json.ts';
 import postgres from "postgres";
-import {initPasp,handlePasp} from "./pasp.ts";
+import {initPasp,handlePasp,enrollDischargedPasp} from "./pasp.ts";
 import {searchCare} from "./care-search.ts";
 import {initApplicationSettings,readApplicationSettings,handleApplicationSettings,handleProphylaxisConfiguration} from "./settings.ts";
 import {admissionFields,programmingSchema,handleProgrammingWorkspace,enrichProgramPrint,resolveScheduledSurgeon,schedulingConflict,normalizeCaseRequirements,saveCaseRequirements,optionalDuration,isProgramDay,programMinute,programDefaults,identityDefaults,normalizeProgrammingIdentity} from "./programming-workspace.ts";
@@ -206,7 +206,12 @@ async function findCase(id){const r=await sql.unsafe("select case_id,payload fro
 async function audit(s,action,module,id,detail,result="OK"){try{const p={"MARCA TEMPORAL":nowBog(),"USUARIO":s?.user||"SISTEMA","ROL":s?.role||"SISTEMA","ACCIÓN":action,"ID CASO":id||"","MÓDULO":module,"DETALLE":detail||"","RESULTADO":result,"VERSIÓN":"RAILWAY-5.9-PASP"};await sql.unsafe("insert into qx_audit_log(payload) values($1::jsonb)",[JSON.stringify(p)])}catch{}}
 async function outbox(entity,id,action,payload){try{await sql.unsafe("insert into qx_event_outbox(entity_type,entity_id,action,payload) values($1,$2,$3,$4::jsonb)",[entity,id||"",action,JSON.stringify(payload)])}catch{}}
 async function updateCase(s,id,patch,action,expectedState=''){
- const apply=async(db,old)=>{const p=Object.assign({},old,patch,{"FECHA/HORA ÚLTIMO MOVIMIENTO":nowBog(),"USUARIO ÚLTIMO MOVIMIENTO":s.user||"Railway","ÚLTIMA ACTUALIZACIÓN WEB":nowBog(),"ESTADO ANTERIOR":old["ESTADO ACTUAL"]||""});await saveCasePayload(p,db);return p;};
+ const apply=async(db,old)=>{
+  const p=Object.assign({},old,patch,{"FECHA/HORA ÚLTIMO MOVIMIENTO":nowBog(),"USUARIO ÚLTIMO MOVIMIENTO":s.user||"Railway","ÚLTIMA ACTUALIZACIÓN WEB":nowBog(),"ESTADO ANTERIOR":old["ESTADO ACTUAL"]||""});
+  await saveCasePayload(p,db);
+  if(DATA_MODE==='SIMULATED'&&patch["ESTADO ACTUAL"]==="ALTA"&&old["ESTADO ACTUAL"]!=="ALTA")await enrollDischargedPasp(db,s,mapCase(p));
+  return p;
+ };
  let p;
  if(expectedState){
   p=await sql.begin(async db=>{
@@ -1334,7 +1339,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   if(from!=="RECUPERACIÓN"||!(cfg.flow[from]||[]).includes(d))return json({error:"Transición no permitida: "+from+" → "+d},409);
   const clinical=intraoperativePatch(b,hit.payload);if(clinical.error)return json({error:clinical.error},400);
   if(cfg.intraoperativeCard.required){const error=requiredIntraoperativeError({...hit.payload,...clinical.patch});if(error)return json({error},400);}
-  let c=await updateCase(s,b.id,{...clinical.patch,"ESTADO ACTUAL":d,"DESTINO POSTOP":d,"HORA SALIDA RECUPERACIÓN":nowBog(),...(Object.hasOwn(b,"observacion")?{"OBSERVACIÓN EGRESO / HOSPITALIZACIÓN":String(b.observacion||"")}:{}),"ENFERMERO JEFE":jefe,"ID USUARIO ENFERMERO JEFE":String(b.jefeUsuarioId||"")},"CIERRE RECUPERACIÓN");
+  let c=await updateCase(s,b.id,{...clinical.patch,"ESTADO ACTUAL":d,"DESTINO POSTOP":d,"HORA SALIDA RECUPERACIÓN":nowBog(),...(Object.hasOwn(b,"observacion")?{"OBSERVACIÓN EGRESO / HOSPITALIZACIÓN":String(b.observacion||"")}:{}),"ENFERMERO JEFE":jefe,"ID USUARIO ENFERMERO JEFE":String(b.jefeUsuarioId||"")},"CIERRE RECUPERACIÓN",from);
   const notice=await autoNotifyCompanion(s,b.id,d);if(notice)c=notice;return json(c);
  }
  if(url.pathname==="/api/patient/update"&&req.method==="POST"){if(!hasPermission(permissions,"PROGRAMACION_EDITAR"))return permissionDenied("PROGRAMACION_EDITAR");

@@ -125,6 +125,44 @@ async function fullEpisode(sql,episodeId,s,ctx){
   return e;
 }
 function validateEpisode(b){if(b.sourceKind!=='SIMULADO'||b.simulationConfirmed!==true)fail('Confirme que los datos son SIMULADOS.');if(b.surgeryConfirmed!==true)fail('Confirme que la cirugía ya fue realizada.');const p={sourceKind:'SIMULADO',surgeryConfirmed:true,sourceCaseId:txt(b.sourceCaseId,140)};for(const key of ['patientName','documentNumber','phone','specialist','specialty','procedure'])p[key]=txt(b[key],key==='procedure'?500:180);if(!p.patientName||!p.documentNumber||!p.procedure)fail('Nombre, documento y procedimiento SIMULADOS son obligatorios.');p.surgeryDate=date(b.surgeryDate,'Fecha de cirugía',false);p.patientStatus=txt(b.patientStatus)||'Ambulatorio';if(!['Ambulatorio','Hospitalizado','Fallecido'].includes(p.patientStatus))fail('Estado de usuario inválido.');const a=object(b.appointment);p.appointment={date:date(a.date,'Cita POP'),time:time(a.time),sameSpecialist:txt(a.sameSpecialist)||'',status:txt(a.status)||(a.date?'Programada':'Pendiente')};if(!['Pendiente','Programada','Reprogramar cita','Asistió','No aplica','Fallecido'].includes(p.appointment.status))fail('Estado de cita inválido.');return p;}
+function initializeEpisode(episode,config,s,ctx){
+  const e={...episode,id:id(),registeredAt:bogota().date,createdAt:now(),createdBy:actor(ctx).user,version:1,caseStatus:'Abierto',coordinationStatus:'Activo',coordination:{status:'Activo',spNotified:'No'},safetyAlert:'No',schedulingPolicy:config.scheduling?.defaultMode||'SHEET_COMPATIBILITY'};
+  e.paspCode='SIM-PASP-'+e.id.slice(0,8).toUpperCase();
+  if(e.schedulingPolicy===PASP_PROTOCOL)e.followupOffsets=approvedFollowupOffsets(config.scheduling);
+  e.call1=firstPlan(e,config,s);
+  e.call2={scheduledDate:secondScheduled(e,config,s)};
+  return e;
+}
+async function insertEpisode(tx,ctx,e,action){
+  // The existing partial unique index serializes creation by surgical case, even
+  // if an operator independently starts a manual episode at the same time.
+  const rows=await tx.unsafe(`insert into ${P}episodes(id,payload) values($1,$2::jsonb)
+    on conflict ((payload->>'sourceCaseId'))
+    where payload->>'sourceCaseId' is not null and payload->>'sourceCaseId' <> ''
+    do nothing returning id`,[e.id,JSON.stringify(e)]);
+  if(!rows.length)return false;
+  await history(tx,ctx,e.id,null,action,{version:1,newState:e.caseStatus});
+  return true;
+}
+export async function enrollDischargedPasp(tx,session,source){
+  if(mode()!=='SIMULATED'||source?.estado!=='ALTA'||!source.operado)return false;
+  if(!source.id||!txt(source.paciente)||!txt(source.documento)||!txt(source.procedimiento)||!source.fecha)return false;
+  // Incomplete legacy records must not prevent a valid operational discharge.
+  // Leave them for the existing queue/manual correction path, never invent dates.
+  let e;
+  try{
+    e=validateEpisode({sourceKind:'SIMULADO',simulationConfirmed:true,surgeryConfirmed:true,sourceCaseId:source.id,
+      patientName:source.paciente,documentNumber:source.documento,phone:source.telefono,specialist:source.especialista,specialty:source.especialidad,
+      procedure:source.procedimiento,surgeryDate:source.fecha,patientStatus:'Ambulatorio',
+      appointment:{date:source.fechaCitaPop,time:source.horaCitaPop}});
+  }catch(error){
+    if(error instanceof PaspError&&error.status===400)return false;
+    throw error;
+  }
+  const ctx={session},s=await schema(tx),cfg=(await config(tx)).config;
+  const episode=initializeEpisode({...e,...actualEnd(source)},cfg,s,ctx);
+  return insertEpisode(tx,ctx,episode,'EPISODIO_SIMULADO_CREADO_AL_ALTA');
+}
 function validateClinical(value,connected){const c=object(value),out={};if(!connected&&Object.values(c).some(x=>x!==''&&x!==null&&x!==undefined))fail('No hubo contacto: deje la evaluación clínica sin diligenciar.');if(!connected)return out;for(const key of CLINICAL_KEYS){if(c[key]===null||c[key]===undefined||c[key]==='')continue;const v=typeof c[key]==='boolean'?(c[key]?'Sí':'No'):txt(c[key],500);if(key==='painScore'&&!/^(?:[0-9]|10|No aplica|No contesta|Hospitalizado)$/.test(v))fail('EVA debe estar entre 0 y 10 o indicar que no pudo evaluarse.');out[key]=v;}return out;}
 function urgent(c,classification){return norm(classification)==='HALLAZGO CLINICO URGENTE PRIORITARIO'||['dyspnea','chestPain','consciousnessChange','uncontrolledBleeding','severeUncontrolledPain','unableToUrinate','neurovascularChange','alteredConsciousness','urinaryRetention','progressiveLimbDeficit','catheterDrainageFailure','woundDeepOpening','clinicalDeterioration'].some(k=>norm(c[k])==='SI')||(norm(c.persistentVomiting)==='SI'&&norm(c.liquidTolerance)==='NO');}
 function safeExtra(raw){const e=object(raw),out={};for(const k of ['identityVerified','authorizationConfirmed','respondent','contactMedium','educationProvided','teachBack','safetyInstruction']){const v=e[k];if(v!==undefined)out[k]=typeof v==='boolean'?v:txt(v,3000);}const details=object(e.details);out.details=Object.fromEntries(Object.entries(details).slice(0,30).filter(([k])=>/^[A-Za-z0-9_-]{1,60}$/.test(k)).map(([k,v])=>[k,txt(v,3000)]));return out;}
@@ -450,7 +488,22 @@ export async function handlePasp(req,url,ctx){
     }
     const thirdMatch=path.match(/^\/episodes\/([^/]+)\/third-call$/);if(thirdMatch&&method==='POST')return respond(await saveThirdPlan(ctx,thirdMatch[1],await body(req),s));
     if(path==='/episodes'&&method==='GET'){requireAccess(callsPermission(ctx)||escalationReadPermission(ctx));const limit=Math.min(250,Math.max(1,Number(url.searchParams.get('limit'))||100)),offset=Math.max(0,Number(url.searchParams.get('offset'))||0);const rows=await ctx.sql.unsafe(`select e.id,e.version,e.payload,(select count(*)::int from ${P}calls c where c.episode_id=e.id) as call_count from ${P}episodes e where e.source_kind='SIMULADO' order by e.created_at desc,e.id limit $1 offset $2`,[limit,offset]);const query=norm(url.searchParams.get('q')||''),list=rows.map(r=>Object.assign({},object(r.payload),{version:Number(r.version),callCount:Number(r.call_count||0)})).filter(e=>!query||norm([e.patientName,e.documentNumber,e.paspCode,e.procedure].join(' ')).includes(query)).map(e=>Object.assign(e,{matrix:matrix(e,s)}));return respond({ok:true,episodes:list,rows:list,limit,offset,sourceKind:'SIMULADO'});}
-    if(path==='/episodes'&&method==='POST'){requireAccess(callsPermission(ctx));const b=await body(req),e=validateEpisode(b),cfg=(await config(ctx.sql)).config;if(e.sourceCaseId){const source=ctx.findCase?await ctx.findCase(e.sourceCaseId):null;if(!source||!['TRUE','SI','SÍ','1'].includes(String(source.payload?.OPERADO||'').toUpperCase()))fail('Solo se pueden registrar pacientes con cirugía realizada.');if(String(source.payload['DOCUMENTO']||'')!==e.documentNumber||String(source.payload['FECHA CIRUGÍA']||'')!==e.surgeryDate)fail('El paciente y la fecha deben corresponder a la cirugía realizada seleccionada.');Object.assign(e,actualEnd({fecha:e.surgeryDate,horaInicioCirugia:source.payload['HORA INICIO CIRUGÍA / INCISIÓN'],horaFinCirugia:source.payload['HORA FIN CIRUGÍA']}));const existing=await ctx.sql.unsafe(`select id from ${P}episodes where payload->>'sourceCaseId'=$1 limit 1`,[e.sourceCaseId]);if(existing.length)fail('Esta cirugía ya tiene un episodio. Registre una nueva llamada en su ficha existente.',409);}e.id=id();e.paspCode='SIM-PASP-'+e.id.slice(0,8).toUpperCase();e.registeredAt=bogota().date;e.createdAt=now();e.createdBy=actor(ctx).user;e.version=1;e.caseStatus='Abierto';e.coordinationStatus='Activo';e.coordination={status:'Activo',spNotified:'No'};e.safetyAlert='No';e.schedulingPolicy=cfg.scheduling?.defaultMode||'SHEET_COMPATIBILITY';if(e.schedulingPolicy===PASP_PROTOCOL)e.followupOffsets=approvedFollowupOffsets(cfg.scheduling);e.call1=firstPlan(e,cfg,s);e.call2={scheduledDate:secondScheduled(e,cfg,s)};const result=await ctx.sql.begin(async tx=>{await tx.unsafe(`insert into ${P}episodes(id,payload) values($1,$2::jsonb)`,[e.id,JSON.stringify(e)]);await history(tx,ctx,e.id,null,'EPISODIO_SIMULADO_CREADO',{version:1,newState:e.caseStatus});return {ok:true,episode:Object.assign(e,{calls:[],escalations:[],history:[],matrix:matrix(e,s)})};});return respond(result,201);}
+    if(path==='/episodes'&&method==='POST'){
+      requireAccess(callsPermission(ctx));
+      const e=validateEpisode(await body(req)),cfg=(await config(ctx.sql)).config;
+      if(e.sourceCaseId){
+        const source=ctx.findCase?await ctx.findCase(e.sourceCaseId):null;
+        if(!source||!['TRUE','SI','SÍ','1'].includes(String(source.payload?.OPERADO||'').toUpperCase()))fail('Solo se pueden registrar pacientes con cirugía realizada.');
+        if(String(source.payload['DOCUMENTO']||'')!==e.documentNumber||String(source.payload['FECHA CIRUGÍA']||'')!==e.surgeryDate)fail('El paciente y la fecha deben corresponder a la cirugía realizada seleccionada.');
+        Object.assign(e,actualEnd({fecha:e.surgeryDate,horaInicioCirugia:source.payload['HORA INICIO CIRUGÍA / INCISIÓN'],horaFinCirugia:source.payload['HORA FIN CIRUGÍA']}));
+      }
+      const episode=initializeEpisode(e,cfg,s,ctx);
+      const result=await ctx.sql.begin(async tx=>{
+        if(!await insertEpisode(tx,ctx,episode,'EPISODIO_SIMULADO_CREADO'))fail('Esta cirugía ya tiene un episodio. Registre una nueva llamada en su ficha existente.',409);
+        return {ok:true,episode:Object.assign(episode,{calls:[],escalations:[],history:[],matrix:matrix(episode,s)})};
+      });
+      return respond(result,201);
+    }
     const episodeMatch=path.match(/^\/episodes\/([^/]+)$/);if(episodeMatch&&method==='GET'){requireAccess(callsPermission(ctx)||escalationReadPermission(ctx));return respond({ok:true,episode:await fullEpisode(ctx.sql,episodeMatch[1],s,ctx)});}
     if(path==='/calls'&&method==='POST')return respond(await saveCall(ctx,await body(req),s));
     const addendumMatch=path.match(/^\/calls\/([^/]+)\/addenda$/);if(addendumMatch&&method==='POST')return respond(await saveAddendum(ctx,addendumMatch[1],await body(req),s));

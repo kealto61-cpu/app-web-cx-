@@ -66,8 +66,15 @@ try{
  assert.equal((await request('/api/case/finish',200,{id:c.id,destino:'ALTA',jefeTurno:chief})).estado,'ALTA');
  const look=await request('/api/tracking?code='+encodeURIComponent(c.token),200,undefined,false);
  assert(!JSON.stringify(look).includes(document));assert(!JSON.stringify(look).includes(procedure));
- const e=(await request('/api/pasp/episodes',201,{sourceKind:'SIMULADO',simulationConfirmed:true,surgeryConfirmed:true,sourceCaseId:c.id,surgeryDate:day,documentNumber:document,patientName:name,procedure,specialty:'CIRUGÍA GENERAL',specialist:surgeon,patientStatus:'Ambulatorio'})).episode;
- assert.equal(e.call1.scheduledDate,'2026-10-15');
+ const e=(await request('/api/pasp/episodes')).episodes.find(episode=>episode.sourceCaseId===c.id);
+ assert(e,'El alta desde recuperación debe crear la ficha persistida.');
+ assert.deepEqual(e.call1,{scheduledDate:'2026-10-15',scheduledTime:'15:45'});
+ await request('/api/case/finish',409,{id:c.id,destino:'ALTA',jefeTurno:chief});
+ await request('/api/pasp/episodes',409,{sourceKind:'SIMULADO',simulationConfirmed:true,surgeryConfirmed:true,sourceCaseId:c.id,surgeryDate:day,documentNumber:document,patientName:name,procedure,specialty:'CIRUGÍA GENERAL',specialist:surgeon,patientStatus:'Ambulatorio'});
+ assert.equal((await request('/api/pasp/episodes')).episodes.filter(episode=>episode.sourceCaseId===c.id).length,1);
+ const eDetail=(await request('/api/pasp/episodes/'+e.id)).episode;
+ assert(eDetail.history.some(event=>event.action==='EPISODIO_SIMULADO_CREADO_AL_ALTA'&&event.actor==='demo'));
+
  const call={episodeId:e.id,expectedVersion:e.version,number:1,realDate:'2026-10-15',time:'09:00',realDateReason:'Ensayo ficticio de registro histórico',contactResult:'Sí',clinical:{feelsWell:'Sí',painControlled:'Sí',painScore:'2',fever:'No'},classification:'Evolución esperada',conduct:'Educación y seguimiento',extra:{identityVerified:true,authorizationConfirmed:true,respondent:'Usuario ficticio',contactMedium:'Llamada telefónica'}};
  const callFirst=(await request('/api/pasp/calls',200,call)).episode;
  assert.equal(callFirst.call2.scheduledDate,'2026-10-19');
@@ -75,6 +82,28 @@ try{
  const all=await request('/api/pasp/print/consolidated?from='+day+'&to='+day);
  assert.equal(all.totals.episodes,1);assert(!JSON.stringify(all).includes(document));
  const one=await request('/api/pasp/print/episodes/'+e.id);assert.equal(one.episode.calls.length,2);assert.equal(one.episode.documentNumber,document);
+ // A different surgery of the same person gets an independent episode. The
+ // alternate authorized move endpoint uses the saved policy and actual OR end.
+ const nextDay='2026-10-16',settings=await request('/api/pasp/config');
+ const scheduling={...settings.config.scheduling,firstHours:36,secondDay:7};
+ await request('/api/pasp/config',200,{expectedVersion:settings.version,reason:'Política ficticia para probar fechas configuradas',config:{...settings.config,scheduling}});
+ const direct=(await request('/api/patient',200,{fecha:nextDay,hora:'08:00',documento:document,paciente:name,procedimiento:'OTRO PROCEDIMIENTO FICTICIO',qno:'QNO 1',cups:'123456',tiempoQx:'60'})).case;
+ const hospital=(await request('/api/patient',200,{fecha:nextDay,hora:'09:00',documento:'FICT-HOSP',paciente:'PACIENTE HOSPITALIZACIÓN FICTICIO',procedimiento:'PROCEDIMIENTO FICTICIO',qno:'QNO 2',cups:'123456',tiempoQx:'45'})).case;
+ await request('/api/programming/publication',201,{date:nextDay,expectedRevision:0});
+ for(const item of [direct,hospital]){
+  for(const state of ['PREPARACIÓN','QUIRÓFANO'])await request('/api/case/move',200,{id:item.id,destino:state,jefeTurno:chief});
+  const destino=item.id===direct.id?'ALTA':'HOSPITALIZACIÓN';
+  const result=await request('/api/case/move',200,{id:item.id,destino,jefeTurno:chief,horaInicioCirugia:item.hora,horaFinCirugia:'10:00'});
+  assert.equal(result.estado,destino);
+ }
+ const enrolled=(await request('/api/pasp/episodes')).episodes;
+ assert.equal(enrolled.length,2);
+ assert(!enrolled.some(episode=>episode.sourceCaseId===hospital.id));
+ const eDirect=enrolled.find(episode=>episode.sourceCaseId===direct.id);
+ assert.equal(eDirect.documentNumber,document);
+ assert.deepEqual(eDirect.call1,{scheduledDate:'2026-10-17',scheduledTime:'22:00'});
+ assert.deepEqual(eDirect.followupOffsets,{firstHours:36,secondDay:7});
+ assert.deepEqual(enrolled.find(episode=>episode.id===e.id).followupOffsets,{firstHours:24,secondDay:5});
  const captured=new Uint8Array(await (await engine.dumpDataDir()).arrayBuffer());
  const key=randomBytes(32),nonce=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key,nonce);
  cipher.setAAD(Buffer.from('SIMULACRO QX v1'));

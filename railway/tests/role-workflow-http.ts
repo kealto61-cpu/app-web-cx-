@@ -199,7 +199,8 @@ try{
  assert.equal((await request('/api/case/finish',200,{id:historic.id,destino:'ALTA',jefeTurno:chief})).estado,'ALTA');
  const look=await request('/api/tracking?code='+encodeURIComponent(historic.token),200,undefined,false);
  assert(!JSON.stringify(look).includes(document));assert(!JSON.stringify(look).includes(procedure));
- const e=(await request('/api/pasp/episodes',201,{sourceKind:'SIMULADO',simulationConfirmed:true,surgeryConfirmed:true,sourceCaseId:historic.id,surgeryDate:paspDay,documentNumber:document,patientName:name,procedure,specialty:'CIRUGÍA GENERAL',specialist:surgeon,patientStatus:'Ambulatorio'})).episode;
+ const e=(await request('/api/pasp/episodes')).episodes.find((episode:any)=>episode.sourceCaseId===historic.id);
+ assert(e,'La ficha se crea al dar el alta, sin registro manual.');
  assert.equal(e.call1.scheduledDate,'2026-10-15');
  const call={episodeId:e.id,expectedVersion:e.version,number:1,realDate:'2026-10-15',time:'09:00',realDateReason:'Ensayo ficticio de registro histórico',contactResult:'Sí',clinical:{feelsWell:'Sí',painControlled:'Sí',painScore:'2',fever:'No'},classification:'Evolución esperada',conduct:'Educación y seguimiento',extra:{identityVerified:true,authorizationConfirmed:true,respondent:'Usuario ficticio',contactMedium:'Llamada telefónica'}};
  const callFirst=(await request('/api/pasp/calls',200,call)).episode;
