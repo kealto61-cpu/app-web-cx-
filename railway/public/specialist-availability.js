@@ -3,7 +3,7 @@
  const $=id=>document.getElementById(id);
  const endpoint='/api/specialists/';
  let h,serial=0,sendSerial=0,section=null,slots=[],busy=false,badgeSequence=0,managedResult=null,calendar=null;
- let panel="requests",detailSerial=0,standaloneOpened=false;
+ let panel="requests",detailSerial=0,standaloneOpened=false,accessEpoch=0;
  const selected=new Map(),slotKey=r=>[r.date,r.start,r.end].join("|");
  const setText=(id,value)=>{$(id).textContent=value};
  const todayNow=()=>{
@@ -314,9 +314,9 @@
   if(dlg.open&&section==='manage'&&serial===opening)load();
  }
  function clear(){
-  section=null;serial++;detailSerial++;sendSerial++;badgeSequence++;busy=false;slots=[];managedResult=null;calendar=null;selected.clear();updateSelection();
+  section=null;serial++;detailSerial++;sendSerial++;badgeSequence++;accessEpoch++;busy=false;slots=[];managedResult=null;calendar=null;selected.clear();updateSelection();
   ['qxSpecAvailable','qxSpecMine','qxSpecOffers','qxSpecInbox','qxSpecProgramRows','qxSpecAssigned'].forEach(id=>{if($(id))$(id).textContent=''});
-  ['qxSpecManage','qxSpecBid','qxSpecCancel','qxSpecReturn'].forEach(id=>{if($(id)?.open)$(id).close()});
+  ['qxSpecManage','qxSpecBid','qxSpecCancel','qxSpecReturn','qxSpecEditBlock','qxSpecBlockCases'].forEach(id=>{if($(id)?.open)$(id).close()});
  }
  function mount(hooks){
   h=hooks;
@@ -462,7 +462,9 @@
   if(!dlg.open)dlg.showModal();
  }
  async function checkBlock(kind,id){
+  const epoch=accessEpoch,site=window.QxSites?.siteId?.();
   const result=await h.api((kind==='manual'?'/api/programming/':endpoint)+'block-cases?id='+encodeURIComponent(id)+(kind==='manual'?'':'&kind='+kind));
+  if(epoch!==accessEpoch||site!==window.QxSites?.siteId?.())return true;
   if(result.cases?.length){showBlockCases(result.cases);return true;}
   return false;
  }
@@ -480,6 +482,7 @@
    document.body.append(dlg);$('qxSpecCloseEditBlock').onclick=()=>dlg.close();
    const submit=async del=>{
     const item=dlg._block;if(!item||$('qxSpecSaveEditBlock').disabled)return;
+   const epoch=accessEpoch;
     const {kind,id,r}=item,start=$('qxSpecEditStart').value,end=$('qxSpecEditEnd').value,date=$('qxSpecEditDate').value,room=$('qxSpecEditRoom').value;
     if(!del&&(!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(start)||!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(end)||start>=end)){
      setText('qxSpecEditBlockStatus','Verifica el horario.');return;
@@ -491,8 +494,10 @@
      const route=kind==='approved'?endpoint+'edit-block':kind==='offer'?endpoint+'offers':'/api/programming/grid';
      const payload=kind==='manual'?del?{id,action:'delete'}:{id,date,room,start,end,specialist:r.specialist,specialistUid:r.specialistUid,specialty:r.specialty}:{id,date,room,start,end,...(kind==='offer'?{action:'edit'}:{})};
      await h.api(route,{method:'POST',body:JSON.stringify(payload)});
+     if(epoch!==accessEpoch)return;
      dlg.close();await load();void Promise.resolve(h.refreshGrid()).catch(()=>{});
     }catch(error){
+     if(epoch!==accessEpoch)return;
      setText('qxSpecEditBlockStatus',error.message);
      if(error.cases?.length)showBlockCases(error.cases);
     }finally{$('qxSpecSaveEditBlock').disabled=false;}
