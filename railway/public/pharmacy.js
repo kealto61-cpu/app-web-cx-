@@ -82,7 +82,7 @@
    }
    await window.QxProgramPrint.printReport({title,institution:$('programInstitutionName')?.textContent||'',color:'#293b55',paper:'letter',orientation:'portrait',meta:'Solicitud #'+row.id,date:time(row.createdAt),confidential:true,
     intro:[...(row.batchId?['Lote: '+row.batchId]:[]),'Caso: '+label(row.caseId),'Procedimiento: '+label(row.procedure),'Bandeja: '+label(names[row.category]),...scheduleLines(row)],
-    head:['Tipo','Requerimiento','Especificación','Cantidad','Unidad'],sections:[{name:'Requerimientos asociados',rows:(row.items||[]).map(i=>[i.type,i.description,i.specification,i.quantity,i.unit])}],
+    head:['Tipo','Requerimiento','Cantidad'],sections:[{name:'Requerimientos asociados',rows:(row.items||[]).map(i=>[i.type,i.description,i.type==='Equipo'?'':i.quantity])}],
     emptyMessage:'No hay líneas de requerimientos.',notes,signatures:confirmations});
   }catch(error){if(guard(token))$('qxPharmacyStatus').textContent=error.message}
   finally{button.disabled=false}

@@ -403,11 +403,13 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   if(req.method!=='POST')return json({error:'Método no permitido.'},405);
   const b=await body(req),id=bounded(b?.id,128),version=b?.expectedVersion;
   if(!id||!Number.isSafeInteger(version)||version<0||!Array.isArray(b.items)||b.items.length>30)return json({error:'Revise el caso y registre máximo 30 requerimientos.'},400);
-  const items=b.items.map((r:any)=>({
-   type:bounded(r?.type,30),description:bounded(r?.description,180),specification:bounded(r?.specification,220),
-   quantity:Number(r?.quantity),unit:bounded(r?.unit,30),destination:bounded(r?.destination,40)
-  }));
-  if(items.some((r:any)=>!['Instrumental','Material','Insumo','Medicamento','Soporte'].includes(r.type)||!r.description||!r.unit||!['Farmacia','Compras','Central de Esterilización'].includes(r.destination)||!Number.isFinite(r.quantity)||r.quantity<=0||r.quantity>100000))return json({error:'Complete tipo, descripción, cantidad, unidad y destino en cada fila.'},400);
+  const items=b.items.map((r:any)=>{
+   const type=bounded(r?.type,30),equipment=type==='Equipo';
+   return {type,description:bounded(r?.description,180),specification:equipment?'':bounded(r?.specification,220),
+    quantity:equipment?'':Number(r?.quantity),unit:equipment?'':bounded(r?.unit,30)||'unidad',
+    destination:bounded(r?.destination,40)||(equipment?'Central de Esterilización':'')};
+  });
+  if(items.some((r:any)=>!['Equipo','Instrumental','Material','Insumo','Medicamento','Soporte'].includes(r.type)||!r.description||!['Farmacia','Compras','Central de Esterilización'].includes(r.destination)||(r.type!=='Equipo'&&(!Number.isFinite(r.quantity)||r.quantity<=0||r.quantity>100000))))return json({error:'Complete el nombre y el destino. Materiales, insumos y medicamentos requieren cantidad.',},400);
   const result:any=await sql.begin(async(tx:any)=>{
    // Lock the referenced case so two edits, or an edit and a withdrawal, serialize.
    const c=await tx.unsafe('select case_id from qx_cases where case_id=$1 for update',[id]);

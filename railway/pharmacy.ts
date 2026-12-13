@@ -47,11 +47,12 @@ export function splitPharmacyRequest(items:unknown){
   else if(row?.destination==='Farmacia'){
     if(row.type==='Medicamento')category='MEDICAMENTOS';
     else if(row.type==='Insumo')category='INSUMOS';
-    else if(['Material','Instrumental','Soporte'].includes(row.type))category='MATERIALES';
+    else if(['Material','Instrumental','Equipo','Soporte'].includes(row.type))category='MATERIALES';
   }
   if(!category)continue;
-  const item={type:labelText(row.type,30),description:labelText(row.description),specification:labelText(row.specification,220),quantity:Number(row.quantity),unit:labelText(row.unit,30)};
-  if(!item.description||!item.unit||!Number.isFinite(item.quantity)||item.quantity<=0||item.quantity>100000)continue;
+  const equipment=row.type==='Equipo';
+  const item={type:labelText(row.type,30),description:labelText(row.description),specification:labelText(row.specification,220),quantity:equipment?'':Number(row.quantity),unit:equipment?'':labelText(row.unit,30)};
+  if(!item.description||(!equipment&&(!item.unit||!Number.isFinite(item.quantity)||Number(item.quantity)<=0||Number(item.quantity)>100000)))continue;
   if(!groups.has(category))groups.set(category,[]);
   groups.get(category)!.push(item);
  }
@@ -189,21 +190,26 @@ export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasP
   }
   if(method!=='POST')return json({error:'Método no permitido.'},405);
   const b=await body(req),id=labelText(b.id,128),version=b.version,category=b.category;
-  if(category!==undefined&&!['COMPRAS','CENTRAL','INSUMOS'].includes(category))return json({error:'Selecciona compra, instrumental o insumos.'},400);
+  if(category!==undefined&&!['COMPRAS','CENTRAL','INSUMOS'].includes(category))return json({error:'Selecciona compra, equipos o insumos.'},400);
   if(!id||!Number.isSafeInteger(version)||version<1)return json({error:'Guarde los requerimientos antes de enviar.'},400);
   const result=await sql.begin(async(tx:any)=>{
    const cases=await tx.unsafe('select surgery_date,payload from qx_cases where case_id=$1 for update',[id]);
    if(!cases.length)return {error:'Caso no encontrado.',status:404};
-   if(!isProgramDay(cases[0].surgery_date)||cases[0].payload?.['ESTADO ACTUAL']==='CANCELADO')return {error:'El caso debe estar programado y no cancelado.',status:409};
+   if(!isProgramDay(cases[0].surgery_date))return {error:'Programa el caso para poder enviar la solicitud.',status:409};
+   if(cases[0].payload?.['ESTADO ACTUAL']==='CANCELADO')return {error:'No se pueden enviar requerimientos de un caso cancelado.',status:409};
    const [record]=await tx.unsafe('select version,items from qx_program_material_request where case_id=$1',[id]);
    if(record?.version!==version)return {error:'Los requerimientos cambiaron. Vuelva a abrir el caso.',status:409};
    const allGroups=splitPharmacyRequest(record.items);
    const groups=category===undefined?allGroups:new Map<Category,any[]>();
+   if(category===undefined){
+    const central=logisticsItemsForCentral(cases[0].payload,record.items);
+    if(central.length)groups.set('CENTRAL',central);
+   }
    if(category!==undefined){
     const items=category==='CENTRAL'?logisticsItemsForCentral(cases[0].payload,record.items):allGroups.get(category)||[];
     if(items.length)groups.set(category,items);
    }
-   if(!groups.size)return {error:category===undefined?'No hay líneas con destino Farmacia o Compras.':'No hay requerimientos registrados para este destino.',status:400};
+   if(!groups.size)return {error:category===undefined?'Agrega un requerimiento antes de enviar.':category==='CENTRAL'?'Agrega un equipo con destino Central de Esterilización.':'Agrega un requerimiento para el destino seleccionado.',status:400};
    const signature=await signatureRef(tx,s.uid,signatureTable);
    if(!signature)return {error:signatureNeeded,status:409};
    const sent:Category[]=[],batch=freshBatch(),schedule=logisticsSnapshot(cases[0].payload);

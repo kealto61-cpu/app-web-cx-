@@ -3,7 +3,7 @@
  let api,alert,open,close,format,canEdit,record,epoch=0,selectedCase='',sendPicker;
  const options={
   COMPRAS:{title:'Solicitud de compra',destination:'Compras',type:'Insumo'},
-  CENTRAL:{title:'Solicitud de instrumental',destination:'Central de Esterilización',type:'Instrumental'},
+  CENTRAL:{title:'Solicitud de equipos',destination:'Central de Esterilización',type:'Equipo'},
   INSUMOS:{title:'Solicitud de insumos',destination:'Farmacia',type:'Insumo'}
  };
  function chooseDelivery(id,caseRow){
@@ -47,12 +47,24 @@
    if(name==='quantity'){el.type='number';el.min='0.01';el.max='100000';el.step='any'}
    el.value=item[name]??values?.[0]??'';wrap.append(el);row.append(wrap);
   }
-  input('type','Tipo',['Instrumental','Material','Insumo','Medicamento','Soporte']);
-  input('description','Descripción',null,180);
-  input('specification','Especificación o referencia',null,220);
+  const types=['Equipo','Material','Insumo','Medicamento','Soporte'];
+  if(item.type==='Instrumental')types.push('Instrumental');
+  input('type','Tipo',types);
+  input('description','Nombre del requerimiento',null,180);
   input('quantity','Cantidad');
-  input('unit','Unidad',null,30);
   input('destination','Destino',['Farmacia','Compras','Central de Esterilización']);
+  row.legacy={unit:item.unit||'unidad',specification:item.specification||''};
+  const field=name=>row.querySelector('[data-material="'+name+'"]');
+  const hasNoQuantity=()=>field('type').value==='Equipo';
+  function updateQuantity(){
+   const equipment=hasNoQuantity(),quantity=field('quantity');
+   quantity.closest('label').classList.toggle('hidden',equipment);
+   quantity.disabled=equipment;
+   if(!equipment&&!quantity.value)quantity.value='1';
+  }
+  field('type').onchange=()=>{if(hasNoQuantity())field('destination').value=options.CENTRAL.destination;updateQuantity()};
+  if(!item.destination&&hasNoQuantity())field('destination').value=options.CENTRAL.destination;
+  updateQuantity();
   const remove=node('button','Quitar línea');remove.type='button';remove.className='btn soft sm';remove.onclick=()=>row.remove();row.append(remove);
   if(!canEdit())row.disabled=true;
   rows.append(row);
@@ -60,7 +72,7 @@
  async function edit(id,caseRow,category){
   const n=++epoch;record=null;
   const destination=options[category];
-  $('materialItems').replaceChildren();$('materialCase').textContent=(destination?destination.title+' · ':'')+(caseRow?.procedimiento||'Caso quirúrgico');
+  $('materialItems').replaceChildren();$('materialCase').textContent=[destination?.title,caseRow?.procedimiento||'Caso quirúrgico',caseRow?.fecha||'Sin fecha programada',caseRow?.qno].filter(Boolean).join(' · ');
   $('materialSendPharmacy').textContent=destination?'Firmar y enviar a '+destination.destination:'Firmar y enviar';
   $('materialSave').hidden=!canEdit();$('materialSendPharmacy').hidden=!canEdit();$('materialSendPharmacy').disabled=true;$('materialAdd').hidden=!canEdit();
   $('materialSave').disabled=true;$('materialAdd').disabled=true;$('materialState').textContent='Cargando…';
@@ -68,16 +80,28 @@
   try{
    const r=await api('/api/programming/materials?id='+encodeURIComponent(id));
    if(n!==epoch||!$('programMaterialModal').classList.contains('show'))return;
-   record={id,version:r.version,date:caseRow?.fecha,caseRow,items:r.items,category};$('materialState').textContent=r.items.length?'':'No hay requerimientos registrados.';
+   record={id,version:r.version,date:caseRow?.fecha,caseRow,items:r.items,category};$('materialState').textContent=!record.date?'Puedes guardar los requerimientos. Programa el caso para enviarlos.':r.items.length?'':'Agrega un requerimiento.';
    r.items.forEach(addItem);
    if(destination&&!r.items.some(x=>x.destination===destination.destination&&(category!=='INSUMOS'||x.type==='Insumo'))&&!(category==='CENTRAL'&&(caseRow.instrumental||caseRow.equipos)))
     addItem({type:destination.type,destination:destination.destination,quantity:1,unit:'unidad'});
   }catch(e){if(n===epoch)$('materialState').textContent=e.message}
-  finally{if(n===epoch){$('materialSave').disabled=!record;$('materialSendPharmacy').disabled=!record;$('materialAdd').disabled=!record}}
+  finally{if(n===epoch){$('materialSave').disabled=!record;$('materialSendPharmacy').disabled=!record||!record.date;$('materialAdd').disabled=!record}}
  }
  async function save(send=false){
   if(!record||!canEdit())return;
-  const source=record,items=[...$('materialItems').children].map(row=>Object.fromEntries([...row.querySelectorAll('[data-material]')].map(el=>[el.dataset.material,el.value])));
+  const source=record,items=[...$('materialItems').children].map(row=>{
+   const fields=Object.fromEntries([...row.querySelectorAll('[data-material]:not(:disabled)')].map(el=>[el.dataset.material,el.value]));
+   if(fields.type==='Equipo')return fields;
+   return {...fields,...row.legacy};
+  });
+  if(send){
+   if(!source.date)throw Error('Programa el caso para poder enviar la solicitud.');
+   const chosen=options[source.category];
+   const caseEquipment=Boolean(String(source.caseRow?.equipos||'').trim()||String(source.caseRow?.instrumental||'').trim());
+   if(chosen&&!items.some(x=>x.description?.trim()&&x.destination===chosen.destination&&(source.category!=='INSUMOS'||x.type==='Insumo'))&&!(source.category==='CENTRAL'&&caseEquipment))
+    throw Error(source.category==='CENTRAL'?'Agrega un equipo con destino Central de Esterilización.':source.category==='INSUMOS'?'Agrega un insumo con destino Farmacia.':'Agrega un requerimiento con destino Compras.');
+   if(!chosen&&!caseEquipment&&!items.some(x=>x.description?.trim()))throw Error('Agrega al menos un requerimiento antes de enviar.');
+  }
   const r=await post('materials',{id:source.id,expectedVersion:source.version,items});
   if(record!==source)return;
   record.version=r.version;record.items=r.items;
@@ -95,8 +119,8 @@
    code:(isPurchase?f.purchaseCode:f.materialsCode)||'',version:(isPurchase?f.purchaseVersion:f.materialsVersion)||'',
    date:data.date,meta:'Destino: '+destination+' · '+data.items.length+' requerimientos',paper:f.paper||'letter',orientation:'landscape',color:f.color,
    issueLabel:isPurchase?'Solicitud interna · Pendiente de aprobación':'Lista para gestión de disponibilidad',confidential:false,
-   head:['Caso interno','Quirófano','CUPS','Tipo','Descripción','Especificación','Cantidad','Unidad'],
-   sections:[{name:'Elementos solicitados',rows:data.items.map(x=>[x.caseId,x.qno,x.cups,x.type,x.description,x.specification,x.quantity,x.unit])}],
+   head:['Caso interno','Quirófano','CUPS','Tipo','Descripción','Cantidad'],
+   sections:[{name:'Elementos solicitados',rows:data.items.map(x=>[x.caseId,x.qno,x.cups,x.type,x.description,x.type==='Equipo'?'':x.quantity])}],
    notes:isPurchase?['Prioridad: _________________________     Fecha requerida: _________________________',
      'Proveedor / cotización: _______________________     Costo estimado: _______________________',
      'Justificación: __________________________________________________________________________',
@@ -131,7 +155,7 @@
  }
  function approvedSupply(record,f){
   const c=record.caseRow||{},fmtDay=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')?v.split('-').reverse().join('/'):v;
-  const detail=(record.items||[]).map((x,i)=>[i+1,x.type,x.description,x.specification,x.quantity,x.unit,x.provider||'']);
+  const detail=(record.items||[]).map((x,i)=>[i+1,x.type,x.description,x.type==='Equipo'?'':x.specification,x.type==='Equipo'?'':x.quantity,x.type==='Equipo'?'':x.unit,x.provider||'']);
   while(detail.length<7)detail.push([detail.length+1,'','','','','','']);
   return {layout:'supply-form',title:'Solicitud de compra, insumos y materiales',code:'FR-CE-001',
    version:'02',publishedDate:fmtDay(f.materialsPublishedDate)||'',institution:f.institution||'',paper:'letter',orientation:'portrait',color:f.color,
@@ -156,16 +180,16 @@
    return;
   }
   if(!window.confirm('El formato contiene datos del paciente. Úselo solo dentro de la institución. ¿Continuar?'))return;
-  const items=(record.items||[]).filter(x=>['Instrumental','Soporte'].includes(x.type));
-  const blank='________________',line=(v)=>String(v??'').trim()||blank,qty=x=>x.quantity+' '+x.unit;
-  const model={title:'Solicitud de instrumental y soportes especiales',institution:f.institution||'',
+  const items=(record.items||[]).filter(x=>['Equipo','Instrumental','Soporte'].includes(x.type));
+  const blank='________________',line=(v)=>String(v??'').trim()||blank,qty=x=>x.type==='Equipo'?'':x.quantity+' '+x.unit;
+  const model={title:'Solicitud de equipos y soportes especiales',institution:f.institution||'',
    code:'',version:'',date:c.fecha,meta:'Caso interno: '+record.id,issueLabel:'Uso interno · No enviar a proveedores',paper:'letter',orientation:'portrait',color:f.color,confidential:true,
    intro:['Paciente: '+line(c.paciente)+' · Documento: '+line(c.documento),
     'Historia clínica: '+blank,'Fecha y hora de cirugía: '+line(c.fecha)+' · '+line(c.hora),
     'Especialidad: '+line(c.especialidad)+' · Cirujano: '+line(c.especialista)+' · Sala: '+line(c.qno),
     'Procedimiento: '+line(c.procedimiento)],
-   head:['Cantidad','Instrumental o soporte','Caja / referencia','Observaciones'],
-   sections:[{name:'Instrumental y soportes solicitados',rows:items.length?items.map(x=>[qty(x),x.description,x.specification,'']):[['','','',''],['','','',''],['','','','']]}],
+   head:['Equipo o soporte','Cantidad','Observaciones'],
+   sections:[{name:'Equipos y soportes solicitados',rows:items.length?items.map(x=>[x.description,qty(x),'']):[['','',''],['','',''],['','','']]}],
    notes:['Soportes: □ VAC  □ Torre especial  □ Microscopio  □ Motor  □ Arco en C  □ Navegación  □ Otro',
       'Justificación del soporte: __________________________________________________________',
       'Central de Esterilización: □ Disponible  □ Solicitud enviada a Compras     Fecha y firma: ____________________',
@@ -177,10 +201,13 @@
  }
  function mount(o){
   ({api,alert,open,close,format,canEdit}=o);
-  $('materialAdd').onclick=()=>addItem();
+  $('materialAdd').onclick=()=>{const preset=options[record?.category];addItem(preset?{type:preset.type,destination:preset.destination}:{type:'Insumo',destination:'Farmacia'});};
   $('materialSave').onclick=e=>on(e.currentTarget,save);
   buildSendPicker();
-  $('materialSendPharmacy').onclick=e=>on(e.currentTarget,()=>save(true));
+  $('materialSendPharmacy').onclick=e=>on(e.currentTarget,async()=>{
+   const current=record,status=$('materialState');status.textContent='Enviando…';
+   try{await save(true)}catch(error){if(record===current)status.textContent=error.message||'No se pudo enviar la solicitud.';}
+  });
   $('materialFormA').onclick=()=>internalForm('insumos');$('materialFormB').onclick=()=>internalForm('instrumental');
   const showReport=(day,caseId='')=>{
    selectedCase=caseId;

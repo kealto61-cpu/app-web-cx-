@@ -54,6 +54,28 @@ try{
  }
  const publish=await go('/api/programming/publication?date='+r.body.summary.published);
  assert.equal(publish.body.publication.rows.length,6);assert.equal(new Set(publish.body.publication.rows.map(x=>x.qno)).size,3);
+ const program=r.body.access.find(x=>x.role==='programacion');
+ assert.equal((await go('/api/login',{user:program.user,pin:program.pin},'programacion')).status,200);
+ const nextCase=publish.body.publication.rows.at(-1).id;
+ const requirements=await go('/api/programming/materials?id='+encodeURIComponent(nextCase),undefined,'programacion');
+ assert.equal(requirements.status,200);
+ const eq=[{type:'Equipo',description:'Torre de video ficticia'},{type:'Equipo',description:'LigaSure ficticio'}];
+ const save=await go('/api/programming/materials',{id:nextCase,expectedVersion:requirements.body.version,items:eq},'programacion');
+ assert.equal(save.status,200,JSON.stringify(save.body));
+ assert.deepEqual(save.body.items.map(x=>[x.destination,x.quantity,x.unit]),[['Central de Esterilización','',''],['Central de Esterilización','','']]);
+ const send=await go('/api/pharmacy/send',{id:nextCase,version:save.body.version},'programacion');
+ assert.equal(send.status,200,JSON.stringify(send.body));assert.deepEqual(send.body.sent,['CENTRAL']);
+ const inbox=await go('/api/pharmacy/inbox?category=CENTRAL',undefined,'central');
+ assert.deepEqual(inbox.body.rows.find(x=>x.caseId===nextCase).items.map(x=>x.description),eq.map(x=>x.description));
+ assert.deepEqual((await go('/api/pharmacy/send',{id:nextCase,version:save.body.version,category:'CENTRAL'},'programacion')).body.sent,[]);
+ assert.equal((await go('/api/pharmacy/inbox?category=CENTRAL',undefined,'farmacia')).status,403);
+ const {body:pendingFixture}=await go('/api/patient',{pending:true,documento:'FICT-TORRE-PENDIENTE',paciente:'Caso ficticio pendiente',procedimiento:'Procedimiento de prueba',cups:'123456'},'programacion');
+ const draft=await go('/api/programming/materials',{id:pendingFixture.case.id,expectedVersion:0,items:eq},'programacion');
+ assert.equal(draft.status,200);
+ const blocked=await go('/api/pharmacy/send',{id:pendingFixture.case.id,version:draft.body.version,category:'CENTRAL'},'programacion');
+ assert.equal(blocked.status,409);assert.match(blocked.body.error,/Programa el caso/);
+
+
  const nurse=r.body.access.find(x=>x.role==='enfermeria');
  const users=(await go('/api/users')).body.rows;
  for(const [account,lastFour] of [[old,'9104'],[nurse,'9101']]){
