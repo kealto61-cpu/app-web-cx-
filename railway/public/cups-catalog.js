@@ -94,7 +94,7 @@
   });
  }
  function installCatalog(){
-  const spot=$('newPatient');if(!spot||$('qxCupsRegister'))return;
+  const spot=$('programRegistryBtn');if(!spot||$('qxCupsRegister'))return;
   const button=newEl('button','Registro de CUPS',{type:'button',id:'qxCupsRegister',className:'btn soft',hidden:true});
   button.setAttribute('data-program-edit','');spot.after(button);
   dlg=newEl('dialog','',{id:'qxCupsDialog',className:'panel'});dlg.setAttribute('aria-labelledby','qxCupsTitle');

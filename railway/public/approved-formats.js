@@ -21,10 +21,10 @@
    if(!map.has(key))map.set(key,[]);
    map.get(key).push(r);
   }
-  return {layout:'approved-program',title:'Programa quirúrgico del día: '+when(date),code:format.code||'FR-CE-002',version:format.version||'05',publishedDate:when(format.publishedDate),date:when(date),issueLabel:[format.site&&'Sede: '+format.site,format.issueLabel].filter(Boolean).join(' · '),institution:format.institution,orientation:'landscape',paper:'letter',confidential:true,head:['N.º','Ingreso / inicio','Nombre del paciente','CUPS','Procedimiento / lateralidad','Anest.','Horas'],sections:[...map].map(([name,list])=>({name,patients:list.map((r,i)=>({
-   first:[i+1,join((r.horaIngreso||'')+(r.horaIngreso&&r.horaIngresoFecha&&r.horaIngresoFecha<r.fecha?' (día anterior)':''),r.hora),r.paciente,r.cups,join(r.procedimiento,r.lateralidad),anesthesia(r.anestesia),hours(r.tiempoQx)],
+  return {layout:'approved-program',title:'Programa quirúrgico del día: '+when(date),code:format.code||'FR-CE-002',version:format.version||'05',publishedDate:when(format.publishedDate),date:when(date),issueLabel:[format.site&&'Sede: '+format.site,format.issueLabel].filter(Boolean).join(' · '),institution:format.institution,orientation:'landscape',paper:'letter',confidential:true,head:['N.º','Hora de cirugía','Nombre del paciente','CUPS','Procedimiento / lateralidad','Anest.','Horas'],sections:[...map].map(([name,list])=>({name,patients:list.map((r,i)=>({
+   first:[i+1,r.hora,r.paciente,r.cups,join(r.procedimiento,r.lateralidad),anesthesia(r.anestesia),hours(r.tiempoQx)],
    extra:(Array.isArray(r.procedimientosAdicionales)?r.procedimientosAdicionales:[]).map(p=>[p.cups,join(p.procedimiento,p.lateralidad)]),
-   info:[['Edad',r.edad],['Cédula',r.documento],['Contacto',r.telefono],['Especialidad / cirujano',join(r.especialidad,r.especialista)],['Anestesiólogo',r.anestesiologo],['Asegurador',r.asegurador],['Estado',r.estado]],
+   info:[['Edad',r.edad],['Cédula',r.documento],['Contacto',r.telefono],['Especialidad / cirujano',join(r.especialidad,r.especialista)],['Asegurador',r.asegurador]],
    requirements:[['Instrumental',join(r.instrumental,r.casaComercial)],['Insumos',r.insumos],['Equipos',r.equipos]],
    observations:r.observaciones
   }))}))};

@@ -778,7 +778,7 @@ header .logo{
 
 <div class="program-tools">
 <button class="btn soft" id="programPublish" data-program-edit>Publicar programa</button>
-<button class="btn" id="newPatient">Agregar paciente</button>
+
 <details class="program-menu" id="programPrintMenu"><summary class="btn soft">Imprimir ▾</summary><div class="program-menu-box"><div id="programmingPrintControls"></div></div></details>
 <details class="program-menu" id="programToolsMenu"><summary class="btn soft">Más ▾</summary><div class="program-menu-box">
 <a class="btn soft" id="programRegistryBtn" data-program-edit href="/?view=programacion&amp;registro=1" target="_blank" rel="noopener noreferrer">Base de pacientes</a>
@@ -834,23 +834,26 @@ header .logo{
  <p id="qxSpecBidStatus" role="status"></p>
 </dialog>
 <dialog id="qxSpecManage" class="panel qx-specialist-dialog" aria-labelledby="qxSpecManageTitle">
- <div class="qx-spec-heading"><h2 id="qxSpecManageTitle">Solicitudes de especialistas</h2><button type="button" class="btn soft sm" data-qx-specialist-dismiss="qxSpecManage">Cerrar</button></div>
+ <div class="qx-spec-heading"><h2 id="qxSpecManageTitle">Malla de solicitudes de especialistas</h2><button type="button" class="btn soft sm" data-qx-specialist-dismiss="qxSpecManage">Cerrar</button></div>
  <div class="qx-specialist-toolbar"><label>Mes <input type="month" id="qxSpecManageMonth"></label><button type="button" class="btn soft sm" id="qxSpecManageRefresh">Actualizar</button></div>
  <p id="qxSpecManageStatus" role="status"></p>
  <section class="qx-specialist-pane" id="qxSpecManageCalendarPane"><h3>Malla de solicitudes</h3>
-  <div class="qx-spec-inbox-layout"><div id="qxSpecManageGrid"></div><div id="qxSpecManageDay" aria-label="Solicitudes del día"></div></div>
+  <div id="qxSpecManageGrid" class="qx-spec-request-scroll" tabindex="0" aria-label="Malla mensual"></div>
  </section>
+
+ <details class="qx-specialist-pane qx-spec-offer-settings"><summary>Habilitar cupos de quirófano</summary>
+  <form id="qxSpecOfferForm" class="qx-specialist-toolbar">
+   <label>Periodo <select id="qxSpecOfferMode"><option value="month">Todo el mes</option><option value="day">Una fecha</option></select></label>
+   <label id="qxSpecOfferDateField" hidden>Fecha <input type="date" id="qxSpecOfferDate" disabled></label>
+   <label>Quirófano <select id="qxSpecOfferRoom" required></select></label>
+   <label>Desde <input type="text" data-qx-clock inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Hora de 00:00 a 23:59" id="qxSpecOfferStart" value="07:00" required></label><label>Hasta <input type="text" data-qx-clock inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Hora de 00:00 a 23:59" id="qxSpecOfferEnd" value="19:00" required></label>
+   <fieldset id="qxSpecOfferWeekdays" class="qx-spec-offer-weekdays"><legend>Días de la semana</legend><label><input type="checkbox" value="1" checked> Lun</label><label><input type="checkbox" value="2" checked> Mar</label><label><input type="checkbox" value="3" checked> Mié</label><label><input type="checkbox" value="4" checked> Jue</label><label><input type="checkbox" value="5" checked> Vie</label><label><input type="checkbox" value="6" > Sáb</label><label><input type="checkbox" value="7" > Dom</label></fieldset>
+   <button type="submit" class="btn" id="qxSpecOpenOffer">Habilitar mes</button>
+  </form><p id="qxSpecOfferResult" role="status"></p>
+  <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Quirófano</th><th>Horario</th><th>Acción</th></tr></thead><tbody id="qxSpecOffers"></tbody></table></div>
+ </details>
  <section class="qx-specialist-pane" id="qxSpecManageListPane"><h3 id="qxSpecManageListTitle">Cancelaciones</h3>
   <div class="table-wrap"><table><thead><tr><th>Especialista</th><th>Fecha y horario</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="qxSpecInbox"></tbody></table></div>
- </section>
- <section class="qx-specialist-pane"><h3>Franjas para postularse</h3>
-  <form id="qxSpecOfferForm" class="qx-specialist-toolbar">
-   <label>Fecha <input type="date" id="qxSpecOfferDate" required></label><label>Quirófano <select id="qxSpecOfferRoom" required></select></label>
-   <label>Desde <input type="text" data-qx-clock inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Hora de 00:00 a 23:59" id="qxSpecOfferStart" value="07:00" required></label><label>Hasta <input type="text" data-qx-clock inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Hora de 00:00 a 23:59" id="qxSpecOfferEnd" value="13:00" required></label>
-   <label class="qx-spec-repeat"><input type="checkbox" id="qxSpecOfferRepeat"> Repetir semanalmente este mes</label>
-   <button type="submit" class="btn" id="qxSpecOpenOffer">Abrir franja</button>
-  </form>
-  <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Quirófano</th><th>Horario</th><th>Acción</th></tr></thead><tbody id="qxSpecOffers"></tbody></table></div>
  </section>
 </dialog>
 <section class="view" id="view-farmacia">
@@ -1079,7 +1082,7 @@ header .logo{
 <div class="modal" id="resetPinModal"><div class="modal-card" style="max-width:520px"><div class="modal-head"><div><span class="kicker">USUARIOS</span><h3>Reiniciar PIN</h3></div><button class="btn soft sm" data-close="resetPinModal">Cerrar</button></div><input id="rpUserId" type="hidden"><div class="field"><label>Usuario</label><input id="rpUserName" disabled></div><div id="rpAutoField" class="qx-pin-mode hidden"><label for="rpAuto"><input type="checkbox" id="rpAuto" aria-describedby="rpAutoHint"><span>Generar acceso temporal</span></label><small id="rpAutoHint">La persona entra con la contraseña temporal y la cambia enseguida.</small></div><div class="field"><label for="rpPin">Nuevo PIN</label><input id="rpPin" type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="64" aria-describedby="rpManualHint"><small id="rpManualHint">Mínimo 6 caracteres. Admite letras, números y símbolos.</small></div><div class="field qx-pin-force"><label for="rpForce"><input id="rpForce" type="checkbox" checked> Exigir cambio de PIN al próximo ingreso</label></div><div class="modal-actions"><button class="btn soft" data-close="resetPinModal">Cancelar</button><button class="btn" id="saveResetPinBtn">Guardar nuevo PIN</button></div></div></div>
 <div class="modal" id="roleModal"><div class="modal-card" style="max-width:900px"><div class="modal-head"><div><span class="kicker">ROLES Y PERMISOS</span><h3 id="roleModalTitle">Nuevo rol</h3></div><button class="btn soft sm" data-close="roleModal">Cerrar</button></div><input id="roleEditingId" type="hidden"><div class="formgrid"><div class="field"><label>Código del rol *</label><input id="roleId" placeholder="Ej. AUDITOR"></div><div class="field"><label>Nombre *</label><input id="roleName" placeholder="Ej. Auditor clínico"></div><div class="field"><label>Estado</label><select id="roleState"><option>ACTIVO</option><option>INACTIVO</option></select></div><div class="field" id="moveSiteField"><label for="moveSite">Sede destino</label><select id="moveSite"></select></div><div class="field span2" id="moveSiteReasonField" hidden><label for="moveSiteReason">Motivo del traslado</label><input id="moveSiteReason" maxlength="250"></div><div class="field span4"><label>Descripción</label><textarea id="roleDescription"></textarea></div></div><div class="ops-flow-title">Permisos del rol <button type="button" class="btn soft sm" id="qxPresetFlow">Plantilla operativa</button></div><div id="rolePermissions" class="permissions-grid"></div><div class="notice" id="roleProtectionNote" style="margin-top:10px">Los cambios de permisos quedan auditados. El rol SUPERADMIN conserva siempre acceso total.</div><div class="modal-actions"><button class="btn soft" data-close="roleModal">Cancelar</button><button class="btn" id="saveRoleBtn">Guardar rol</button></div></div></div>
 <div class="modal" id="programPatientModal"><div class="modal-card">
-<div class="modal-head"><div><span class="kicker">PROGRAMACIÓN</span><h2>Base de pacientes</h2></div><a class="btn soft sm" id="registryBack" href="/?view=programacion">Volver a la agenda</a></div>
+<div class="modal-head"><div><span class="kicker">PROGRAMACIÓN</span><h2>Base de pacientes</h2></div><div class="program-tabbar"><button type="button" class="btn" id="newPatient">Agregar paciente</button><a class="btn soft sm" id="registryBack" href="/?view=programacion">Volver a la agenda</a></div></div>
 <section id="programPending" aria-labelledby="programPendingTitle"><h3 id="programPendingTitle">Pacientes de la sede</h3>
 <form id="pendingSearch" class="program-tabbar">
 <input id="pendingProcedure" type="search" placeholder="Nombre, documento o procedimiento" aria-label="Buscar paciente, documento o procedimiento">
@@ -1133,9 +1136,9 @@ header .logo{
 
 <div class="field span2"><span>CUPS adicionales</span><div id="fProcedimientosAdicionales"></div><button type="button" class="btn soft sm" id="fAddProcedimiento">Agregar procedimiento</button></div>
 <div class="field"><label>Especialidad</label><input id="fEsp"></div><div class="field"><label>Especialista</label><input id="fMed"></div>
-<div class="field"><label>Tipo atención</label><select id="fTipo"><option value=""></option><option>AMBULATORIO</option><option>HOSPITALIZADO</option></select></div><div class="field"><label>Cama / ubicación</label><input id="fCama"></div><div class="field"><label>Fecha cita POP</label><input id="fFechaCitaPop" type="date"></div><div class="field"><label>Hora cita POP</label><input id="fHoraCitaPop" type="text" data-qx-clock inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Hora de 00:00 a 23:59"></div><div class="field"><label>UVR</label><input id="fUvr"></div><div class="field span2"><span>Duración de la cirugía *</span><div class="qx-case-duration"><label for="fDurationHours">Horas <input id="fDurationHours" type="number" min="0" max="24" step="1" inputmode="numeric"></label><label for="fDurationMinutes">Minutos <input id="fDurationMinutes" type="number" min="0" max="59" step="1" inputmode="numeric"></label></div><input id="fTiempo" type="hidden"></div>
+<div class="field"><label>Tipo atención</label><select id="fTipo"><option value=""></option><option>AMBULATORIO</option><option>HOSPITALIZADO</option></select></div><div class="field"><label>Cama / ubicación</label><input id="fCama"></div><div class="field"><label>Fecha cita POP</label><input id="fFechaCitaPop" type="date"></div><div class="field"><label>Hora cita POP</label><input id="fHoraCitaPop" type="text" data-qx-clock inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Hora de 00:00 a 23:59"></div><div class="field"><label for="fAyudante">Ayudante quirúrgico</label><select id="fAyudante"><option value="">Selecciona</option><option value="Sí">Sí</option><option value="No">No</option></select></div><div class="field span2"><span>Duración de la cirugía *</span><div class="qx-case-duration"><label for="fDurationHours">Horas <input id="fDurationHours" type="number" min="0" max="24" step="1" inputmode="numeric"></label><label for="fDurationMinutes">Minutos <input id="fDurationMinutes" type="number" min="0" max="59" step="1" inputmode="numeric"></label></div><input id="fTiempo" type="hidden"></div>
 <div class="field span4"><span>Requerimientos</span><div id="fCaseRequirements"></div><button type="button" class="btn soft sm" id="fAddRequirement">Agregar requerimiento</button><p id="fRequirementStatus" role="status"></p></div>
-<div class="field span2"><label for="fAyudante">Ayudante quirúrgico</label><input id="fAyudante" maxlength="300"></div><div class="field span2"><label>Observaciones</label><textarea id="fObs"></textarea></div><div class="field span4"><label>Archivos / soportes del paciente</label><input id="patientFiles" type="file" multiple><div class="notice" id="patientFilesStatus" style="margin:6px 0 0">Puede adjuntar cualquier tipo de archivo. Los archivos se asocian al caso y no se ejecutan dentro de la aplicación.</div></div></div><div class="modal-actions"><button class="btn soft" data-close="patientModal">Cancelar</button><button class="btn" id="savePatient">Guardar paciente</button></div></div></div>
+<div class="field span4 qx-patient-notes"><label for="fObs">Observaciones</label><textarea id="fObs" rows="3"></textarea></div><div class="field span4"><label>Archivos / soportes del paciente</label><input id="patientFiles" type="file" multiple><div class="notice" id="patientFilesStatus" style="margin:6px 0 0">Puede adjuntar cualquier tipo de archivo. Los archivos se asocian al caso y no se ejecutan dentro de la aplicación.</div></div></div><div class="modal-actions"><button class="btn soft" data-close="patientModal">Cancelar</button><button class="btn" id="savePatient">Guardar paciente</button></div></div></div>
 <dialog id="qxAccountDialog" class="panel" aria-labelledby="qxAccountTitle" style="width:min(92vw,530px);max-height:85vh;overflow:auto">
 <div class="modal-head"><h2 id="qxAccountTitle">Seguridad</h2><button type="button" class="btn soft" id="qxAccountClose">Cerrar</button></div>
 <form id="qxAccountForm"><div id="qxAccountFields"></div><button type="submit" class="btn" id="qxAccountSend" hidden>Continuar</button></form>
@@ -1954,10 +1957,21 @@ async function savePatient(){
   const editingId=state.editPatientId,key=editingId||'new-patient';if(isPatientBusy(key))return;
   let requirementFields,minutes;
   const pendingEntry=!editingId&&Boolean(window.QxCups?.intakeActive());
-  try{requirementFields=QxApprovedFormats.patientRequirements();minutes=QxApprovedFormats.duration(!pendingEntry);}
+  const pendingCase=pendingEntry||Boolean(editingId&&state.editPending);
+  try{requirementFields=QxApprovedFormats.patientRequirements();minutes=QxApprovedFormats.duration(!pendingCase);}
   catch(error){setTextPatient(error.message);return;}
-  const payload={...QxApprovedFormats.readFields(),...requirementFields,fecha:$('fFecha').value,hora:$('fHora').value,documento:$('fDoc').value,telefono:$('fTel').value,paciente:$('fPaciente').value,edad:$('fEdad').value,sexo:$('fSexo').value,cups:$('fCups').value,procedimiento:$('fProc').value,especialidad:$('fEsp').value,especialista:$('fMed').value,qno:$('fQno').value,tipoAtencion:$('fTipo').value,cama:$('fCama').value,fechaCitaPop:$('fFechaCitaPop').value,horaCitaPop:$('fHoraCitaPop').value,uvr:$('fUvr').value,tiempoQx:minutes,observaciones:$('fObs').value,ayudante:$('fAyudante').value};
-  if(editingId){delete payload.fecha;delete payload.hora;delete payload.qno;}
+  const payload={...QxApprovedFormats.readFields(),...requirementFields,fecha:$('fFecha').value,hora:$('fHora').value,documento:$('fDoc').value,telefono:$('fTel').value,paciente:$('fPaciente').value,edad:$('fEdad').value,sexo:$('fSexo').value,cups:$('fCups').value,procedimiento:$('fProc').value,especialidad:$('fEsp').value,especialista:$('fMed').value,qno:$('fQno').value,tipoAtencion:$('fTipo').value,cama:$('fCama').value,fechaCitaPop:$('fFechaCitaPop').value,horaCitaPop:$('fHoraCitaPop').value,tiempoQx:minutes,observaciones:$('fObs').value};
+  const assistantChoice=$('fAyudante').value;if(assistantChoice&&(!editingId||assistantChoice!==state.originalAssistantChoice))payload.ayudante=assistantChoice;
+  delete payload.horaIngreso;delete payload.ordenante;
+  if(pendingEntry){
+   if(!payload.documento.trim()||!payload.paciente.trim()||!payload.procedimiento.trim()||!window.QxCups.validCode(payload.cups)){
+    appAlert('Completa documento, paciente, CUPS de seis caracteres y procedimiento.','error');return;
+   }
+   payload.pending=true;
+  }
+  if(editingId||pendingEntry){delete payload.fecha;delete payload.hora;delete payload.qno;}
+  if(editingId)delete payload.especialista;
+  if(pendingCase&&!minutes)delete payload.tiempoQx;
   const files=Array.from(state.patientFiles||[]),button=$('savePatient'),label=button.textContent,formLock=setPatientFormBusy(true);button.textContent='Guardando…';
   try{return await runPatientAction(key,async token=>{
     const saved=await api(editingId?'/api/patient/update':'/api/patient',{method:'POST',body:JSON.stringify(editingId?{id:editingId,...payload}:payload)});
@@ -1965,7 +1979,7 @@ async function savePatient(){
     const patient=savedPatient(saved),caseId=editingId||patient?.id||saved?.id;
     if(!caseId)throw Error('El servidor no devolvió la identificación del paciente. Actualice la programación antes de reintentar.');
     // A confirmed new patient becomes an edit target even if an attachment later fails.
-    state.editPatientId=caseId;if(saved.requirementsVersion!==undefined)QxApprovedFormats.confirmRequirementVersion(saved.requirementsVersion);applyPatientReply(saved,caseId);
+    state.editPatientId=caseId;state.editPending=pendingCase||patient?.estado==='PENDIENTE PROGRAMACIÓN';if(assistantChoice)state.originalAssistantChoice=assistantChoice;if(saved.requirementsVersion!==undefined)QxApprovedFormats.confirmRequirementVersion(saved.requirementsVersion);applyPatientReply(saved,caseId);
     for(let index=0;index<files.length;index++){
       $('patientFilesStatus').textContent='Paciente guardado. Subiendo soporte '+(index+1)+' de '+files.length+'…';
       try{await uploadAttachment(files[index],caseId,editingId?'PATIENT_UPDATE':'PATIENT_NEW',{patient:payload.paciente,date:payload.fecha})}
@@ -1973,8 +1987,9 @@ async function savePatient(){
       if(!sameActionSession(token))return;state.patientFiles=state.patientFiles.filter(file=>file!==files[index]);
     }
     const visibleDate=state.boardDate||$('date').value,saveDate=patient?.fecha||payload.fecha;
-    state.editPatientId=null;closeModal('patientModal');$('date').value=saveDate;
-    if(visibleDate!==saveDate||!patient)await loadPatients();else renderPatientCache();
+    const wasPending=state.editPending;state.editPatientId=null;state.editPending=false;closeModal('patientModal');
+    if(wasPending)await window.QxProgrammingWorkspace?.reloadRegistry?.();
+    else{$('date').value=saveDate;if(visibleDate!==saveDate||!patient)await loadPatients();else renderPatientCache();}
     appAlert(editingId?'Información del paciente actualizada.':'Paciente guardado correctamente.','success');
   })}finally{if(setPatientFormBusy(false,formLock))button.textContent=label||'Guardar'}
 }
@@ -2126,7 +2141,7 @@ function renderProgram(){
   $("progBody").innerHTML=rows.map(p=>{let a="";if(canEdit)a+='<button class="btn soft sm" onclick="editPatient(\''+p.id+'\')">Editar</button> ';if(canEdit&&p.estado==="PROGRAMADO")a+='<button class="btn soft sm" data-program-move="'+esc(p.id)+'">Reprogramar</button> <button class="btn soft sm" data-program-withdraw="'+esc(p.id)+'">Enviar a base de datos</button> ';a+='<button class="btn soft sm" data-program-materials="'+esc(p.id)+'">Insumos</button> ';if(canEdit&&p.fecha&&!['CANCELADO','ALTA','HOSPITALIZACIÓN'].includes(p.estado))a+='<button type="button" class="btn soft sm" data-program-send="'+esc(p.id)+'" aria-haspopup="dialog">Enviar</button> ';if(canCancel&&!["CANCELADO","ALTA","HOSPITALIZACIÓN"].includes(p.estado))a+='<button class="btn red sm" onclick="openCancel(\''+p.id+'\')">Cancelar</button>';return '<tr role="row" data-case-id="'+esc(p.id)+'"><td role="cell">'+esc(p.hora)+'</td><td role="cell">'+esc(p.paciente)+'</td><td role="cell">'+esc(p.documento)+'</td><td role="cell">'+esc(p.procedimiento)+'</td><td role="cell">'+esc(p.especialidad)+'</td><td role="cell">'+esc(p.especialista)+'</td><td role="cell">'+esc(p.qno)+'</td><td role="cell">'+esc(p.estado)+'</td><td role="cell">'+esc(p.tipoAtencion)+'</td><td role="cell">'+esc(patientBed(p))+'</td><td role="cell">'+esc(p.fechaCitaPop||'—')+'</td><td role="cell">'+esc(p.horaCitaPop||'—')+'</td>'+agendaSupport(p)+'<td role="cell">'+(a||"—")+'</td></tr>'}).join("")||'<tr role="row"><td role="cell" colspan="14">Sin registros</td></tr>';
 }
 function editPatient(id){
-  const p=state.patients.find(x=>x.id===id);if(!p)return;state.editPatientId=id;$("fFecha").readOnly=true;$("fHora").readOnly=true;$("fQno").disabled=true;$("programFindPatient").hidden=true;$("patientTitle").textContent="Editar paciente";$("fFecha").value=p.fecha||$("date").value;$("fHora").value=String(p.hora||"").slice(0,5);$("fDoc").value=p.documento||"";$("fTel").value=p.telefono||"";$("fPaciente").value=p.paciente||"";$("fEdad").value=p.edad||"";$("fSexo").value=p.sexo||"";$("fCups").value=p.cups||"";$("fProc").value=p.procedimiento||"";$("fEsp").value=p.especialidad||"";$("fMed").value=p.especialista||"";$("fQno").value=qnoNorm(p.qno)||"";$("fTipo").value=p.tipoAtencion||"";$("fCama").value=p.cama||"";$("fFechaCitaPop").value=p.fechaCitaPop||"";$("fHoraCitaPop").value=p.horaCitaPop||"";$("fUvr").value=p.uvr||"";$("fTiempo").value=p.tiempoQx||"";$("fObs").value=p.observaciones||"";$("fAyudante").value=p.ayudante||"";QxApprovedFormats.fillFields(p);QxApprovedFormats.loadPatientRequirements(id,api);state.patientFiles=[];$("patientFiles").value="";$("patientFilesStatus").textContent="Puede adjuntar archivos adicionales al actualizar el paciente.";openModal("patientModal");
+  const p=state.patients.find(x=>x.id===id);if(!p)return;state.editPatientId=id;state.editPending=p.estado==="PENDIENTE PROGRAMACIÓN";$("fFecha").readOnly=true;$("fHora").readOnly=true;$("fQno").disabled=true;$("programFindPatient").hidden=true;$("patientTitle").textContent="Editar paciente";$("fFecha").value=p.fecha||$("date").value;$("fHora").value=String(p.hora||"").slice(0,5);$("fDoc").value=p.documento||"";$("fTel").value=p.telefono||"";$("fPaciente").value=p.paciente||"";$("fEdad").value=p.edad||"";$("fSexo").value=p.sexo||"";$("fCups").value=p.cups||"";$("fProc").value=p.procedimiento||"";$("fEsp").value=p.especialidad||"";$("fMed").value=p.especialista||"";$("fQno").value=qnoNorm(p.qno)||"";$("fTipo").value=p.tipoAtencion||"";$("fCama").value=p.cama||"";$("fFechaCitaPop").value=p.fechaCitaPop||"";$("fHoraCitaPop").value=p.horaCitaPop||"";$("fTiempo").value=p.tiempoQx||"";$("fObs").value=p.observaciones||"";const ayuda=norm(p.ayudante);state.originalAssistantChoice=ayuda==="si"?"Sí":ayuda==="no"?"No":p.ayudante?"Sí":"";$("fAyudante").value=state.originalAssistantChoice;QxApprovedFormats.fillFields(p);QxApprovedFormats.loadPatientRequirements(id,api);state.patientFiles=[];$("patientFiles").value="";$("patientFilesStatus").textContent="Puede adjuntar archivos adicionales al actualizar el paciente.";openModal("patientModal");
 }
 async function directQno(id){const p=state.patients.find(x=>x.id===id);if(!p||!qnoNorm(p.qno)){appAlert("Seleccione un QNO habilitado.");return}await moveCase(id,"QUIRÓFANO")}
 function openCancel(id){
@@ -2624,7 +2639,7 @@ async function download(){
 }
 
 function openModal(id){$(id).classList.add("show")}function closeModal(id){$(id).classList.remove("show")}
-function openPatient(){state.editPatientId=null;$("fFecha").readOnly=false;$("fHora").readOnly=false;$("fQno").disabled=false;$("programFindPatient").hidden=false;$("patientTitle").textContent="Nuevo paciente";["fFechaCitaPop","fHoraCitaPop","fHora","fDoc","fTel","fPaciente","fEdad","fCups","fProc","fEsp","fMed","fCama","fUvr","fTiempo","fObs","fAyudante"].forEach(i=>$(i).value="");QxApprovedFormats.fillFields({});QxApprovedFormats.loadPatientRequirements(null,api);$("fFecha").value=$("date").value;$("fSexo").value="";$("fQno").value="";$("fTipo").value="";state.patientFiles=[];$("patientFiles").value="";$("patientFilesStatus").textContent="Puede adjuntar cualquier tipo de archivo. Los archivos se asocian al caso y no se ejecutan dentro de la aplicación.";openModal("patientModal")}
+function openPatient(){state.editPatientId=null;state.editPending=false;state.originalAssistantChoice="";$("fFecha").readOnly=false;$("fHora").readOnly=false;$("fQno").disabled=false;$("programFindPatient").hidden=false;$("patientTitle").textContent="Nuevo paciente";["fFechaCitaPop","fHoraCitaPop","fHora","fDoc","fTel","fPaciente","fEdad","fCups","fProc","fEsp","fMed","fCama","fTiempo","fObs","fAyudante"].forEach(i=>$(i).value="");QxApprovedFormats.fillFields({});QxApprovedFormats.loadPatientRequirements(null,api);$("fFecha").value=$("date").value;$("fSexo").value="";$("fQno").value="";$("fTipo").value="";state.patientFiles=[];$("patientFiles").value="";$("patientFilesStatus").textContent="Puede adjuntar cualquier tipo de archivo. Los archivos se asocian al caso y no se ejecutan dentro de la aplicación.";openModal("patientModal")}
 async function readPatientFileIntoForm(file){
   if(!file||state.editPatientId||!isPatientReadableFile(file))return;
   const modal=$("patientModal"),status=$("patientFilesStatus"),token=state.sessionToken;

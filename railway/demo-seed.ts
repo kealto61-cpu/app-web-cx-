@@ -1,5 +1,5 @@
 import {randomBytes} from 'node:crypto';
-import {demoAttachments} from './demo-fixtures.ts';
+import {demoAttachments,demoPatients} from './demo-fixtures.ts';
 
 export const demoMarker='SIMULACRO MALLA MULTI QNO 01';
 export const demoNursingAccount=(user:unknown,role:unknown)=>{
@@ -132,19 +132,26 @@ export async function seedQxDemo(req:Request,{sql,s,json,call}:any){
   }
   phase='Programar pacientes y publicar agenda ficticia';
   const ids:string[]=[];
+  const demoData=(index:number,pending=false)=>{
+   const persona=demoPatients[index],document='FICT-'+prefix+'-'+(pending?'P'+(index-6):index+1);
+   return {documento:document,paciente:persona.name+' · FICTICIO',edad:String(persona.age),sexo:persona.sex,
+    telefono:'00000000'+String(index+1).padStart(2,'0'),procedimiento:persona.procedure,cups:String(123451+index),
+    especialidad:persona.specialty,tipoAtencion:'AMBULATORIO',cama:'AMB',asegurador:'Aseguradora ficticia',
+    tiempoQx:'35',observaciones:'Registro ficticio de prueba. No corresponde a una persona ni a una indicación clínica.'};
+  };
   for(let i=0;i<rooms.length;i++)for(let j=0;j<2;j++){
    const n=i*2+j+1,hour=j===0?'09:00':'10:00';
-   const r=await api('programacion','/api/patient',{fecha:published,hora:hour,qno:rooms[i],documento:'FICT-'+prefix+'-'+n,paciente:'Paciente ficticio '+String(n).padStart(2,'0')+' · '+prefix,procedimiento:'Procedimiento ficticio '+n,cups:String(123450+n),tiempoQx:'35'});
+   const r=await api('programacion','/api/patient',{...demoData(n-1),fecha:published,hora:hour,qno:rooms[i]});
    if(String(r.case?.especialista||'').toUpperCase()!==names[i].toUpperCase())throw Error('El caso no coincidió con su especialista de malla.');
    ids.push(r.case.id);
   }
-  for(let i=0;i<2;i++)await api('programacion','/api/patient',{pending:true,documento:'FICT-'+prefix+'-P'+i,paciente:'Paciente por programar '+(i+1)+' · '+prefix,procedimiento:'Procedimiento de prueba sin fecha',cups:'123450'},201);
+  for(let i=0;i<2;i++)await api('programacion','/api/patient',{...demoData(6+i,true),pending:true},201);
   const agenda=await api('programacion','/api/board?date='+published);
   if(agenda.rows.length!==ids.length||agenda.rows.some((r:any)=>!ids.includes(r.id)))throw Error('La fecha contiene casos ajenos; no se publicó.');
   await api('programacion','/api/programming/publication',{date:published,expectedRevision:0},201);
   phase='Adjuntar soportes ficticios';
-  for(const asset of demoAttachments){
-   const form=new FormData();form.set('caseId',ids[0]);form.set('context','PATIENT_NEW');
+  for(const id of ids.filter((_,i)=>i%2===0))for(const asset of demoAttachments){
+   const form=new FormData();form.set('caseId',id);form.set('context','PATIENT_NEW');
    form.set('file',new File([Buffer.from(asset.data,'base64')],asset.name,{type:asset.mime}));
    const opened:Response=await call(new Request(origin+'/api/attachment',{method:'POST',headers:{origin,cookie:cookies.get('programacion')||''},body:form}));
    if(!opened.ok)throw Error('No se guardó el soporte ficticio.');

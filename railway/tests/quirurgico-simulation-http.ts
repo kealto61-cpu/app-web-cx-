@@ -44,10 +44,40 @@ try{
 
  await request('/api/programming/publication',201,{date:day,expectedRevision:0});
  const pub=(await request('/api/programming/publication?date='+day)).publication;assert.equal(pub.revision,1);assert(pub.rows.some(row=>row.id===c.id||row.procedimiento===procedure));
+ const operRoute='/api/board?date='+day+'&scope=operativo';
+ const draftRoute='/api/board?date='+day;
+ const metadata={id:c.id,jefeTurno:chief};
+ const revise=(values:any)=>request('/api/patient/update',200,{id:c.id,...values});
+ const movePrep=(status=200)=>request('/api/case/move',status,{...metadata,destino:'PREPARACIÓN'});
+ const hasCase=async()=>(await request(operRoute)).rows.some(row=>row.id===c.id);
+ await revise({paciente:'  persona  ficticia simulacro ',observaciones:'Nota logística ficticia'});
+ assert(await hasCase(),'Cambios de mayúsculas/espacios y notas no retiran un caso publicado.');
+ for(const [change,restore] of [
+  [{documento:'FICT-QX-OTRO-DOC'},{documento:document}],
+  [{paciente:'OTRO NOMBRE FICTICIO'},{paciente:name}],
+  [{cups:'123458'},{cups:'123456'}],
+  [{procedimiento:'OTRO PROCEDIMIENTO FICTICIO'},{procedimiento:procedure}],
+  [{lateralidad:'IZQUIERDA'},{lateralidad:''}],
+  [{procedimientosAdicionales:[{cups:'123459',procedimiento:'PROCEDIMIENTO ADICIONAL FICTICIO',lateralidad:'IZQUIERDA'}]},{procedimientosAdicionales:[]}]
+ ]){
+  await revise(change);
+  assert.equal(await hasCase(),false);
+  assert((await request(draftRoute)).rows.some(row=>row.id===c.id&&!row.operationalPublished));
+  assert.match((await movePrep(409)).error,/identidad o el procedimiento/);
+  await revise(restore);assert(await hasCase());
+ }
+ await revise({lateralidad:'DERECHA'});
+ assert.equal(await hasCase(),false);
+ await request('/api/programming/publication',201,{date:day,expectedRevision:1,reason:'Verificación de lateralidad ficticia'});
+ assert(await hasCase());
+ const original=(await request('/api/programming/publication?date='+day+'&revision=1')).publication;
+ assert.equal(original.rows.find(row=>row.id===c.id).lateralidad,'');
+ console.log('PASÓ: Operativo detecta cambios de identificación y procedimiento, conserva edición normal y exige republicar.');
+
  const after=(await request('/api/patient',200,{fecha:day,hora:'10:00',documento:'FICT-QX-DRAFT-02',paciente:'CASO FICTICIO NO PUBLICADO',procedimiento:'ENSAYO BORRADOR',qno:'QNO 2',cups:'123457',tiempoQx:'30'})).case;
  assert((await request('/api/board?date='+day)).rows.some(x=>x.id===after.id));
  const operational=await request('/api/board?date='+day+'&scope=operativo');
- assert.equal(operational.publishedRevision,1);assert.deepEqual(operational.rows.map(x=>x.id),[c.id]);
+ assert.equal(operational.publishedRevision,2);assert.deepEqual(operational.rows.map(x=>x.id),[c.id]);
  await request('/api/case/move',409,{id:after.id,destino:'PREPARACIÓN',jefeTurno:chief});
  await request('/api/case/qno',409,{id:c.id,qno:'QNO 2',jefeTurno:chief});
 
@@ -55,6 +85,13 @@ try{
  for(const state of ['PREPARACIÓN','QUIRÓFANO','RECUPERACIÓN']){
   const clinical=state==='RECUPERACIÓN'?{horaIngresoQno:'14:40',horaAnestesia:'14:45',horaInicioCirugia:'15:00',horaFinCirugia:'15:45',horaFinAnestesia:'15:50',horaSalidaQno:'16:00',profilaxisAdministrada:'SÍ',antibioticoProfilaxis:'ANTIBIÓTICO FICTICIO',dosisProfilaxis:'DOSIS FICTICIA',horaProfilaxis:'16:15',profilaxisDia:'0'}:{};
   const x=await request('/api/case/move',200,{id:c.id,destino:state,jefeTurno:chief,...clinical});assert.equal(x.estado,state);
+  if(state==='PREPARACIÓN'){
+   await revise({lateralidad:'IZQUIERDA'});
+   const mismatch=await request('/api/case/move',409,{id:c.id,destino:'QUIRÓFANO',jefeTurno:chief});
+   assert.match(mismatch.error,/identidad o el procedimiento/);
+   await revise({lateralidad:'DERECHA'});
+  }
+
   if(state==='RECUPERACIÓN'){
    assert.equal(x.profMin,-75);assert.equal(x.profDosis,'DOSIS FICTICIA');
    assert.deepEqual([x.horaIngresoQno,x.horaSalidaQno],['14:40','16:00']);
@@ -116,7 +153,7 @@ try{
    (select payload->>'ESTADO ACTUAL' from qx_simulation.qx_cases where case_id=$1) as case_status,
    (select count(*)::int from qx_simulation.qx_pasp_calls where episode_id=$2) as attempts,
    (select count(*)::int from qx_simulation.qx_program_publication where day=$3) as revision`,[c.id,e.id,day]);
-  assert.deepEqual(rows.rows,[{case_status:'ALTA',attempts:2,revision:1}]);
+  assert.deepEqual(rows.rows,[{case_status:'ALTA',attempts:2,revision:2}]);
  } finally {await restored.close();}
  console.log('PASÓ: malla y agenda, publicación, flujo hasta alta, seguimiento público sin identificadores, PASP, exportación y restauración cifrada simulada del mismo caso.');
  process.exit(0);

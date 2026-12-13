@@ -17,7 +17,6 @@ export function programmingIntakePage(source:string){
  unique('function openPatient(){','function openPatient(){window.QxCups?.intakeStart();');
  unique('function editPatient(id){','function editPatient(id){window.QxCups?.forEdit();');
 
- unique('  if(editingId){delete payload.fecha;delete payload.hora;delete payload.qno;}','  delete payload.horaIngreso; delete payload.ordenante; if(editingId){delete payload.fecha;delete payload.hora;delete payload.qno;delete payload.especialista;}');
  const extraMenu=/<details class="program-menu" id="programToolsMenu">[\s\S]*?<\/details>/;
  const menu=page.match(extraMenu)?.[0];
  if(!menu)throw new Error('Ancla de herramientas de programación no coincide.');
@@ -32,7 +31,7 @@ export function programmingIntakePage(source:string){
  const notification='<button type="button" class="btn soft" id="qxSpecManageOpen" data-program-edit>Solicitudes de especialistas</button>';
  unique(notification,'');
  unique(gridButton,gridButton+notification+batchActions.join('').replace('Órdenes de compra','Solicitudes de compra').replace('Equipos para Central','Solicitudes de equipos')+'<button type="button" class="btn soft" id="qxBatchSupplies" data-program-edit>Solicitudes de insumos</button>');
- const toolAnchor='<button class="btn" id="newPatient">Agregar paciente</button>';
+ const toolAnchor='<button class="btn soft" id="programPublish" data-program-edit>Publicar programa</button>';
  unique(toolAnchor,toolAnchor+otherActions);
  unique('<p id="programGridStatus" aria-live="polite"></p>','<p id="programGridStatus" aria-live="polite"></p><div id="qxMonthlyRoster" class="panel table-wrap" role="region" aria-label="Malla mensual" tabindex="0"></div><details id="qxManageBlocks" data-program-edit><summary>Gestionar bloques</summary></details>');
  unique('<div class="panel" style="margin-bottom:10px">','<div id="qxProfReadPanel" class="panel" hidden>');
@@ -49,24 +48,6 @@ export function programmingIntakePage(source:string){
  unique('id="qxIdentityHeading" min="16" max="25"','id="qxIdentityHeading" min="16" max="32"');
  unique('id="qxIdentityLogoWidth" min="68" max="170"','id="qxIdentityLogoWidth" min="68" max="240"');
  unique('</div>\n<p id="qxIdentityMessage" role="status"></p>','</div><section class="qx-identity-preview" aria-label="Vista previa de la identidad"><small>Vista previa</small><img id="qxIdentityPreviewLogo" alt="" hidden><strong id="qxIdentityPreviewName"></strong><span id="qxIdentityPreviewSample">Panel de programación</span></section></div><p id="qxIdentityMessage" role="status"></p>');
- const validate="  const files=Array.from(state.patientFiles||[]),button=";
- unique(validate,`  const pendingIntake=!editingId&&Boolean(window.QxCups?.intakeActive());
-  if(pendingIntake){
-   if(!payload.documento.trim()||!payload.paciente.trim()||!payload.procedimiento.trim()||!window.QxCups.validCode(payload.cups)){
-    appAlert('Completa documento, paciente, CUPS de seis caracteres y procedimiento.','error');return;
-   }
-   payload.pending=true;
-   for(const key of ['fecha','hora','qno','horaIngreso'])delete payload[key];
-  }
-`+validate);
- const redirect='    const visibleDate=state.boardDate';
- unique(redirect,`    if(saved.pending||saved.case?.estado==='PENDIENTE PROGRAMACIÓN'){
-     state.editPatientId=null;closeModal('patientModal');
-     window.QxProgrammingWorkspace?.showPending();
-     appAlert('Paciente guardado en Base de pacientes.','success');
-     return;
-    }
-`+redirect);
  const scripts='<script src="/demo-seed.js"></script><script src="/pdf-template-editor.js"></script><script src="/prophylaxis-import.js"></script><script src="/operational-search.js"></script><link rel="stylesheet" href="/cups-catalog.css"><script src="/cups-catalog.js"></script>';
  return page.replace(/<\/body>\s*<\/html>\s*$/i,scripts+'</body></html>');
 }

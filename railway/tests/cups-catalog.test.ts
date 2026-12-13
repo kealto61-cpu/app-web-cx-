@@ -30,3 +30,25 @@ test('la vista añade el ingreso sin agenda y no modifica los scripts PDF embebi
  expect(page.indexOf('>Malla</button>')).toBeLessThan(page.indexOf('id="qxSpecManageOpen"'));
  expect(page).toContain('id="patientFiles" type="file" multiple');
 });
+
+test('Base de pacientes aloja el alta; ficha sin UVR y con ayudante Sí/No',()=>{
+ const page=programmingIntakePage(readFileSync('public/index.html','utf8'));
+ const registry=page.slice(page.indexOf('id="programPatientModal"'),page.indexOf('id="programBlockModal"'));
+ expect(registry).toContain('id="newPatient"');
+ expect(page.match(/id="newPatient"/g)?.length).toBe(1);
+ expect(page).not.toContain('fUvr');
+ expect(page).toContain('id="fAyudante"><option value="">Selecciona</option><option value="Sí">Sí</option><option value="No">No</option>');
+ expect(page).toContain('class="field span4 qx-patient-notes"');
+ expect(page).toContain('id="qxSpecOfferWeekdays"');
+ expect(page).toContain('reloadRegistry?.()');
+});
+
+test('la hora de revisión de soportes no interrumpe el render de la agenda',()=>{
+ const page=programmingIntakePage(readFileSync('public/index.html','utf8'));
+ const body=page.slice(page.indexOf('function clinicalFileReviewMarkup('),page.indexOf('function clinicalFileReviewMarkup(')+650);
+ const fmt=body.match(/stamp\.toLocaleString\('es-CO',({[^}]+})\)/)?.[1];
+ expect(fmt).toContain("hourCycle:'h23'");
+ const options=Function('return ('+fmt+');')() as Intl.DateTimeFormatOptions;
+ const value=new Intl.DateTimeFormat('es-CO',options).format(new Date('2026-12-13T00:43:00Z'));
+ expect(value).toContain('19:43');
+});

@@ -18,11 +18,11 @@
     @media print{
       body.qx-program-printing{display:block!important;padding:0!important;margin:0!important;background:#fff!important;color:#172338!important}
       body.qx-program-printing > :not(#qx-print-report){display:none!important}
-      body.qx-program-printing > #qx-print-report{display:block!important;font:10pt/1.3 Arial,sans-serif;color:#172338;}
+      body.qx-program-printing > #qx-print-report{display:block!important;font:10pt/1.3 var(--qx-ui-font,Arial,sans-serif);color:#172338;}
       #qx-print-report header{border-bottom:2pt solid #293b55;margin:0 0 9pt;padding:0 0 7pt;position:static;background:none;color:inherit}
       #qx-print-report header .qx-print-metadata{float:right;text-align:right;font-weight:700;margin-left:10pt}
-      #qx-print-report h1{font:700 19pt/1.1 Arial,sans-serif;margin:2pt 0 4pt;color:#172338}
-      #qx-print-report h2{font:700 12pt/1.2 Arial,sans-serif;margin:9pt 0 6pt;break-after:avoid;color:#172338}
+      #qx-print-report h1{font:700 19pt/1.1 var(--qx-ui-font,Arial,sans-serif);margin:2pt 0 4pt;color:#172338}
+      #qx-print-report h2{font:700 12pt/1.2 var(--qx-ui-font,Arial,sans-serif);margin:9pt 0 6pt;break-after:avoid;color:#172338}
       #qx-print-report p{margin:2pt 0}
       #qx-print-report table{min-width:0;width:100%;border-collapse:collapse;table-layout:auto}
       #qx-print-report thead{display:table-header-group}
@@ -113,13 +113,16 @@
     const raw=tidy(date,10),p=raw.split("-");
     return p.length===3?p.reverse().join("/"):raw;
   }
-  function buildSchedule({rows=[],date,room="",rooms=[],format}={}){
+  function buildSchedule({rows=[],date,room="",rooms=[],format,forPrint=false}={}){
     const config=normalizedFormat(format||currentFormat?.()||readFormat());
     const selected=(Array.isArray(rows)?rows:[]).filter(p=>p&&(!date||String(p.fecha??p.date??"")===date)
       &&(!room||qnoKey(p.qno??p.room)===qnoKey(room))
       &&(config.includeCancelled||!["CANCELADO","CANCELADA"].includes(qnoKey(p.estado))));
     const ordered=[...selected].sort((a,b)=>String(a.hora??"").localeCompare(String(b.hora??""))||String(a.paciente??"").localeCompare(String(b.paciente??""),"es"));
-    const table=list=>list.map(p=>config.columns.map(key=>p[key]??""));
+    const configured=forPrint?config.columns.filter(key=>key!=="estado"):config.columns;
+    const selectedFields=configured.length?configured:defaults.columns.filter(key=>key!=="estado");
+    const fields=forPrint&&!selectedFields.includes("hora")?["hora",...selectedFields]:selectedFields;
+    const table=list=>list.map(p=>fields.map(key=>p[key]??""));
     const groups=new Map();
     if(!room&&config.separateRooms){
       for(const name of rooms)if(qnoKey(name))groups.set(qnoKey(name),[]);
@@ -131,7 +134,7 @@
     }
     const sections=groups.size?[...groups].map(([name,list])=>({name,rows:table(list)})):
       [{name:room||"Todos los quirófanos",rows:table(ordered)}];
-    return {title:config.title,institution:config.institution,code:config.code,version:config.version,publishedDate:dateLabel(config.publishedDate),date:dateLabel(date),issueLabel:[tidy(format?.site,80),tidy(format?.issueLabel,160)].filter(Boolean).join(" · "),meta:ordered.length+" caso"+(ordered.length===1?"":"s"),head:config.columns.map(key=>columns[key]),sections,paper:config.paper,orientation:config.orientation,color:config.color,confidential:true};
+    return {title:config.title,institution:config.institution,code:config.code,version:config.version,publishedDate:dateLabel(config.publishedDate),date:dateLabel(date),issueLabel:[tidy(format?.site,80),tidy(format?.issueLabel,160)].filter(Boolean).join(" · "),meta:ordered.length+" caso"+(ordered.length===1?"":"s"),head:fields.map(key=>forPrint&&key==="hora"?"Hora de cirugía":columns[key]),sections,paper:config.paper,orientation:config.orientation,color:config.color,confidential:true};
   }
   function buildGrid({rows=[],month,format}={}){
     const config=normalizedFormat(format||currentFormat?.()||readFormat());
@@ -306,7 +309,7 @@
     if(report.querySelector('img'))return Promise.allSettled([...report.querySelectorAll('img')].map(img=>img.decode())).then(start);
     start();
   }
-  const printSchedule=(options)=>printDoc(globalThis.QxApprovedFormats?.program(options)||buildSchedule(options));
+  const printSchedule=(options)=>printDoc(globalThis.QxApprovedFormats?.program(options)||buildSchedule({...options,forPrint:true}));
   const printGrid=(options)=>printDoc(buildGrid(options));
 
   function button(label,cls,click){
@@ -453,7 +456,7 @@
         const format=getFormat?.()||readFormat(), options={rows:data,date,room:selected,rooms:getRooms(),format};
         if(withTemplate&&printTemplate&&format.template){
           msg.textContent="Preparando PDF…";
-          await printTemplate(buildSchedule(options),format,{isCurrent:()=>canPrint()&&getDate()===date&&getSession()===session});
+          await printTemplate(buildSchedule({...options,forPrint:true}),format,{isCurrent:()=>canPrint()&&getDate()===date&&getSession()===session});
           msg.textContent="";
         }else printSchedule(options);
         Promise.resolve(onPrint?.({mode:"schedule",ref:date})).catch(()=>{});
