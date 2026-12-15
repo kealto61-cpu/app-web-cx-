@@ -24,7 +24,7 @@ test("matrices usan los días reales sin rellenar ausencias ni perder ceros",()=
   expect(Array.from(pdf.chartSeries([a,b],4,"humidity"))).toEqual([42,null,0,null]);
 });
 
-test("los siete diseños producen PDF oficio horizontal y el control retirado no se ofrece",()=>{
+test("los siete diseños producen PDF horizontal A3 u oficio según el formato y el control retirado no se ofrece",()=>{
   for(const kind of ["ENV_AREA","ENV_CART","CLEAN_AREA","CLEAN_CART","CART_CHECK","CART_COUNT","SERVICE_COUNT"]){
     const type=kind.endsWith("AREA")||kind==="SERVICE_COUNT"?"AREA":"CART";
     const place={key:source.key,type,name:source.name};
@@ -32,14 +32,26 @@ test("los siete diseños producen PDF oficio horizontal y el control retirado no
       kind.startsWith("ENV")?{temp:21,humidity:42}:
       kind.startsWith("CLEAN")?{frequency:"SEMANAL",worker:"Servicios generales simulado"}:
       {items:[{name:"Material simulado",unit:"unidades",lot:"LOTE-SIM",count:0,required:2}],oldSeal:"SIM-01",newSeal:"SIM-02",nextDate:"2026-12-16"};
-    const options={kind,place,places:[place],month:"2026-12",siteName:"Sede ficticia",records:[fixture(kind,"2026-12-03",data,kind==="CART_CHECK"?{photo:ink}:{})]};
+    const options={kind,place,places:[place],month:"2026-12",siteName:"Sede ficticia",records:[fixture(kind,"2026-12-03",{...data,shift:"C"},kind==="CART_CHECK"?{photo:ink}:{})]};
     const doc=pdf.build(options);
-    expect(doc.internal.pageSize.getWidth()).toBeCloseTo(355.6,1);
-    expect(doc.internal.pageSize.getHeight()).toBeCloseTo(215.9,1);
+    const a3=["ENV_AREA","ENV_CART","CART_CHECK","SERVICE_COUNT"].includes(kind);
+    expect(doc.internal.pageSize.getWidth()).toBeCloseTo(a3?420:355.6,1);
+    expect(doc.internal.pageSize.getHeight()).toBeCloseTo(a3?297:215.9,1);
     expect(doc.output().startsWith("%PDF-")).toBe(true);
-    expect(doc.getNumberOfPages()).toBe(kind==="CART_CHECK"?3:1);
+    expect(doc.getNumberOfPages()).toBe(kind==="CART_CHECK"?3:kind==="SERVICE_COUNT"?2:1);
   }
   expect(()=>pdf.build({code:"013"})).toThrow();
   const empty=pdf.build({kind:"ENV_CART",month:"2026-12",place:source,places:[source,{key:"cart:2",type:"CART",name:"Segundo carro"}],records:[]});
   expect(empty.getNumberOfPages()).toBe(1);
+});
+
+test("C/N distingue dos lecturas y no asigna turno a los históricos",()=>{
+  const points=[
+    fixture("ENV_AREA","2024-02-01",{shift:"N",temp:21,humidity:49}),
+    fixture("ENV_AREA","2024-02-02",{temp:23,humidity:50}),
+    fixture("ENV_AREA","2024-02-03",{shift:"C",temp:0,humidity:52}),
+  ];
+  expect(Array.from(pdf.chartSeries(points,6,"temp",true))).toEqual([null,21,null,null,0,null]);
+  const form=pdf.build({kind:"ENV_AREA",month:"2024-02",records:points});
+  expect(form.getNumberOfPages()).toBe(2);
 });

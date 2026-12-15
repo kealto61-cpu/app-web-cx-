@@ -5,7 +5,7 @@ const KINDS={
   ENV_AREA:['FR-CE-009','Factores ambientales por área'],
   CLEAN_AREA:['FR-CE-010','Aseos terminales de áreas'],
   CLEAN_CART:['FR-CE-011','Aseos del carro de paro'],
-  CART_CHECK:['FR-CE-012','Chequeo del carro de paro'],
+  CART_CHECK:['FR-CE-012','Verificación diaria del carro de paro'],
   CART_COUNT:['FR-CE-014','Inventario del carro de paro'],
   ENV_CART:['FR-CE-015','Factores ambientales del carro'],
   SERVICE_COUNT:['FR-CE-016','Inventario del servicio quirúrgico']
@@ -28,6 +28,9 @@ const recNote=r=>r.data?.note||r.note||'';
 const recPlace=r=>typeof r.place==='string'?r.place:r.place?.name??r.place?.label??r.place?.key??'';
 const recActor=r=>typeof r.actor==='string'?r.actor:r.actor?.name??r.actor?.displayName??'';
 const isCart=k=>k.endsWith('_CART')||k.startsWith('CART_');
+const shiftKinds=new Set(['ENV_AREA','ENV_CART','CART_CHECK','SERVICE_COUNT']);
+const shifts=[['C','C · mañana / corrido'],['N','N · noche']];
+const shiftOf=r=>r.data?.shift||r.shift||'Sin turno asignado';
 const post=(api,path,body)=>api(base+path,{method:'POST',body:JSON.stringify(body)});
 const query=(path,fields={})=>base+path+'?'+new URLSearchParams(fields);
 function newKey(){
@@ -81,7 +84,7 @@ const summary=r=>{
  const d=r.data||{};
  if(r.kind.startsWith('ENV'))return d.temp+' °C · '+d.humidity+' % HR'+(d.outside?' · Fuera de rango':d.limits?'':' · Sin rango para evaluar');
  if(r.kind.startsWith('CLEAN'))return cleanLabel[d.frequency]||'Aseo registrado';
- if(r.kind==='CART_CHECK')return 'Sello '+d.seal+' · '+(d.items||[]).filter(i=>i.status==='NC').length+' NC';
+ if(r.kind==='CART_CHECK')return 'Sello '+d.seal+(d.sealStatus?' ('+d.sealStatus+')':'')+' · '+(d.items||[]).filter(i=>i.status==='NC').length+' NC';
  return (d.items||[]).length+' referencias o lotes';
 };
 function approval(r){return r.review?.status==='VALIDATED'?'Validado':r.review?.status==='RETURNED'?'Devuelto':r.kind==='CLEAN_AREA'?'Pendiente de validación':'Firmado';}
@@ -92,20 +95,22 @@ async function enter(api,session){
  const current=()=>run===generation&&live.isConnected;
  let view=0,meta;
  const load=async()=>{meta=await api(base+'meta');meta.places=(meta.places||[]).map(normalizePlace);return meta;};
- const has=(k)=>!!(isCart(k)?meta.access.cart:meta.access.record);
+ const allowsKind=(p,k)=>!p.kinds?.length||p.kinds.includes(k);
+ const canAt=(p,k)=>allowsKind(p,k)&&!!(p.access||meta.access)[isCart(k)?'cart':'record'];
+ const has=k=>meta.places.some(p=>p.active!==false&&(p.type==='CART')===isCart(k)&&canAt(p,k));
  const visible=(k)=>k==='CLEAN_AREA'&&!!meta.access.review||has(k)||!!meta.access.export||!!meta.access.config;
  const safe=async(b,fn)=>{if(b)b.disabled=true;say(live);try{await fn();}catch(e){if(current())say(live,e.message||'No se completó la operación.',true);}finally{if(b)b.disabled=false;}};
  const page=(fn,arg)=>{const id=++view;content.replaceChildren();const main=el('div');content.append(main);void safe(null,()=>fn(main,arg,()=>current()&&id===view));};
  const findPlace=key=>meta.places.find(x=>x.key===key);
  const kindOptions=(f)=>Object.keys(KINDS).filter(f).map(k=>[k,KINDS[k][1]]);
- const placeOptions=(kind,includeInactive=false)=>meta.places.filter(p=>(p.type==='CART')===isCart(kind)&&(includeInactive||p.active!==false)).map(p=>[p.key,p.name+(p.location?' · '+p.location:'')]);
+ const placeOptions=(kind,includeInactive=false,captureOnly=false)=>meta.places.filter(p=>(p.type==='CART')===isCart(kind)&&(includeInactive||p.active!==false)&&(!captureOnly||canAt(p,kind))).map(p=>[p.key,p.name+(p.location?' · '+p.location:'')]);
  const refresh=async()=>{await load();if(current())drawAlerts();};
  function drawAlerts(){
   alertBar.replaceChildren();const pending=(meta.alerts||[]).filter(x=>!x.bypassed);if(!pending.length)return;
   const app=panel('Registros programados pendientes');app.append(note('Los avisos no interrumpen la atención ni bloquean los módulos clínicos.'));
   for(const a of pending){
-   const box=el('div',null,'qxoc-warning');box.append(el('strong',noticeState(a)+' · '+(KINDS[a.kind]?.[1]||a.kind)+' · '+(findPlace(a.place)?.name||a.place)+' · '+a.at));
-   const links=actions();if(has(a.kind))links.append(button('Registrar',()=>page(capture,{kind:a.kind,place:a.place,slot:a.id})));
+   const box=el('div',null,'qxoc-warning');box.append(el('strong',noticeState(a)+' · '+(KINDS[a.kind]?.[1]||a.kind)+' · '+(findPlace(a.place)?.name||a.place)+' · '+a.at+(a.shift?' · '+a.shift:'')));
+   const links=actions();if(has(a.kind))links.append(button('Registrar',()=>page(capture,{kind:a.kind,place:a.place,slot:a.id,shift:a.shift})));
    if(a.blocking){const form=el('form');form.hidden=true;const reason=field('textarea',{rows:2,required:true,maxLength:400});form.append(label('Motivo de excepción',reason));const submit=setRecordButton(form,'Guardar excepción');form.onsubmit=e=>{e.preventDefault();void safe(submit,async()=>{await post(api,'bypass',{id:a.id,note:reason.value});await refresh();if(current())say(live,'Excepción registrada en la bitácora.');});};links.append(button('Registrar excepción',()=>{form.hidden=!form.hidden;if(!form.hidden)reason.focus();}));box.append(links,form);}else box.append(links);
    app.append(box);
   }
@@ -115,7 +120,7 @@ async function enter(api,session){
   const first=(meta.alerts||[]).find(a=>a.blocking&&!a.bypassed&&has(a.kind));if(!first)return;
   const dialog=el('dialog',null,'qxoc-dialog');dialog.setAttribute('aria-labelledby','qxocReminderHeading');
   const head=el('h3','Control operativo pendiente');head.id='qxocReminderHeading';
-  dialog.append(head,note((KINDS[first.kind]?.[1]||first.kind)+' · '+(findPlace(first.place)?.name||first.place)+' · '+first.at),note('Registra el control o deja una excepción en este módulo. Los flujos clínicos siguen disponibles.'),actions(button('Ir al registro',()=>{dialog.close();page(capture,{kind:first.kind,place:first.place,slot:first.id});},true),button('Ver pendientes',()=>{dialog.close();})));
+  dialog.append(head,note((KINDS[first.kind]?.[1]||first.kind)+' · '+(findPlace(first.place)?.name||first.place)+' · '+first.at),note('Registra el control o deja una excepción en este módulo. Los flujos clínicos siguen disponibles.'),actions(button('Ir al registro',()=>{dialog.close();page(capture,{kind:first.kind,place:first.place,slot:first.id,shift:first.shift});},true),button('Ver pendientes',()=>{dialog.close();})));
   dialog.onclose=()=>dialog.remove();host.append(dialog);if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
  }
  async function capture(root,preset={}){
@@ -127,16 +132,30 @@ async function enter(api,session){
   box.append(note('La fecha, la hora y el responsable quedan asociados al registro al guardar.'),form);root.append(box);
   if(preset.kind)kind.value=preset.kind;
   let collect=null,clientKey=newKey();
-  const updatePlaces=()=>{place.replaceChildren(option('','Selecciona la ubicación'),...placeOptions(kind.value).map(([k,n])=>option(k,n)));if(preset.place)place.value=preset.place;drawFields();};
+  const updatePlaces=()=>{place.replaceChildren(option('','Selecciona la ubicación'),...placeOptions(kind.value,false,true).map(([k,n])=>option(k,n)));if(preset.place)place.value=preset.place;drawFields();};
   const drawFields=()=>{
    dynamic.replaceChildren();collect=null;clientKey=newKey();form.onsubmit=e=>e.preventDefault();const site=findPlace(place.value);const k=kind.value;if(!site||!k)return;
    const sign=signature();const weekday=new Date((meta.day||today())+'T12:00:00Z').getUTCDay();
    const scheduled=(meta.schedules||[]).filter(s=>s.active!==false&&s.place===site.key&&s.kind===k&&(s.days||[]).includes(weekday));
-   const openSlots=scheduled.filter(s=>!meta.time||s.at<=meta.time);
-   const slot=select(openSlots.map(s=>[s.id,s.at]),scheduled.length?'Selecciona una franja':'Sin franja');
-   slot.required=scheduled.length>0&&k!=='CART_CHECK';
-   if(slot.required&&!openSlots.length){dynamic.append(note('La franja abre a las '+scheduled[0].at+'.'));return;}
-   if(slot.required&&openSlots.length===1)slot.value=openSlots[0].id;if(preset.slot&&scheduled.some(s=>s.id===preset.slot))slot.value=preset.slot;
+   const shift=select(shifts,'Selecciona un turno');
+   const usesShift=shiftKinds.has(k);
+   shift.required=usesShift;
+   const chosenSchedule=scheduled.find(x=>x.id===preset.slot);
+   if(usesShift)shift.value=preset.shift||chosenSchedule?.shift||'';
+   const slot=select([],'Selecciona una franja');
+   const slotLabel=label('Franja',slot),slotHint=note('');
+   const slotRefresh=()=>{
+    const matches=scheduled.filter(x=>!usesShift||!!shift.value&&x.shift===shift.value);
+    const open=matches.filter(x=>!meta.time||x.at<=meta.time);
+    slot.replaceChildren(option('','Selecciona una franja'),...open.map(x=>option(x.id,x.at)));
+    slot.required=matches.length>0&&k!=='CART_CHECK';slotLabel.hidden=!matches.length;
+    if(open.length===1)slot.value=open[0].id;
+    if(open.some(x=>x.id===preset.slot))slot.value=preset.slot;
+    slotHint.textContent=matches.length&&!open.length?'La franja abre a las '+matches[0].at+'.':'';
+    if(matches.length&&!open.length&&k==='CART_CHECK')slot.required=true;
+   };
+   if(usesShift)dynamic.append(label('Turno del registro',shift));
+   shift.onchange=slotRefresh;dynamic.append(slotLabel,slotHint);slotRefresh();
    if(k.startsWith('ENV')){
     const t=field('number',{required:true,step:'any'}),h=field('number',{required:true,step:'any',min:0,max:100});
     const detail=field('textarea',{maxLength:650,rows:2});const l=site.limits;
@@ -145,28 +164,27 @@ async function enter(api,session){
     const warning=note('');warning.setAttribute('role','status');
     const check=()=>{const outside=!!((t.value!==''&&range(tl,th)&&(+t.value<tl||+t.value>th))||(h.value!==''&&range(hl,hh)&&(+h.value<hl||+h.value>hh)));detail.required=outside;warning.textContent=outside?'Fuera de rango. Registra la novedad antes de firmar.':!range(tl,th)||!range(hl,hh)?'No hay límites completos aprobados para evaluar esta ubicación.':'';};
     t.oninput=h.oninput=check;check();
-    dynamic.append(grid(label('Temperatura (°C)',t),label('Humedad relativa (%)',h),...(scheduled.length?[label('Franja',slot)]:[])),warning,label('Reporte si está fuera de rango',detail));
+    dynamic.append(grid(label('Temperatura (°C)',t),label('Humedad relativa (%)',h)),warning,label('Reporte si está fuera de rango',detail));
     collect=async()=>({data:{temp:t.valueAsNumber,humidity:h.valueAsNumber,note:detail.value,slot:slot.value||undefined}});
    }else if(k.startsWith('CLEAN')){
-    if(scheduled.length)dynamic.append(label('Franja',slot));
     const frequency=select(Object.entries(cleanLabel));const worker=field('text',{required:true,maxLength:140,autocomplete:'off'});
     dynamic.append(grid(label('Tipo de aseo',frequency),...(k==='CLEAN_AREA'?[label('Persona de Servicios Generales que realizó el aseo',worker)]:[])));
     dynamic.append(note(k==='CLEAN_AREA'?'Firma el auxiliar que registra. El jefe responsable del día recibe el aseo para validarlo.':'Firma únicamente el profesional de enfermería que realizó el aseo.'));
     collect=async()=>({data:{frequency:frequency.value,...(k==='CLEAN_AREA'?{worker:worker.value}:{})}});
    }else if(k==='CART_CHECK'){
     const seal=field('text',{required:true,maxLength:80,autocomplete:'off'});
+    const sealStatus=select([['C','C · íntegro'],['NC','NC · no íntegro']],'Selecciona el estado del candado');sealStatus.required=true;
     const evidence=field('file',{required:true,accept:'image/jpeg,image/png'});
     const details=field('textarea',{maxLength:650,rows:2});
     const items=(site.checkItems?.length?site.checkItems:meta.checkItems||[]).map(i=>typeof i==='string'?i:i.name).filter(Boolean);
     if(!items.length){dynamic.append(note('Este carro aún no tiene una lista de chequeo configurada.'));return;}
     const codes=items.map(name=>{const s=select([['C','C · Cumple'],['NC','NC · No cumple']],'Elige C o NC');s.required=true;return {name,s};});
-    codes.forEach(({s})=>s.onchange=()=>details.required=seal.value.trim().toUpperCase()==='NC'||codes.some(({s})=>s.value==='NC'));
-    seal.oninput=()=>details.required=seal.value.trim().toUpperCase()==='NC'||codes.some(({s})=>s.value==='NC');
+    codes.forEach(({s})=>s.onchange=()=>details.required=sealStatus.value==='NC'||codes.some(({s})=>s.value==='NC'));
+    sealStatus.onchange=()=>details.required=sealStatus.value==='NC'||codes.some(({s})=>s.value==='NC');
     const f=legend('Lista de chequeo');f.append(grid(...codes.map(({name,s})=>label(name,s))));
-    dynamic.append(grid(label('Número de sello o NC si no está íntegro',seal),label('Foto de la pantalla del desfibrilador',evidence)),note('Adjunta solo la evidencia del equipo. No incluyas pacientes ni información clínica.'),f,label('Reporte de la novedad',details));
-    collect=async()=>({photo:await fileData(evidence.files[0]),data:{seal:seal.value,items:codes.map(({name,s})=>({name,status:s.value})),note:details.value}});
+    dynamic.append(grid(label('Estado del candado',sealStatus),label('Número de sello o SIN SELLO si no está disponible',seal),label('Foto de la pantalla del desfibrilador',evidence)),note('Adjunta solo la evidencia del equipo. No incluyas pacientes ni información clínica.'),f,label('Reporte de la novedad',details));
+    collect=async()=>({photo:await fileData(evidence.files[0]),data:{seal:seal.value,sealStatus:sealStatus.value,items:codes.map(({name,s})=>({name,status:s.value})),note:details.value}});
    }else{
-    if(scheduled.length)dynamic.append(label('Franja',slot));
     const list=legend('Insumos y cantidades'),items=el('div',null,'qxoc-items'),lines=[];
     const addLine=()=>{
      const row=legend('Insumo');const name=field('text',{required:true,maxLength:140});const required=field('number',{min:0,step:'any'});const count=field('number',{required:true,min:0,step:'any'});const unit=field('text',{maxLength:40});const lot=field('text',{maxLength:80});const expiry=field('date');const obs=field('text',{maxLength:340});
@@ -190,7 +208,7 @@ async function enter(api,session){
    dynamic.append(sign.box);const submit=setRecordButton(dynamic,'Firmar y guardar');
    form.onsubmit=e=>{e.preventDefault();void safe(submit,async()=>{
     const signature=sign.value();const fields=await collect();
-    await post(api,'records',{kind:k,place:site.key,signature,clientKey,...fields,data:{...fields.data,slot:slot.value||undefined}});await refresh();if(!current())return;page(browse,{kind:k,place:site.key});say(live,'Registro firmado y guardado.');
+    await post(api,'records',{kind:k,place:site.key,signature,clientKey,...fields,data:{...fields.data,slot:slot.value||undefined,shift:usesShift?shift.value:undefined}});await refresh();if(!current())return;page(browse,{kind:k,place:site.key});say(live,'Registro firmado y guardado.');
    });};
   };
   kind.onchange=updatePlaces;place.onchange=drawFields;updatePlaces();
@@ -231,8 +249,8 @@ async function enter(api,session){
    }
    const r=await api(query('records',filter));if(!still()||req!==refreshId)return;
    const rows=r.records||[];out.replaceChildren();if(!rows.length){out.append(note('No hay registros para estos filtros.'));return;}
-   out.append(table(['Fecha y hora','Registro','Ubicación','Registró','Resultado','Estado','Detalle'],rows.map(item=>[
-    item.day+' '+item.time,KINDS[item.kind]?.[1],item.placeName||recPlace(item),recActor(item),summary(item),approval(item),
+   out.append(table(['Fecha y hora','Turno','Registro','Ubicación','Registró','Resultado','Estado','Detalle'],rows.map(item=>[
+    item.day+' '+item.time,shiftKinds.has(item.kind)?shiftOf(item):'—',KINDS[item.kind]?.[1],item.placeName||recPlace(item),recActor(item),summary(item),approval(item),
     button('Ver registro',()=>page(detailRecord,{id:item.id,previous:filter,summary:item}))
    ])));
   };
@@ -243,7 +261,7 @@ async function enter(api,session){
   const back=button('Volver a registros',()=>page(browse,previous));root.append(actions(back));
   const r=await api(query('records',{id}));if(!still())return;const item=r.record||r.records?.[0]||initial;
   const box=panel(KINDS[item.kind]?.[1]||'Detalle del registro'),d=item.data||{};
-  box.append(el('p',(item.placeName||recPlace(item))+' · '+item.day+' '+item.time),el('p','Registró: '+recActor(item)+' · '+approval(item)),el('p',summary(item)));
+  box.append(el('p',(item.placeName||recPlace(item))+' · '+item.day+' '+item.time+(shiftKinds.has(item.kind)?' · '+shiftOf(item):'')),el('p','Registró: '+recActor(item)+' · '+approval(item)),el('p',summary(item)));
   if(d.worker)box.append(el('p',(item.kind==='CLEAN_AREA'?'Realizó (Servicios Generales): ':'Realizó: ')+d.worker));
   if(recNote(item))box.append(el('p',recNote(item)));
   if(item.kind==='CART_CHECK'){
@@ -265,6 +283,22 @@ async function enter(api,session){
    if(v.note)box.append(el('p',v.note));const vSignature=outputImage(v.signature,'Firma de validación');if(vSignature)box.append(vSignature);
   }
   root.append(box);
+  if(item.amendments?.length){
+   const log=panel('Rectificaciones firmadas');
+   for(const a of item.amendments){
+    const signed=el('div');signed.append(el('p',a.day+' '+a.time+' · '+a.actor),el('p',a.note));
+    const ink=outputImage(a.signature,'Firma de rectificación');if(ink)signed.append(ink);
+    log.append(signed);
+   }
+   root.append(log);
+  }
+  if(r.canAmend||item.canAmend){
+   const am=panel('Rectificar sin sustituir el registro'),form=el('form');
+   const reason=field('textarea',{rows:3,maxLength:800,required:true}),sign=signature('Firma manual de rectificación');
+   form.append(label('Motivo y aclaración',reason),sign.box);const submit=setRecordButton(form,'Guardar rectificación');
+   form.onsubmit=e=>{e.preventDefault();void safe(submit,async()=>{await post(api,'amendments',{id:item.id,note:reason.value,signature:sign.value()});if(!still())return;page(detailRecord,{id:item.id,previous,summary:item});say(live,'Rectificación guardada. El registro original se conserva.');});};
+   am.append(form);root.append(am);
+  }
   if(item.kind==='CLEAN_AREA'&&!item.review&&meta.access.review){
    if(item.day===meta.day&&meta.chief?.name&&meta.name!==meta.chief.name){box.append(note('Validación a cargo de '+meta.chief.name+'.'));return;}
    const review=panel('Validar aseo terminal'),form=el('form');
@@ -278,24 +312,54 @@ async function enter(api,session){
    });};review.append(form);root.append(review);
   }
  }
+ async function indicators(root,_arg,still){
+  const box=panel('Indicadores de Control operativo'),period=field('month',{value:monthNow()});
+  const place=select(meta.places.filter(p=>(p.access||meta.access).export).map(p=>[p.key,p.name]),'Todas las ubicaciones autorizadas'),out=el('div');
+  root.append(box);box.append(grid(label('Mes',period),label('Ubicación',place)),out);
+  let pending=0;
+  const fetchMetrics=async()=>{
+   const id=++pending;if(!period.value){out.replaceChildren(note('Selecciona el mes.'));return;}
+   out.replaceChildren(note('Calculando indicadores…'));
+   const m=await api(query('indicators',{month:period.value,...(place.value?{place:place.value}:{})}));
+   if(!still()||id!==pending)return;
+   const t=m.totals||{},ratio=(a,b)=>b?a+' de '+b+' ('+(100*a/b).toLocaleString('es-CO',{maximumFractionDigits:1})+' %)':'No aplica';
+   out.replaceChildren(table(['Indicador','Resultado'],[
+    ['Firmados oportunos / programados',ratio(t.onTime,t.scheduled)],['Pendientes de registro',t.pending??'—'],
+    ['Aseos validados / registrados',ratio(t.validated,t.cleaned)],['Lecturas desviadas / evaluadas',ratio(t.outside,t.measured)],
+    ['Verificaciones con NC / firmadas',ratio(t.checkNC,t.checked)]
+   ]));
+  };
+  period.onchange=place.onchange=()=>void safe(null,fetchMetrics);await fetchMetrics();
+ }
  async function config(root){
   const box=panel('Ubicaciones y carros de paro'),form=el('form');let editKey='';
   const list=select(meta.places.map(p=>[p.key,p.name]),'Crear nueva ubicación');
-  const name=field('text',{maxLength:100,required:true}),type=select([['AREA','Área física adicional'],['CART','Carro de paro']]);
+  const name=field('text',{maxLength:100,required:true}),type=select([['AREA','Área adicional sin personal fijo'],['CART','Carro de paro']]);
   const where=field('text',{maxLength:100});
-  const placeActive=field('checkbox',{checked:true});
+  const placeActive=field('checkbox',{checked:true}),restricted=field('checkbox');
   const items=field('textarea',{rows:4,maxLength:3000});
   const itemsLabel=label('Criterios aprobados de chequeo (uno por línea)',items);itemsLabel.hidden=true;
   const values=['tempMin','tempMax','humidityMin','humidityMax'];
   const numberFields=values.map((_,i)=>field('number',{step:'any',...(i>=2?{min:0,max:100}:{})}));
   const ranges=legend('Límites ambientales institucionales');
   ranges.append(note('Deja sin diligenciar si aún no hay un rango aprobado. No se asigna un rango por defecto.'),grid(...['Temperatura mínima (°C)','Temperatura máxima (°C)','Humedad mínima (%)','Humedad máxima (%)'].map((s,i)=>label(s,numberFields[i]))));
-  function setType(){const cart=type.value==='CART';itemsLabel.hidden=!cart;where.required=cart;}
+  const enabled=legend('Controles habilitados por ubicación');
+  const enabledKinds=Object.keys(KINDS).map(k=>({k,check:field('checkbox',{checked:true})}));
+  const suggestions=button('Usar propuesta como base',()=>{
+   if(items.value.trim())return say(live,'La propuesta no reemplaza criterios ya escritos.',true);
+   items.value=['Acceso, limpieza e integridad del carro','Ruedas y frenos','Desfibrilador y batería','Verificación de descarga conforme al fabricante','Palas, parches, cables y accesorios','Monitor y accesorios','Tabla rígida de RCP','Funcionamiento del aspirador','Disponibilidad de oxígeno','Bolsa-válvula-mascarilla','Elementos de vía aérea','Dotación externa e inventario vigente'].join('\n');
+   say(live,'Propuesta editable; valida cada criterio antes de guardarlo.');
+  });
+  const suggestionsRow=actions(suggestions);
+  function setType(){const cart=type.value==='CART';itemsLabel.hidden=suggestionsRow.hidden=!cart;where.required=cart;
+   const legendTitle=enabled.querySelector('legend');
+   enabled.replaceChildren(legendTitle,grid(...enabledKinds.filter(x=>isCart(x.k)===cart).map(x=>label(KINDS[x.k][1],x.check,'qxoc-inline'))));
+  }
   function pullPlace(){
-   editKey=list.value;const p=findPlace(editKey);name.value=p?.name||'';type.value=p?.type||'AREA';type.disabled=!!p;where.value=p?.location||'';placeActive.checked=p?.active!==false;items.value=(p?.checkItems||[]).join('\n');numberFields.forEach((f,i)=>f.value=p?.limits?.[values[i]]??'');setType();
+   editKey=list.value;const p=findPlace(editKey);name.value=p?.name||'';type.value=p?.type||'AREA';type.disabled=!!p;where.value=p?.location||'';placeActive.checked=p?.active!==false;restricted.checked=p?.restricted===true;items.value=(p?.checkItems||[]).join('\n');enabledKinds.forEach(x=>x.check.checked=!p?.kinds?.length||p.kinds.includes(x.k));numberFields.forEach((f,i)=>f.value=p?.limits?.[values[i]]??'');setType();
   }
   list.onchange=pullPlace;type.onchange=setType;
-  form.append(label('Ubicación para editar',list),grid(label('Nombre',name),label('Tipo',type),label('Ubicación física o referencia',where)),label('Disponible para nuevos registros',placeActive,'qxoc-inline'),note('Las áreas adicionales y los carros no se asignan a personal fijo. Desactivar conserva el historial.'),itemsLabel,ranges);
+  form.append(label('Ubicación para editar',list),grid(label('Nombre',name),label('Tipo',type),label('Ubicación física o referencia',where)),label('Disponible para nuevos registros',placeActive,'qxoc-inline'),label('Restringir acceso a permisos explícitos por ubicación',restricted,'qxoc-inline'),note('Las áreas adicionales y los carros no se asignan a personal fijo. Desactivar conserva el historial.'),itemsLabel,suggestionsRow,enabled,ranges);
   const submit=setRecordButton(form,'Guardar ubicación');pullPlace();
   const limits=()=>{
    const v=numberFields.map(f=>f.value===''?null:f.valueAsNumber);
@@ -304,10 +368,25 @@ async function enter(api,session){
    return Object.fromEntries(values.map((k,i)=>[k,v[i]]));
   };
   form.onsubmit=e=>{e.preventDefault();void safe(submit,async()=>{
-   await post(api,'places',{key:editKey||undefined,name:name.value,type:type.value,location:where.value,active:placeActive.checked,limits:limits(),checkItems:items.value.split(/\r?\n/).map(t=>t.trim()).filter(Boolean)});
+   const kinds=enabledKinds.filter(x=>x.check.checked&&isCart(x.k)===(type.value==='CART')).map(x=>x.k);if(!kinds.length)throw new Error('Habilita por lo menos un control para la ubicación.');
+   await post(api,'places',{kinds,key:editKey||undefined,name:name.value,type:type.value,location:where.value,active:placeActive.checked,restricted:restricted.checked,limits:limits(),checkItems:items.value.split(/\r?\n/).map(t=>t.trim()).filter(Boolean)});
    await refresh();page(config);say(live,'Ubicación guardada.');
   });};
   box.append(form);root.append(box);
+  if(meta.users?.length){
+   const grants=panel('Permisos por usuario y ubicación'), gf=el('form');
+   const gp=select(meta.places.map(p=>[p.key,p.name]),'Selecciona una ubicación');
+   const gu=select(meta.users.map(u=>[u.id,u.name+(u.role?' · '+u.role:'')]),'Selecciona un usuario');
+   gp.required=gu.required=true;
+   const choices=[['record','Registrar controles de área'],['cart','Registrar controles de carro'],['review','Validar aseos según asignación'],['export','Exportar registros y consultar evidencias']];
+   const checks=choices.map(()=>field('checkbox'));
+   const applyGrant=()=>{const selected=(meta.grants||[]).find(g=>g.place===gp.value&&g.userId===gu.value);checks.forEach((c,i)=>c.checked=!!selected?.actions?.includes(choices[i][0]));};
+   gp.onchange=gu.onchange=applyGrant;grants.append(note('Estos permisos se aplican únicamente a la ubicación de esta sede. Dejar todas las opciones desmarcadas retira la asignación explícita.'));
+   gf.append(grid(label('Ubicación del permiso',gp),label('Usuario de la sede',gu)),grid(...choices.map((x,i)=>label(x[1],checks[i],'qxoc-inline'))));
+   const gs=setRecordButton(gf,'Guardar permisos');
+   gf.onsubmit=e=>{e.preventDefault();void safe(gs,async()=>{await post(api,'grants',{place:gp.value,userId:gu.value,actions:choices.filter((_,i)=>checks[i].checked).map(x=>x[0])});await refresh();page(config);say(live,'Permisos guardados.');});};
+   grants.append(gf);root.append(grants);
+  }
   const chief=panel('Jefe responsable del día');
   chief.append(note(meta.chief?'Responsable del día: '+meta.chief.name:'Todavía no se ha designado al responsable del día para esta sede.'));
   const persons=select((meta.chiefs||[]).map(p=>[p.id,p.name+(p.job?' · '+p.job:'')]),'Selecciona un enfermero activo');
@@ -315,32 +394,35 @@ async function enter(api,session){
   cf.onsubmit=e=>{e.preventDefault();void safe(cs,async()=>{await post(api,'chief',{userId:persons.value});await refresh();page(config);say(live,'Jefe responsable asignado.');});};chief.append(cf);root.append(chief);
   const sbox=panel('Horarios y recordatorios'),sf=el('form');
   sbox.append(note('El horario usa la hora de Colombia. Los avisos pueden requerir resolver un pendiente o dejar una excepción solo dentro de este módulo; no bloquean la atención clínica.'));
-  const entries=meta.schedules||[], edit=select(entries.map(x=>[x.id,(findPlace(x.place)?.name||x.place)+' · '+(KINDS[x.kind]?.[1]||x.kind)+' · '+x.at+(x.active===false?' · Inactivo':'')]),'Crear nueva programación');
+  const entries=meta.schedules||[], edit=select(entries.map(x=>[x.id,(findPlace(x.place)?.name||x.place)+' · '+(KINDS[x.kind]?.[1]||x.kind)+' · '+x.at+(x.shift?' · '+x.shift:x.legacy?' · Sin turno asignado':'')+(x.active===false?' · Inactivo':'')]),'Crear nueva programación');
   const what=select(kindOptions(()=>true),'Selecciona un registro'),whereNext=select([],'Selecciona una ubicación');
+  const duty=select(shifts,'Selecciona un turno'),dutyLabel=label('Turno del aviso',duty);
   const time=field('time',{required:true}),duration=field('number',{min:1,max:720,required:true,value:60});
   const locking=field('checkbox'),active=field('checkbox',{checked:true});
   const chooseDays=legend('Días de la semana'), names=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
   const dayInputs=names.map((n,i)=>field('checkbox',{checked:i>=1&&i<=5}));
   chooseDays.append(grid(...names.map((n,i)=>label(n,dayInputs[i],'qxoc-inline'))));
   what.required=whereNext.required=true;
-  const recalc=()=>{whereNext.replaceChildren(option('','Selecciona una ubicación'),...placeOptions(what.value).map(([k,n])=>option(k,n)));};
+  const recalc=()=>{dutyLabel.hidden=!(duty.required=shiftKinds.has(what.value));whereNext.replaceChildren(option('','Selecciona una ubicación'),...placeOptions(what.value).filter(([key])=>allowsKind(findPlace(key),what.value)).map(([k,n])=>option(k,n)));};
   what.onchange=recalc;
   edit.onchange=()=>{
-   const e=entries.find(x=>x.id===edit.value);what.value=e?.kind||'';recalc();whereNext.value=e?.place||'';time.value=e?.at||'';duration.value=e?.window??60;locking.checked=!!e?.blocking;active.checked=e?.active!==false;dayInputs.forEach((f,i)=>f.checked=e?.days?e.days.includes(i):i>=1&&i<=5);
+   const e=entries.find(x=>x.id===edit.value);what.value=e?.kind||'';recalc();duty.value=e?.shift||'';whereNext.value=e?.place||'';time.value=e?.at||'';duration.value=e?.window??60;locking.checked=!!e?.blocking;active.checked=e?.active!==false;dayInputs.forEach((f,i)=>f.checked=e?.days?e.days.includes(i):i>=1&&i<=5);
   };
-  sf.append(label('Programación para editar',edit),grid(label('Registro',what),label('Ubicación',whereNext),label('Hora del aviso',time),label('Ventana para registrar (minutos)',duration)),chooseDays,label('Exigir registro o motivo de excepción en este módulo',locking,'qxoc-inline'),label('Programación activa',active,'qxoc-inline'));
+  sf.append(label('Programación para editar',edit),grid(label('Registro',what),label('Ubicación',whereNext),label('Hora del aviso',time),dutyLabel,label('Ventana para registrar (minutos)',duration)),chooseDays,label('Exigir registro o motivo de excepción en este módulo',locking,'qxoc-inline'),label('Programación activa',active,'qxoc-inline'));
+  recalc();
   const ss=setRecordButton(sf,'Guardar horario');sf.onsubmit=e=>{
    e.preventDefault();void safe(ss,async()=>{
     const days=dayInputs.flatMap((f,i)=>f.checked?[i]:[]);if(!days.length)throw new Error('Selecciona por lo menos un día.');
-    await post(api,'schedules',{id:edit.value||undefined,kind:what.value,place:whereNext.value,at:time.value,window:duration.valueAsNumber,days,blocking:locking.checked,active:active.checked});await refresh();page(config);say(live,'Horario guardado.');
+    await post(api,'schedules',{id:edit.value||undefined,kind:what.value,place:whereNext.value,shift:shiftKinds.has(what.value)?duty.value:undefined,at:time.value,window:duration.valueAsNumber,days,blocking:locking.checked,active:active.checked});await refresh();page(config);say(live,'Horario guardado.');
    });
   };
   sbox.append(sf);root.append(sbox);
  }
  try{
    await load();if(!current())return;drawAlerts();
-   if(meta.access.record||meta.access.cart)tabs.append(button('Registrar',()=>page(capture)));
+   if(Object.keys(KINDS).some(has))tabs.append(button('Registrar',()=>page(capture)));
    tabs.append(button('Registros y reportes',()=>page(browse),true));
+   if(meta.access.export)tabs.append(button('Indicadores',()=>page(indicators)));
    if(meta.access.config)tabs.append(button('Configuración',()=>page(config)));
    say(live);page(browse);showBlockingReminder();
  }catch(e){if(current())say(live,e.message||'No se pudieron cargar los controles operativos.',true);}

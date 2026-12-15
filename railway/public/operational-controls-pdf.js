@@ -1,14 +1,14 @@
-/* QX360 · matrices y listas del control operativo, revisión documental 02. */
+/* QX360 · matrices y listas del control operativo, revisión documental 03. */
 (() => {
   'use strict';
   const FORM = Object.freeze({
     '009': 'Factores ambientales por área',
     '010': 'Aseos terminales de áreas',
     '011': 'Aseos terminales del carro de paro',
-    '012': 'Lista de chequeo del carro de paro',
+    '012': 'Verificación diaria del carro de paro',
     '014': 'Inventario del carro de paro',
     '015': 'Factores ambientales del carro de paro',
-    '016': 'Inventario del servicio quirúrgico'
+    '016': 'Inventario diario del servicio quirúrgico'
   });
   const txt = (value) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/[→]/g, ' a ').trim();
   const key = (p) => txt(typeof p === 'object' ? p?.key ?? p?.id ?? p?.name : p);
@@ -45,9 +45,13 @@
   const monthRow = (r) => txt(r?.day).slice(0,7);
   const dayNo = (r) => Number(txt(r?.day).slice(8,10));
 
-  function chartSeries(rows, total, field) {
+  const shift = (row) => ['C','N'].includes(D(row).shift) ? D(row).shift : '';
+  const cellNo = (row) => (dayNo(row)-1)*2+(shift(row)==='N'?1:0);
+  const refNo = (row) => String(dayNo(row)).padStart(2,'0')+shift(row);
+  const shiftedCodes = ['009','012','015','016'];
+  function chartSeries(rows, total, field, shifted=false) {
     return Array.from({length:total},(_,i)=>{
-      const row = rows.find(item=>dayNo(item)===i+1);
+      const row = rows.find(item=>(shifted?shift(item)&&cellNo(item)===i:dayNo(item)===i+1));
       const raw = field==='temp' ? pick(D(row),'temp','temperature') : pick(D(row),'humidity','rh');
       return raw!==undefined && Number.isFinite(Number(raw)) ? Number(raw) : null;
     });
@@ -61,9 +65,11 @@
     const records = list(options.records ?? (options.record ? [options.record] : [])).filter(r=>r && /^\d{4}-\d{2}-\d{2}$/.test(r.day))
       .sort((a,b)=>(a.day+' '+a.time).localeCompare(b.day+' '+b.time));
     const month = txt(options.month || records[0]?.day.slice(0,7));
-    if (['009','012','015'].includes(code)) periodDays(month);
+    if (shiftedCodes.includes(code)) periodDays(month);
+    const paper=shiftedCodes.includes(code)?'a3':'legal';
+    const version=shiftedCodes.includes(code)?'V03':'V02';
     const period = month ? month.slice(5)+'/'+month.slice(0,4) : [pretty(options.from),pretty(options.to)].filter(Boolean).join(' - ');
-    const doc = new jsPDF({orientation:'landscape',format:'legal',unit:'mm',compress:true,putOnlyUsedFonts:true});
+    const doc = new jsPDF({orientation:'landscape',format:paper,unit:'mm',compress:true,putOnlyUsedFonts:true});
     doc.setProperties({title:'FR-CE-'+code+' · '+FORM[code],creator:'QX360'});
     const pdfIdentity=globalThis.QxPdfIdentity;
     const brand=pdfIdentity?.identity(options.brand) || {
@@ -101,11 +107,11 @@
       }catch{return false}
     }
     function sheet(subtitle, hint) {
-      if(pages++)doc.addPage('legal','landscape');
+      if(pages++)doc.addPage(paper,'landscape');
       const logo=pdfIdentity?.drawLogo(doc,brand,M,8,34,14) || 0;
       label(brand.name,M+(logo?logo+4:0),14,{size:16,width:180,bold:true});
       label('SERVICIO DE CIRUGÍA · CONTROL OPERATIVO',M+(logo?logo+4:0),20,{size:8,bold:true,color:brand.accent,width:180});
-      label('FR-CE-'+code+' · V02 (propuesta)',W-M,13,{size:10,bold:true,align:'right',width:91});
+      label('FR-CE-'+code+' · '+version+' (propuesta)',W-M,13,{size:10,bold:true,align:'right',width:91});
       label('Uso interno · Aprobación institucional pendiente',W-M,19,{size:8,align:'right',width:100,color:neutral});
       doc.setDrawColor(...brand.accent);doc.setLineWidth(.65);doc.line(M,24,W-M,24);
       label(FORM[code],M,33,{size:16,width:B,bold:true});
@@ -134,20 +140,25 @@
         });
       }
     }
-    function matrix(y,total,stubs,heights,rows) {
-      const first=49, cw=(B-first)/total, yHead=8;
+    function matrix(y,total,stubs,heights,rows,shifted=false,required=null) {
+      const first=required?72:49, cw=(B-first)/total, yHead=shifted?13:8;
       doc.setFillColor(...brand.accent);doc.rect(M,y,B,yHead,'F');
       label(stubs[0],M+3,y+5.2,{size:8,color:[255,255,255],bold:true,width:first-5});
-      for(let i=0;i<total;i++) label(String(i+1).padStart(2,'0'),M+first+cw*(i+.5),y+5.2,{size:8,color:[255,255,255],align:'center',width:cw-1});
+      if(required)label('Cantidad requerida',M+43,y+5.2,{size:6.8,bold:true,color:[255,255,255],width:28});
+      if(shifted){
+        for(let i=0;i<total;i+=2)label(String(i/2+1).padStart(2,'0'),M+first+cw*(i+1),y+4.7,{size:8,color:[255,255,255],align:'center',width:2*cw-1});
+        for(let i=0;i<total;i++)label(i%2?'N':'C',M+first+cw*(i+.5),y+10,{size:7,color:[255,255,255],align:'center',width:cw-1});
+      }else for(let i=0;i<total;i++)label(String(i+1).padStart(2,'0'),M+first+cw*(i+.5),y+5.2,{size:8,color:[255,255,255],align:'center',width:cw-1});
       let cy=y+yHead;
       for(let j=0;j<heights.length;j++){
         const h=heights[j];
         if(j%2===0){doc.setFillColor(...soft);doc.rect(M,cy,B,h,'F')}
-        border();doc.rect(M,cy,B,h);label(stubs[j+1],M+2,cy+h/2+1,{size:8,width:first-4,bold:true});
+        border();doc.rect(M,cy,B,h);label(stubs[j+1],M+2,cy+h/2+1,{size:8,width:required?40:first-4,bold:true});
+        if(required){doc.line(M+42,cy,M+42,cy+h);label(blanks(required[j]),M+57,cy+h/2+1,{size:7,width:28,align:'center'});}
         for(let i=0;i<total;i++){
           const x=M+first+i*cw;doc.line(x,cy,x,cy+h);
           const v=rows[j]?.[i];
-          if(!v)continue;
+          if(v==null||v==='')continue;
           if(v.image && picture(v.image,x+.5,cy+1,cw-1,h-2))continue;
           const s=v.value??v;
           if(v.vertical) label(s,x+cw*.62,cy+h-1.4,{size:6.1,width:h-2,angle:90,color:v.fail?fail:brand.ink});
@@ -157,11 +168,11 @@
       }
       return {end:cy,start:M+first,step:cw};
     }
-    function chart({title,y,height,series,refs=[],start,step,color,bad=[]}) {
+    function chart({title,y,height,series,piso=[],techo=[],start,step,color,bad=[]}) {
       label(title,M+1,y+4,{size:9,width:start-M-3,bold:true,color});
-      const mappedRefs=[...new Set(refs.filter(Number.isFinite))], ys=series.filter(Number.isFinite);
+      const mappedRefs=[...new Set([...piso,...techo].filter(Number.isFinite))], ys=series.filter(Number.isFinite);
       border();doc.line(start,y+height,start+step*series.length,y+height);
-      if(!ys.length){label('Sin datos registrados',start+6,y+height*.55,{size:8,width:155,color:neutral});return;}
+      if(!ys.length){label('Sin datos registrados',start+6,y+height*.55,{size:8,width:155,color:neutral});if(!mappedRefs.length)return;}
       const all=[...mappedRefs,...ys], lo=Math.min(...all), hi=Math.max(...all);
       const pad=Math.max((hi-lo)*.12, .25), min=lo-pad, max=hi+pad;
       const py=(value)=>y+height-2-(value-min)/(max-min)*(height-4), px=(i)=>start+step*(i+.5);
@@ -170,17 +181,22 @@
         const yy=py(ref);border();doc.line(start,yy,start+step*series.length,yy);
         label(Number(ref.toFixed(1)),start-3,yy+1,{size:7,width:23,align:'right',color:neutral});
       }
-      const variableRefs=mappedRefs.length>2;
-      if(!variableRefs)mappedRefs.forEach(ref=>{
-        doc.setDrawColor(...neutral);doc.setLineDashPattern([1,1],0);
-        doc.line(start,py(ref),start+step*series.length,py(ref));doc.setLineDashPattern([],0);
-      });
+      for(const [caption,bounds,ink] of [['Piso',piso,neutral],['Techo',techo,fail]]){
+        if(!bounds.some(Number.isFinite))continue;
+        label(caption,M+2,y+(caption==='Piso'?10:15),{size:7,width:start-M-3,color:ink});
+        doc.setDrawColor(...ink);doc.setLineDashPattern([1,1],0);
+        for(let i=0;i<bounds.length;i++)if(Number.isFinite(bounds[i])){
+          const xx=start+i*step, yy=py(bounds[i]);doc.line(xx,yy,xx+step,yy);
+          if(i===0||bounds[i]!==bounds[i-1])
+            label(bounds[i],Math.min(xx+1,W-M-8),yy-1,{size:6,width:12,color:ink});
+        }
+        doc.setLineDashPattern([],0);
+      }
       for (let i=0;i<series.length;i++){
         if(series[i]==null)continue;
         if(i && series[i-1]!=null){doc.setDrawColor(...color);doc.setLineWidth(.5);doc.line(px(i-1),py(series[i-1]),px(i),py(series[i]));}
         doc.setFillColor(...(bad[i]?fail:color));doc.circle(px(i),py(series[i]),.8,'F');
       }
-      if(variableRefs)label('Límites variables: consulta el registro',M+1,y+8,{size:6.3,width:start-M-3,color:neutral});
     }
     function signatureCell(r, review=false) {
       const v=review?r?.review:r;
@@ -194,46 +210,47 @@
       const relevant = rows.filter(r=>jpgOrPng(photo(r)));
       for(const row of relevant){
         sheet(location,'Soporte incluido en el propio chequeo diario · '+pretty(row.day)+' '+txt(row.time));
-        label('Evidencia '+String(dayNo(row)).padStart(2,'0')+' · Registro '+txt(row.id),M,56,{size:11,bold:true,width:B});
+        label('Evidencia '+refNo(row)+' · Registro '+txt(row.id),M,56,{size:11,bold:true,width:B});
         if(!picture(photo(row),M,61,B,122))label('La imagen no pudo incorporarse al PDF.',M,68,{size:10,width:B});
         label('Responsable: '+actor(row.actor),M,192,{size:8,width:B});
       }
     }
-    function monthly(rows,place,labelSlot) {
-      const total=periodDays(month), r=Array.from({length:total},(_,i)=>rows.find(one=>dayNo(one)===i+1));
+    function monthly(rows,place,labelSlot,shifted=true) {
+      const total=periodDays(month)*(shifted?2:1), r=Array.from({length:total},(_,i)=>rows.find(one=>(shifted?shift(one)&&cellNo(one)===i:dayNo(one)===i+1)));
       const loc=placeName(place)||'Ubicación seleccionada', badge=[loc,labelSlot].filter(Boolean).join(' · ');
       if(code==='012') {
         const criteria=new Map();
         const itemMap=(d)=>Array.isArray(d?.items)?d.items.map(i=>[txt(i.key??i.name??i.label),i]):Object.entries(d?.items||{});
         rows.forEach(row=>itemMap(D(row)).forEach(([k,i])=>{if(k)criteria.set(k,txt(i?.label||i?.name||criteria.get(k)||k))}));
-        const cs=[...criteria];for(const chunk of split(cs,13)){
-          sheet(badge,'C = cumple · NC = no cumple · Vacío = sin registro');
+        const cs=[...criteria];for(const chunk of split(cs,25)){
+          sheet(badge,'Turnos: C = corrido/mañana · N = noche. Criterios: C = cumple · NC = no cumple.');
           const checkRows=chunk.map(([k])=>r.map(one=>{
             const raw=itemMap(D(one)).find(([b])=>b===k)?.[1];const value=txt(raw?.status ?? raw?.value ?? raw);
             return value==='C'||value==='NC'?{value,fail:value==='NC'}:null;
           }));
-          const ms=matrix(51,total,['Día del mes','Hora',...chunk.map(([,name])=>name),'Sello / NC','Evidencia','Reporte','Firma'],[9,...chunk.map(()=>Math.min(7,Math.floor(67/Math.max(1,chunk.length)))),19,8,8,16],[
-            r.map(v=>v?.time),...checkRows,
-            r.map(v=>v?{value:sealText(D(v)),vertical:true,fail:D(v).sealIntact===false||txt(D(v).seal).toUpperCase()==='NC'}:null),
-            r.map(v=>hasPhoto(v)? 'E'+String(dayNo(v)).padStart(2,'0'):''),
-            r.map(v=>pick(D(v),'note','report')?'R'+String(dayNo(v)).padStart(2,'0'):''),
+          const ms=matrix(51,total,['Día del mes','Hora',...chunk.map(([,name])=>name),'Candado íntegro','Número de sello','Evidencia','Reporte','Firma'],[11,...chunk.map(()=>Math.min(7,Math.floor(140/Math.max(1,chunk.length)))),7,19,8,8,16],[
+            r.map(v=>v?.time?{value:v.time,vertical:true}:null),...checkRows,
+            r.map(v=>v?{value:txt(D(v).sealStatus||(D(v).sealIntact===false||D(v).seal==='NC'?'NC':'')),fail:D(v).sealStatus==='NC'||D(v).seal==='NC'}:null),
+            r.map(v=>v?{value:D(v).sealStatus?D(v).seal:sealText(D(v)),vertical:true}:null),
+            r.map(v=>hasPhoto(v)? 'E'+refNo(v):''),
+            r.map(v=>pick(D(v),'note','report')?'R'+refNo(v):''),
             r.map(v=>v?{image:signed(v),vertical:true,value:actor(v.actor)}:null)
-          ]);
+          ],shifted);
           if(!rows.length)noData(ms.end+9);
-          else label('E01–E31: evidencia del día. Consulta el detalle en el registro autorizado o en el anexo de este PDF.',M,ms.end+7,{size:7,width:B,color:neutral});
+          else label('E + día y turno: evidencia del registro. Consulta el detalle en el registro autorizado o en el anexo de este PDF.',M,ms.end+7,{size:7,width:B,color:neutral});
         }
         const details=rows.filter(v=>hasPhoto(v)||pick(D(v),'note','report'));
         for(const detail of split(details,9)){
           if(!detail.length) continue;
           sheet(badge,'Trazabilidad de soportes y observaciones del chequeo');
           table(M,53,[['Referencia',27],['Fecha y hora',33],['ID del registro',58],['Observación',B-172],['Responsable',54]],
-            detail.map(v=>[[hasPhoto(v)?'E'+String(dayNo(v)).padStart(2,'0'):'',pick(D(v),'note','report')?'R'+String(dayNo(v)).padStart(2,'0'):''].filter(Boolean).join(' / '),pretty(v.day)+' '+txt(v.time),v.id,pick(D(v),'note','report'),actor(v.actor)]),{rowH:15});
+            detail.map(v=>[[hasPhoto(v)?'E'+refNo(v):'',pick(D(v),'note','report')?'R'+refNo(v):''].filter(Boolean).join(' / '),pretty(v.day)+' '+txt(v.time),v.id,pick(D(v),'note','report'),actor(v.actor)]),{rowH:15});
         }
         evidence(rows,badge);
       } else {
-        sheet(badge,'Lectura por ubicación y franja · Temperatura (°C) y humedad relativa (%)');
+        sheet(badge,'Lecturas por ubicación, día y turno · Temperatura (°C) y humedad relativa (%)');
         const deviation=r.map(v=>v?(D(v).outside===true||D(v).status==='OUTSIDE'||D(v).status==='FUERA_DE_RANGO'):false);
-        const ts=chartSeries(rows,total,'temp'), hs=chartSeries(rows,total,'humidity');
+        const ts=chartSeries(rows,total,'temp',shifted), hs=chartSeries(rows,total,'humidity',shifted);
         const pointsOutside=(series,minKey,maxKey)=>series.map((v,i)=>{
           const lim=D(r[i]).limits;
           return v!=null&&Boolean(lim&&((lim[minKey]!=null&&v<Number(lim[minKey]))||(lim[maxKey]!=null&&v>Number(lim[maxKey]))));
@@ -242,18 +259,22 @@
         const ms=matrix(51,total,['Día del mes','Hora real','Temperatura (°C)','Humedad relativa (%)','Reporte de desviación','Firma'],[8,8,8,20,16],[
           r.map(v=>v?.time ? {value:v.time,vertical:true}:null), ts.map((v,i)=>v==null?null:{value:v,fail:tempBad[i]}),
           hs.map((v,i)=>v==null?null:{value:v,fail:humidBad[i]}),
-          r.map((v,i)=>v&&pick(D(v),'note','report')?{value:'R'+String(i+1).padStart(2,'0'),fail:deviation[i]}:null),
+          r.map((v,i)=>v&&pick(D(v),'note','report')?{value:'R'+refNo(v),fail:deviation[i]}:null),
           r.map(v=>v?{image:signed(v),vertical:true,value:actor(v.actor)}:null)
-        ]);
-        const limits=(...names)=>rows.flatMap(v=>names.map(n=>D(v)?.limits?.[n]).filter(v=>v!=null&&Number.isFinite(Number(v))).map(Number));
-        chart({title:'Temperatura (°C)',y:ms.end+7,height:24,series:ts,start:ms.start,step:ms.step,refs:limits('tempMin','tempMax','minTemp','maxTemp'),color:blue,bad:tempBad});
-        chart({title:'Humedad relativa (%)',y:ms.end+36,height:24,series:hs,start:ms.start,step:ms.step,refs:limits('humidityMin','humidityMax','minHumidity','maxHumidity'),color:brand.accent,bad:humidBad});
-        label(rows.length?'Los espacios vacíos no representan una lectura. Si no se configuraron límites, la medición no se evalúa.':'Sin registros en este período.',M,ms.end+67,{size:8,width:B,color:neutral});
+        ],shifted);
+        const limits=(name)=>r.map(v=>{
+          // A stored null means the location had no limits when this reading was signed.
+          const set=v?D(v).limits:place?.limits;
+          return set?.[name]!=null&&Number.isFinite(Number(set[name]))?Number(set[name]):null;
+        });
+        chart({title:'Temperatura (°C)',y:ms.end+7,height:28,series:ts,start:ms.start,step:ms.step,piso:limits('tempMin'),techo:limits('tempMax'),color:blue,bad:tempBad});
+        chart({title:'Humedad relativa (%)',y:ms.end+42,height:28,series:hs,start:ms.start,step:ms.step,piso:limits('humidityMin'),techo:limits('humidityMax'),color:brand.accent,bad:humidBad});
+        label(rows.length?'Los espacios vacíos no representan una lectura. Si no se configuraron límites, la medición no se evalúa.':'Sin registros en este período.',M,ms.end+77,{size:8,width:B,color:neutral});
         const notes=rows.filter(v=>pick(D(v),'note','report'));
         if(notes.length)for(const chunk of split(notes,9)){
           sheet(badge,'Reportes de desviación vinculados a la matriz de lecturas');
           table(M,53,[['Ref.',21],['Fecha y hora',36],['Reporte',B-113],['Responsable',56]],
-            chunk.map(v=>['R'+String(dayNo(v)).padStart(2,'0'),pretty(v.day)+' '+txt(v.time),pick(D(v),'note','report'),actor(v.actor)]),{rowH:14});
+            chunk.map(v=>['R'+refNo(v),pretty(v.day)+' '+txt(v.time),pick(D(v),'note','report'),actor(v.actor)]),{rowH:14});
         }
       }
     }
@@ -324,29 +345,76 @@
         });
       }
     }
-    if(['009','012','015'].includes(code)){
-      let targets=groups(records.filter(r=>monthRow(r)===month),r=>key(r.place ?? r.location)+'\u001f'+(code==='012'?'':txt(pick(D(r),'slotLabel','slot','windowName','shift'))));
+    function serviceMatrix(rows,location){
+      const total=periodDays(month)*2;
+      const groupsBySlot=groups(rows,cellNo);
+      const batches=Math.max(1,...groupsBySlot.map(([,rr])=>rr.length));
+      const itemKey=i=>[i.name,i.unit].map(v=>txt(v).normalize('NFKC').toLowerCase()).join('|');
+      const subtitle=placeName(location)||'Ubicación seleccionada';
+      for(let i=0;i<batches;i++){
+        const active=groupsBySlot.map(([,rr])=>rr[i]).filter(Boolean);
+        const lookup=Array.from({length:total},(_,j)=>active.find(r=>cellNo(r)===j));
+        const items=new Map();
+        for(const row of active)for(const item of list(D(row).items)){
+          const k=itemKey(item);
+          if(!items.has(k))items.set(k,{name:[item.name,item.unit].filter(Boolean).join(' / '),targets:new Set()});
+          if(item.required!=null)items.get(k).targets.add(item.required);
+        }
+        const detail=active.filter(r=>D(r).note||list(D(r).items).some(i=>i.note)||signed(r));
+        for(const page of split([...items],19)){
+          sheet(subtitle,'Conteo físico mensual · C: corrido/mañana · N: noche'+(batches>1?' · Serie '+(i+1):''));
+          const headings=['Insumo / presentación',...page.map(([,o])=>o.name),'Hora real','Observaciones','Firma'];
+          const cells=page.map(([id])=>lookup.map(r=>{
+            const counts=list(D(r).items).filter(o=>itemKey(o)===id&&Number.isFinite(o.count));
+            return counts.length?{value:counts.reduce((acc,o)=>acc+o.count,0)}:null;
+          }));
+          const matrixEnd=matrix(51,total,headings,[...page.map(()=>8),12,8,18],[
+            ...cells,lookup.map(r=>r?.time?{value:r.time,vertical:true}:null),lookup.map(r=>D(r).note||list(D(r).items).some(i=>i.note)?'R'+refNo(r):''),
+            lookup.map(r=>r?{image:signed(r),vertical:true,value:actor(r.actor)}:null)
+          ],true,[...page.map(([,o])=>o.targets.size===1?[...o.targets][0]:o.targets.size?'Variable':'')]);
+          if(!active.length)noData(matrixEnd.end+9);
+        }
+        // Keep item observations, per-record quantities, batch names and both signatures traceable.
+        if(detail.length||active.some(r=>list(D(r).items).some(i=>i.required!=null))) inventory(active);
+      }
+    }
+    if(shiftedCodes.includes(code)){
+      let targets=groups(records.filter(r=>monthRow(r)===month),r=>key(r.place ?? r.location));
       if(!targets.length){
         const match=list(options.places).filter(p=>!options.place||key(p)===key(options.place));
-        const compatible=match.filter(p=>!p.type||p.type===(code==='009'?'AREA':'CART'));
+        const compatible=match.filter(p=>!p.type||p.type===(['009','016'].includes(code)?'AREA':'CART'));
         targets=compatible.length?compatible.map(p=>[key(p),[]]):[[key(options.place),[]]];
       }
       for(const [composite,rows] of targets){
-        const [p,slot]=composite.split('\u001f');
+        const p=composite;
         const location=list(options.places).find(item=>key(item)===p)??rows[0]?.placeName??rows[0]?.place??rows[0]?.location??options.place??p;
-        const repeat=Math.max(1,...groups(rows,dayNo).map(([,sameDay])=>sameDay.length));
-        const byDay=groups(rows,dayNo);
-        for(let i=0;i<repeat;i++)monthly(byDay.map(([,records])=>records[i]).filter(Boolean),location,
-          [slot,repeat>1?'Serie '+(i+1)+'/'+repeat:''].filter(Boolean).join(' · '));
+        const active=rows.filter(shift), legacy=rows.filter(r=>!shift(r));
+        if(code==='016'){
+          serviceMatrix(active,location);
+          if(legacy.length)inventory(legacy);
+        }else{
+          const byShift=groups(active,cellNo);
+          const repeat=Math.max(1,...byShift.map(([,rr])=>rr.length));
+          for(let i=0;i<repeat;i++)monthly(byShift.map(([,rr])=>rr[i]).filter(Boolean),location,repeat>1?'Serie '+(i+1):'');
+          const byDay=groups(legacy,dayNo);
+          const legacyCount=Math.max(0,...byDay.map(([,rr])=>rr.length));
+          for(let i=0;i<legacyCount;i++)monthly(byDay.map(([,rr])=>rr[i]).filter(Boolean),location,'Histórico · turno no consignado',false);
+        }
       }
     } else if(code==='010'||code==='011')cleaning(records);
     else inventory(records);
 
+    const amendments=records.flatMap(r=>list(r.amendments).map(a=>({...a,record:r.id})));
+    for(const chunk of split(amendments,7))if(chunk.length){
+      sheet('Rectificaciones','Anexo de rectificaciones · El registro original se conserva.');
+      table(M,53,[['Registro',46],['Fecha y hora',42],['Motivo / aclaración',B-156],['Responsable y firma',68]],
+        chunk.map(v=>[v.record,pretty(v.day)+' '+txt(v.time),v.note,signatureCell(v)]),{rowH:19});
+    }
     const stamp=new Intl.DateTimeFormat('es-CO',{timeZone:'America/Bogota',dateStyle:'short',timeStyle:'short',hour12:false}).format(options.generatedAt?new Date(options.generatedAt):new Date());
     for(let i=1;i<=pages;i++){
       doc.setPage(i);border();doc.line(M,H-13,W-M,H-13);
       label(['QX360','Generado '+stamp,actor(options.viewer)].filter(Boolean).join(' · '),M,H-8,{size:7.5,width:B-48,color:neutral});
-      label('FR-CE-'+code+' V02 · '+i+'/'+pages,W-M,H-8,{size:7.5,width:47,color:neutral,align:'right'});
+      label('FR-CE-'+code+' '+version+' · '+i+'/'+pages,W-M,H-8,{size:7.5,width:47,color:neutral,align:'right'});
     }
     return doc;
   }

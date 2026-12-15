@@ -1085,7 +1085,16 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    const users=await sql.unsafe('select user_id,payload from '+prefix+'qx_users where user_id=any($1::text[])',[active.map(x=>x.id)]);
    return active.filter(c=>users.some(u=>u.user_id===c.id&&allowedSites([site],u.payload).length));
   };
-  return await handleOperationalControls(req,url,{sql,s,json,permissions,hasPermission,operationalConfig,site,account,chiefs,audit});
+  const users=async()=>{
+   const rows=await sql.unsafe(`select u.user_id as id,u.payload->>'NOMBRE' as name,u.payload->>'ROL' as role,
+    u.payload->'SEDES AUTORIZADAS' as sites from ${ident(DB_SCHEMA)}.qx_users u join ${ident(DB_SCHEMA)}.qx_roles r
+    on upper(r.role_id)=upper(u.payload->>'ROL')
+    where upper(u.payload->>'ESTADO')='ACTIVO' and upper(coalesce(r.payload->>'ESTADO','ACTIVO'))='ACTIVO'
+    order by lower(u.payload->>'NOMBRE'),u.user_id`);
+   return rows.filter(u=>u.name&&allowedSites([site],{ROL:u.role,'SEDES AUTORIZADAS':u.sites}).length)
+    .map(({id,name,role})=>({id,name,role}));
+  };
+  return await handleOperationalControls(req,url,{sql,s,json,permissions,hasPermission,operationalConfig,site,account,chiefs,users,audit});
  }
  if(s.role==='ESPECIALISTA'&&url.pathname!=='/api/change-pin'&&!(req.method==='GET'&&url.pathname==='/api/programming/identity'))return permissionDenied('ESPECIALISTA_POSTULAR');
  if(url.pathname==='/api/indicator-print'){
