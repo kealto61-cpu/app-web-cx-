@@ -74,9 +74,9 @@ export async function transferCase(req:Request,url:URL,d:any){
  await raw.unsafe('insert into '+to+'.qx_cases(case_id,surgery_date,surgery_time,document,procedure_name,tracking_token,payload,created_at,updated_at) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8,now())',[id,date,time,row.document,row.procedure_name,row.tracking_token,JSON.stringify(next),row.created_at]);
  await raw.unsafe('insert into '+to+'.qx_program_material_request select * from '+source+'.qx_program_material_request where case_id=$1',[id]);
  await raw.unsafe('delete from '+source+'.qx_program_material_request where case_id=$1',[id]);
- await raw.unsafe('insert into '+to+'.case_attachments select * from '+source+'.case_attachments where case_id=$1',[id]);
+ await raw.unsafe('insert into '+to+'.case_attachments select * from '+source+".case_attachments where case_id=$1 and upload_context<>'LOGISTICS_SUPPORT'",[id]);
  await raw.unsafe('insert into '+to+'.qx_clinical_file_review(attachment_id,case_id,reviewer_uid,reviewer_name,accessed_at,confirmed_at) select attachment_id,case_id,reviewer_uid,reviewer_name,accessed_at,confirmed_at from '+source+'.qx_clinical_file_review where case_id=$1',[id]);
- await raw.unsafe('delete from '+source+'.case_attachments where case_id=$1',[id]);
+ await raw.unsafe('delete from '+source+".case_attachments where case_id=$1 and upload_context<>'LOGISTICS_SUPPORT'",[id]);
  await raw.unsafe('delete from '+source+'.qx_program_pending where case_id=$1',[id]);
  await d.notifyLogisticsChange(db,id,p,{...next,'FECHA CIRUGÍA':'','HORA PROGRAMADA':'','SALA / QNO':''},'SIN_FECHA');
  const destinationDb={unsafe:(q:string,args:any[])=>raw.unsafe(q.replace(/\bqx_pharmacy_request\b/g,to+'.qx_pharmacy_request'),args)};

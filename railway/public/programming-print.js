@@ -169,7 +169,7 @@
     printing=null;
   }
   function renderSupplyForm(model){
-    const page=elem("section",undefined,"qx-print-page qx-supply"),header=elem("header");
+    const page=elem("section",undefined,"qx-print-page qx-supply"),header=elem("header",undefined,"qx-print-compact");
     if(/^#[0-9a-f]{6}$/i.test(model.color||""))page.style.setProperty("--form-accent",model.color);
     const brand=elem("div",undefined,"qx-supply-brand"),labels=elem("div"),metadata=elem("div",undefined,"qx-supply-meta");
     if(/^data:image\/png;base64,[A-Za-z0-9+/=]{1,350000}$/.test(model.logo||"")){
@@ -252,20 +252,21 @@
     else if(model.layout==="supply-packet")for(const f of model.forms)report.append(renderSupplyForm({...f,institution:brand.name||f.institution,color:accent,logo}));
     else for(const section of (model.layout==='approved-program'?globalThis.QxApprovedFormats.programPages(model):model.sections)){
 
-      const page=elem("section",undefined,"qx-print-page"),header=elem("header");
+      const page=elem("section",undefined,"qx-print-page"),header=elem("header",undefined,"qx-print-compact");
       header.style.borderBottomColor=model.color;
+      const branding=elem("div",undefined,"qx-print-heading-brand"),copy=elem("div",undefined,"qx-print-heading-copy");
+      if(model.logo){const img=elem('img',undefined,'qx-report-logo');img.src=model.logo;img.alt='';branding.append(img)}
+      if(model.institution)copy.append(elem("p",model.institution,"qx-print-institution"));
+      copy.append(elem("h1",model.title));branding.append(copy);header.append(branding);
       if(model.code||model.version||model.publishedDate){
         const md=elem("div",undefined,"qx-print-metadata");
-        if(model.code)md.append(elem("p","Código: "+model.code));
-        if(model.version)md.append(elem("p","Versión: "+model.version));
+        const identifier=[model.code&&"Código: "+model.code,model.version&&"Versión: "+model.version].filter(Boolean).join(" · ");
+        if(identifier)md.append(elem("p",identifier));
         if(model.publishedDate||/^FR-CE-00[1-6]$/.test(model.code||""))md.append(elem("p","Publicación: "+(model.publishedDate||"Sin fecha registrada")));
         header.append(md);
       }
-      if(model.logo){const img=elem('img',undefined,'qx-report-logo');img.src=model.logo;img.alt='';img.style.maxWidth=(Number.isFinite(brand.logoWidth)?Math.round(brand.logoWidth*.75):80)+'pt';header.append(img)}
-      if(model.institution)header.append(elem("p",model.institution));
-      header.append(elem("h1",model.title));
-      if(model.layout!=='approved-program'&&(model.date||model.meta))header.append(elem("p",[model.date,model.meta].filter(Boolean).join(" · ")));
-      if(model.issueLabel||model.layout==='approved-program')header.append(elem("p",[model.issueLabel,model.layout==='approved-program'?"Uso interno · G: general, R: regional, L: local":""].filter(Boolean).join(" · "),"qx-print-issue"));
+      const context=[model.layout!=='approved-program'&&model.date,model.meta,model.issueLabel,model.layout==='approved-program'&&"Uso interno · G: general, R: regional, L: local"].filter(Boolean);
+      if(context.length)header.append(elem("p",context.join(" · "),"qx-print-issue qx-print-context"));
       page.append(header);
       if(section.intro?.length){const details=elem("div");for(const line of section.intro)details.append(elem("p",line));page.append(details)}
       if(model.intro?.length){const details=elem("div");for(const line of model.intro)details.append(elem("p",line));page.append(details)}

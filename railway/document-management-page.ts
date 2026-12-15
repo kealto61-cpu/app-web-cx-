@@ -19,6 +19,7 @@ export function documentManagementPage(source:string){
    <div id="qxDocsList"></div>
    <div class="program-tabbar"><button type="button" class="btn soft sm" id="qxDocsPrev" hidden>Anterior</button><button type="button" class="btn soft sm" id="qxDocsNext" hidden>Siguiente</button></div>
   </div>
+  <details class="panel"><summary>Programa de Seguridad del Paciente</summary><div id="qxSafetyLibrary"></div></details>
  </section>
  <dialog class="panel" id="qxDocsDialog" aria-labelledby="qxDocsTitle" style="width:min(92vw,580px);max-height:88dvh">
   <form id="qxDocsForm"><div class="qx-catalog-heading"><h3 id="qxDocsTitle">Cargar documento institucional</h3><button type="button" class="btn soft sm" id="qxDocsClose">Cerrar</button></div>

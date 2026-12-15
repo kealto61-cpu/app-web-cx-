@@ -13,9 +13,9 @@ const panel=(title)=>{const e=create('section');e.className='card qxt-panel';e.a
 const grid=(...fields)=>{const d=create('div');d.className='qxt-grid';d.append(...fields);return d};
 const table=(headers,rows)=>{const wrap=create('div');wrap.className='qxt-scroll';const t=create('table'),th=create('thead'),body=create('tbody'),h=create('tr');headers.forEach(x=>h.append(create('th',x)));th.append(h);for(const r of rows){const tr=create('tr');for(const v of r){const td=create('td');if(v instanceof Node)td.append(v);else td.textContent=v??'';tr.append(td)}body.append(tr)}t.append(th,body);wrap.append(t);return wrap};
 const say=(region,text,error=false)=>{region.textContent=text;region.classList.toggle('qxt-error',error)};
-const stamp=x=>x?new Intl.DateTimeFormat('es-CO',{dateStyle:'short',timeStyle:'short',timeZone:'America/Bogota'}).format(new Date(x)):'—';
-let get,identity,root,epoch=0,timer=null,key='',alertState=null,sound=null,active=false;
-function reset(){epoch++;clearTimeout(timer);timer=null;key='';alertState=null;active=false;identity=null;get=null;if(root)root.replaceChildren();const badge=document.getElementById('qxTechBadge');if(badge){badge.hidden=true;badge.textContent=''}if(sound)sound.close().catch(()=>{});sound=null}
+const stamp=x=>x?new Intl.DateTimeFormat('es-CO',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(x)):'—';
+let get,identity,root,epoch=0,timer=null,key='',alertState=null,sound=null,active=false,reportDialog=null;
+function reset(){if(reportDialog?.open)reportDialog.close();epoch++;clearTimeout(timer);timer=null;key='';alertState=null;active=false;identity=null;get=null;if(root)root.replaceChildren();const badge=document.getElementById('qxTechBadge');if(badge){badge.hidden=true;badge.textContent=''}if(sound)sound.close().catch(()=>{});sound=null}
 const maybeSound=()=>{if(!sound||sound.state!=='running')return;const osc=sound.createOscillator(),gain=sound.createGain(),start=sound.currentTime;osc.frequency.value=570;gain.gain.value=.055;gain.gain.exponentialRampToValueAtTime(.001,start+.25);osc.connect(gain);gain.connect(sound.destination);osc.start(start);osc.stop(start+.28)};
 async function pulse(expected){
  if(expected!==epoch||!get)return;
@@ -78,7 +78,12 @@ async function enter(api,session){
  }
  async function report(department){
   if(!data.canReport||!Object.hasOwn(data.departments,department))return;
-  const p=panel('Reportar a '+data.departments[department]),f=create('form');const clientKey=crypto.randomUUID();
+  if(reportDialog?.open)return;
+  const d=create('dialog');d.className='qxoc-dialog qxoc-surface';d.setAttribute('aria-labelledby','qxTechnicalReportHeading');reportDialog=d;
+  const title=create('h2','Reportar a '+data.departments[department]);title.id='qxTechnicalReportHeading';
+  const toolbar=create('div');toolbar.className='qxoc-dialog-head';toolbar.append(title,action('Cerrar',()=>d.close()));
+  const p=create('div'),f=create('form');const notice=create('p');notice.setAttribute('role','alert');
+  d.addEventListener('close',()=>{d.remove();if(reportDialog===d)reportDialog=null;});const clientKey=crypto.randomUUID();
   const to=select('Selecciona el destino',Object.entries(data.departments)),by=create('input');by.value=data.name;by.readOnly=true;to.value=department;to.disabled=true;
   const area=select('Selecciona el área',data.areas.map(a=>[a.id,a.label])),asset=select('Selecciona el área primero',[]);asset.disabled=true;
   const other=create('input');other.maxLength=140;const otherLabel=field('Nombre del elemento',other);otherLabel.hidden=true;
@@ -91,10 +96,16 @@ async function enter(api,session){
    }catch(e){if(current()&&gen===rev)say(live,e.message,true)}};
   asset.onchange=()=>{otherLabel.hidden=asset.value!=='OTHER';other.required=!otherLabel.hidden};
   const b=create('button','Generar ticket');b.type='submit';b.className='btn primary';
-  f.onsubmit=e=>{e.preventDefault();void withButton(b,async()=>{
-   const r=await post('tickets',{department:to.value,area:area.value,asset:asset.value,other:other.value,description:detail.value,clientKey});
-   if(!current())return;say(live,'Ticket '+r.ticket.folio+' generado.');await pick(n=>open(r.ticket.id,n));
-  })()};f.append(grid(field('1. Dirigido a',to),field('2. Quién reporta',by),field('3. Área o ubicación',area),field('4. Elemento reportado',asset),otherLabel),field('Novedad',detail),b);p.append(action('Volver a destinos',()=>pick(destinations)),f);content.append(p);
+  f.onsubmit=async e=>{
+   e.preventDefault();if(b.disabled||!d.open)return;b.disabled=true;notice.textContent='';
+   try{
+    const r=await post('tickets',{department:to.value,area:area.value,asset:asset.value,other:other.value,description:detail.value,clientKey});
+    if(!current()||!d.open)return;d.close();say(live,'Ticket '+r.ticket.folio+' generado.');await pick(n=>open(r.ticket.id,n));
+   }catch(error){if(current()&&d.open)say(notice,error.message,true);}
+   finally{b.disabled=false;}
+  };
+  const fields=create('fieldset');fields.className='qxoc-form-list';fields.append(create('legend','Datos del reporte'),field('1. Dirigido a',to),field('2. Quién reporta',by),field('3. Área o ubicación',area),field('4. Elemento reportado',asset),otherLabel,field('Novedad',detail));
+  f.append(notice,fields,b);p.append(f);d.append(toolbar,p);document.body.append(d);d.showModal();
  }
  async function inbox(n){
   if(!data.canRead)return;
@@ -176,5 +187,5 @@ async function enter(api,session){
  }
  await pick(data.canReport?destinations:data.canRead?inbox:data.canIndicators?metrics:catalog);
 }
-window.QxTechnical={enter,sync,reset,leave:()=>{active=false}};
+window.QxTechnical={enter,sync,reset,leave:()=>{active=false;if(reportDialog?.open)reportDialog.close();}};
 })();

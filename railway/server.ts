@@ -25,6 +25,7 @@ import {transferCase,crossSiteConflict,crossSiteSpecialistBusy} from './site-tra
 import {specialistRole,handleSpecialistAvailability} from './specialist-availability.ts';
 import {normalizeLogisticsSignature,requireLogisticsSignature,logisticsSignatureSchema} from './logistics-signature.ts';
 import {handlePharmacy,pharmacySchema,logisticsRoles,notifyLogisticsChange} from './pharmacy.ts';
+import {basketSchema,handleSurgicalBaskets} from './surgical-baskets.ts';
 import {handlePatientSafety,patientSafetyRole,patientSafetySchema} from './patient-safety.ts';
 import {handleTechnicalTickets,technicalSchema,technicalRoles} from './technical-tickets.ts';
 import {handleOperationalControls,controlSchema,controlRoles} from './operational-controls.ts';
@@ -671,13 +672,14 @@ await sql.unsafe(logisticsSignatureSchema);
 await sql.unsafe(pharmacySchema);
 await sql.unsafe(technicalSchema);
 await sql.unsafe(patientSafetySchema);
+await sql.unsafe(basketSchema);
 await sql.unsafe(controlSchema);
 await bootstrapStandalone();
 async function initSiteNamespace(raw:any,site:any,rooms?:string[]){
  const ns=ident(site.namespace);
  await raw.unsafe('create schema if not exists '+ns);
  await raw.unsafe('set local search_path to '+ns);
- for(const statement of [clinicalSchema,programmingSchema,attachmentSchema,clinicalFileReviewSchema,logisticsSignatureSchema,pharmacySchema,documentManagementSchema,pdfEditorSchema,technicalSchema,controlSchema,patientSafetySchema])await raw.unsafe(statement);
+ for(const statement of [clinicalSchema,programmingSchema,attachmentSchema,clinicalFileReviewSchema,logisticsSignatureSchema,pharmacySchema,documentManagementSchema,pdfEditorSchema,technicalSchema,controlSchema,patientSafetySchema,basketSchema])await raw.unsafe(statement);
  const adapted=adaptSiteSql(raw,site,DB_SCHEMA,simulationSchema);
  if(DATA_MODE==='SIMULATED')await initPasp(adapted);
  await initApplicationSettings(adapted);
@@ -856,7 +858,7 @@ async function handleAccountSecurity(req,url,session=null){
 
 Bun.serve({port:PORT,async fetch(req,server){try{
  const url=new URL(req.url);if(url.pathname==='/api/programming/identity-public'&&req.method==='GET')return json({identity:normalizeProgrammingIdentity(await readSystemConfig('IDENTIDAD PROGRAMACION',identityDefaults))||identityDefaults});if(url.pathname==="/health"){await sql.unsafe('select 1');const count=await sql.unsafe('select count(*)::int as n from qx_pasp_care_catalog');return json({ok:true,version:'6.0.0-standalone',dataMode:DATA_MODE,schema:DB_SCHEMA,push:false,educationalCards:count[0].n});}if(url.pathname==="/")return html(PAGE);
- if(['/patient-safety.js','/patient-safety-program.js','/operational-controls.js','/operational-controls.css','/operational-controls-pdf.js','/technical-tickets.js','/technical-tickets.css','/administrative-cases.js','/demo-seed.js','/pdf-template-editor.js','/admin-railway.js','/admin-railway.css','/cancellation-module.js','/analytics-tabs.js','/document-management.js','/prophylaxis-import.js','/cups-catalog.js','/cups-catalog.css','/operational-search.js','/user-profile-fields.js','/first-access.js','/account-security.js','/pdf-identity.js','/pasp-pdf-template.js','/pasp-pdf.js','/approved-formats.js','/approved-formats.css','/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/report-packages.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
+ if(['/surgical-baskets.js','/basket-expense-pdf.js','/geo-personnel-import.js','/patient-safety.js','/patient-safety-program.js','/operational-controls.js','/operational-controls.css','/operational-controls-pdf.js','/technical-tickets.js','/technical-tickets.css','/administrative-cases.js','/demo-seed.js','/pdf-template-editor.js','/admin-railway.js','/admin-railway.css','/cancellation-module.js','/analytics-tabs.js','/document-management.js','/prophylaxis-import.js','/cups-catalog.js','/cups-catalog.css','/operational-search.js','/user-profile-fields.js','/first-access.js','/account-security.js','/pdf-identity.js','/pasp-pdf-template.js','/pasp-pdf.js','/approved-formats.js','/approved-formats.css','/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/report-packages.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
  if(url.pathname==='/api/care-guides-public'&&req.method==='GET'){const catalog=await sql.unsafe('select payload from qx_pasp_care_catalog'),dictionary=await sql.unsafe('select payload from qx_pasp_dictionary');return json(searchCare(catalog.map(r=>r.payload),dictionary.map(r=>r.payload),Object.fromEntries(url.searchParams),true));}
  if(url.pathname==='/api/application-settings/public'){const response=await handleApplicationSettings(req,url,{sql,session:null,json});if(response)return response;}
  if(url.pathname.startsWith("/vendor/")&&(req.method==="GET"||req.method==="HEAD"))return await serveReaderAsset(url.pathname,withSecurity);
@@ -1004,7 +1006,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  if(institutionOnly)return await dispatch();
  const {site,all}=await siteSelection(account,url);
  if(!site)return json({error:'No tiene acceso a la sede solicitada.'},403);
- const write=req.method==='POST'&&(/^\/api\/(?:administrative-cases$|patient(?:\/|$)|case\/|programming\/|specialists\/|pharmacy\/|technical\/|patient-safety\/|operational-controls\/|prophylaxis-rules$|documents(?:\/status)?$|attachment$)/.test(url.pathname));
+ const write=req.method==='POST'&&(/^\/api\/(?:administrative-cases$|patient(?:\/|$)|case\/|programming\/|specialists\/|pharmacy\/|technical\/|baskets\/|patient-safety\/|operational-controls\/|prophylaxis-rules$|documents(?:\/status)?$|attachment$)/.test(url.pathname));
  const traceDownload=req.method==='GET'&&s.role==='ESPECIALISTA'&&url.pathname==='/api/specialists/case-attachment';
  if(site.id===PRIMARY_SITE&&!write&&!traceDownload)return await localSite.run({db:institutionDb,site,all},dispatch);
  return await inSite(institutionDb,site,DB_SCHEMA,simulationSchema,async(db,raw)=>{
@@ -1038,10 +1040,12 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    const caseId=String(fd.get("caseId")||"").trim(),context=String(fd.get("context")||"GENERAL").trim().toUpperCase().slice(0,80);
    if(context==="BULK_IMPORT")return json({error:"La carga masiva ya no está disponible. Programe cada caso en la agenda."},410);
    const canPatient=(context==="PATIENT_NEW"||context==="PATIENT_UPDATE"||context==="GENERAL")&&(hasPermission(perms,"PROGRAMACION_EDITAR")||hasPermission(perms,"OPERACION_GESTIONAR"));
+   const canLogistics=context==="LOGISTICS_SUPPORT"&&hasPermission(perms,"PROGRAMACION_EDITAR");
+   if(canLogistics&&(!caseId||!sameAuthOrigin(req,url)))return json({error:'Selecciona el caso e inicia sesión desde la aplicación.'},403);
    const canPostop=context.startsWith("PASP")&&hasPermission(perms,"CUIDADOS_POSTOP");
    const canAdminDocument=['PATIENT_NEW','PATIENT_UPDATE'].includes(context)&&hasPermission(perms,'CASOS_ADMIN_VER')&&hasPermission(perms,'CASOS_ADMIN_SOPORTES');
 
-   if(!(canPatient||canPostop||canAdminDocument))return permissionDenied("PROGRAMACION_EDITAR");
+   if(!(canPatient||canPostop||canAdminDocument||canLogistics))return permissionDenied("PROGRAMACION_EDITAR");
    if(!canPatient&&canAdminDocument&&!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
    if(!canPatient&&canAdminDocument&&!caseId)return json({error:'Selecciona un caso.'},400);
    if(caseId){const exists=await findCase(caseId);if(!exists)return json({error:"El caso indicado no existe."},404);
@@ -1063,7 +1067,20 @@ Bun.serve({port:PORT,async fetch(req,server){try{
     if(label!==null&&(typeof label!=="string"||label.length>100||/[\p{Cc}\p{Cf}]/u.test(label)))return json({error:"Escribe un nombre de documento válido (máximo 100 caracteres)."},400);
     if(typeof label==="string"&&label.trim())metadata.displayName=label.trim().normalize("NFC");
    }
-   const buf=Buffer.from(await f.arrayBuffer()),digest=createHash("sha256").update(buf).digest("hex"),id=randomUUID();
+   const buf=Buffer.from(await f.arrayBuffer());
+   if(canLogistics){
+    const category=String(fd.get("category")||"");
+    if(!["CENTRAL","COMPRAS","MATERIALES","INSUMOS","MEDICAMENTOS"].includes(category))return json({error:'Selecciona el destino exacto del soporte.'},400);
+    const valid=(mime==="application/pdf"&&ext==="pdf"&&buf.toString("ascii",0,5)==="%PDF-"&&/%%EOF\s*$/.test(buf.subarray(-1024).toString("latin1")))||
+     (mime==="image/png"&&ext==="png"&&buf.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))||
+     (mime==="image/jpeg"&&["jpg","jpeg"].includes(ext)&&buf.length>4&&buf[0]===255&&buf[1]===216&&buf[2]===255)||
+     (mime==="image/webp"&&ext==="webp"&&buf.toString("ascii",0,4)==="RIFF"&&buf.toString("ascii",8,12)==="WEBP");
+    if(!valid)return json({error:'Carga un PDF o imagen válido para el soporte logístico.'},415);
+    const [n]=await sql.unsafe("select count(*)::int n from case_attachments where case_id=$1 and upload_context='LOGISTICS_SUPPORT' and metadata->>'category'=$2",[caseId,category]);
+    if(n?.n>=10)return json({error:'Máximo diez soportes por destino en este caso.'},400);
+    metadata={category};
+   }
+   const digest=createHash("sha256").update(buf).digest("hex"),id=randomUUID();
    await sql.unsafe("insert into case_attachments(id,case_id,upload_context,original_name,mime_type,size_bytes,sha256,content_base64,metadata,uploaded_by) values($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10)",[id,caseId,context,String(f.name||"archivo").slice(0,255),mime,f.size,digest,buf.toString("base64"),JSON.stringify(metadata||{}),s.user||""]);
    await audit(s,"CARGA ARCHIVO","ARCHIVOS",caseId,String(f.name||"archivo")+" · "+f.size+" bytes");
    return json({ok:true,id,caseId,context,name:f.name,...(metadata.displayName?{displayName:metadata.displayName}:{}),type:mime,size:f.size,sha256:digest});
@@ -1077,6 +1094,10 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   if(url.pathname==='/api/specialists/case-review'&&req.method==='POST'&&!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
   if(s.role==='ESPECIALISTA'&&!permissions.includes('ESPECIALISTA_POSTULAR'))return permissionDenied('ESPECIALISTA_POSTULAR');
   return await handleSpecialistAvailability(req,url,{sql,s,account,permissions,hasPermission,json,body,audit,operationalConfig,mapCase,nowBog,withSecurity,userTable:ident(DB_SCHEMA)+'.qx_users',across:crossConflict,otherBusy:(prefix,name)=>{const ctx=localSite.getStore();return crossSiteSpecialistBusy(ctx.raw||institutionDb,ctx.all,ctx.site,prefix,name,mapCase)}});
+ }
+ if(url.pathname.startsWith('/api/baskets/')){
+  if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
+  return handleSurgicalBaskets(req,url,{sql,s,permissions,hasPermission,json,body,audit,mapCase,site:activeSite()});
  }
  if(url.pathname.startsWith('/api/patient-safety/')){
   if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);

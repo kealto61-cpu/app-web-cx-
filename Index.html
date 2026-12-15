@@ -2199,7 +2199,7 @@ async function searchCareGuides(kind){
     let status=recognized.length?'Búsqueda relacionada con: '+recognized.join(' + ')+'. ':'Consulta de cuidados generales. ';
     if(data.candidates?.length)status+='Elige el procedimiento realizado: '+data.candidates.join(' o ')+'. ';
     else if(q&&!data.recognized)status+='No se identificó el procedimiento; verifica el nombre o elígelo de la lista. ';
-    status+='Consulta actualizada: '+new Date(data.checkedAt).toLocaleString('es-CO');careControl(kind,'status').textContent=status;
+    status+='Consulta actualizada: '+new Date(data.checkedAt).toLocaleString('es-CO',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});careControl(kind,'status').textContent=status;
     careControl(kind,'coverage').innerHTML=data.missing?.length?'<div class="notice care-coverage-warning"><b>Complementa esta orientación con tu plan de egreso: '+esc(data.missing.join('; '))+'.</b> Confirma con el equipo tratante los ejercicios, restricciones, medicamentos y controles específicos.</div>':'';
     if(data.candidates?.length)careControl(kind,'coverage').innerHTML+='<div class="care-candidates" aria-label="Elegir el procedimiento">'+data.candidates.map((value,index)=>'<button type="button" class="btn soft sm" data-care-choice="'+index+'">'+esc(value)+'</button>').join('')+'</div>';
     careControl(kind,'coverage').querySelectorAll('[data-care-choice]').forEach(button=>button.addEventListener('click',()=>{careControl(kind,'procedure').value=data.candidates[Number(button.dataset.careChoice)];searchCareGuides(kind)}));

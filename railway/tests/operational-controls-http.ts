@@ -22,7 +22,7 @@ async function send(path:string,who:string|null,expected=200,body?:any){
 }
 const api=(path:string,who:string|null,status=200,body?:any)=>send('/api/operational-controls/'+path,who,status,body);
 const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3i8AAAAASUVORK5CYII=';
-function check(kind,place,data,extra={}){return {kind,place,data:{...(['ENV_AREA','ENV_CART','CART_CHECK','SERVICE_COUNT'].includes(kind)?{shift:'C'}:{}),...data},signature:png,clientKey:randomUUID(),...extra}}
+function check(kind,place,data,extra={}){return {kind,place,data:{...(['ENV_AREA','ENV_CART','CART_CHECK','SERVICE_COUNT'].includes(kind)?{shift:kind==='CART_CHECK'?'C':'M'}:{}),...data},signature:png,clientKey:randomUUID(),...extra}}
 try{
  await api('meta',null,401);
  await send('/api/login','demo',200,{user:'demo',pin});
@@ -47,12 +47,13 @@ try{
  const {key:cart}=await api('places','demo',200,{type:'CART',name:'Carro ficticio',location:'Recuperación',checkItems:['Verificación ficticia'],limits:null});
  const env=check('ENV_AREA',area,{temp:27,humidity:50,note:'Notificado en simulación'});
  await api('records','aux',400,{...env,data:{temp:27,humidity:50,shift:'C'}});
+ await api('records','aux',400,check('ENV_AREA',area,{temp:23,humidity:50,shift:'C'}));
  let e=await api('records','aux',201,env);
  assert.equal((await api('records','aux',200,env)).id,e.id);
  await api('records','aux',409,{...env,clientKey:randomUUID()});
  const saved=(await api('records?id='+e.id,'aux')).record;
  assert.equal(saved.data.outside,true);assert.deepEqual(saved.data.limits,limits);
- assert.equal(saved.actor,'Prueba aux');assert.equal(saved.signature,png);assert.equal(saved.data.shift,'C');
+ assert.equal(saved.actor,'Prueba aux');assert.equal(saved.signature,png);assert.equal(saved.data.shift,'M');
  await api('records','aux',400,check('ENV_AREA',area,{temp:22,humidity:50,shift:''}));
  await api('places','demo',200,{key:area,type:'AREA',name:'QNO 1',limits:{...limits,tempMax:30}});
  const evening=await api('records','aux',201,check('ENV_AREA',area,{temp:27,humidity:50,shift:'N'}));
@@ -86,13 +87,23 @@ try{
  const count={items:[{name:'Insumo de prueba',required:20,count:14,lot:'A',expiry:'2028-09-01'},{name:'Insumo de prueba',required:20,count:6,lot:'B',expiry:'2028-10-01'}],oldSeal:'S1',newSeal:'S2',nextDate:settings.day};
  const inventory=(await api('records','enf',201,check('CART_COUNT',cart,count))).id;
  assert.equal((await api('records?id='+inventory,'aud')).record.data.items[1].required,null);
- await api('records','aux',201,check('SERVICE_COUNT','BODEGA',{items:[{name:'Guante demo',required:20,count:0,note:'Prueba nombre'}]}));
+ const catInput={place:'BODEGA',revision:'',items:[{name:'Guante demo',unit:'par',required:20}]};
+ await api('inventory-catalog','aux',403,catInput);
+ const cat=await api('inventory-catalog','demo',200,catInput);
+ assert.equal((await api('inventory-catalog?place=BODEGA','aux')).revision,cat.revision);
+ const currentCount={catalogRevision:cat.revision,items:[{id:cat.items[0].id,count:0}]};
+ await api('records','aux',400,check('SERVICE_COUNT','BODEGA',{...currentCount,items:[{...currentCount.items[0],required:99}]}));
+ const countId=(await api('records','aux',201,check('SERVICE_COUNT','BODEGA',currentCount))).id;
+ await api('inventory-catalog','demo',200,{place:'BODEGA',revision:cat.revision,items:[{...cat.items[0],required:42}]});
+ await api('records','aux',409,check('SERVICE_COUNT','BODEGA',{...currentCount,shift:'T'}));
+ const locked=(await api('records?id='+countId,'aux')).record;
+ assert.deepEqual([locked.data.items[0].required,locked.data.items[0].count],[20,0]);
  await api('export','aux',403,{kind:'ENV_AREA',month});
  for(const kind of ['ENV_AREA','CLEAN_AREA','CLEAN_CART','CART_CHECK','CART_COUNT','ENV_CART','SERVICE_COUNT'])assert.equal((await api('export','aud',200,{kind,month})).records.length,['ENV_AREA','CART_CHECK'].includes(kind)?2:1);
  const overview=await api('records?month='+month,'aux');assert.equal(overview.records.length,4);assert(!('signature' in overview.records[0]));
  const {key:emptyCart}=await api('places','demo',200,{type:'CART',name:'Carro sin criterios',location:'Simulación'});
  await api('schedules','demo',400,{place:emptyCart,kind:'CART_CHECK',at:'00:00',window:20,days:[0,1,2,3,4,5,6],blocking:true,shift:'C'});
- const {id:rule}=await api('schedules','demo',200,{place:'RECUPERACION',kind:'ENV_AREA',at:'00:00',window:20,days:[0,1,2,3,4,5,6],blocking:true,shift:'C'});
+ const {id:rule}=await api('schedules','demo',200,{place:'RECUPERACION',kind:'ENV_AREA',at:'00:00',window:20,days:[0,1,2,3,4,5,6],blocking:true,shift:'M'});
  assert((await api('meta?alerts=1','demo')).alerts.some(a=>a.id===rule&&a.blocking&&!a.bypassed));
  assert((await api('meta?alerts=1','aux')).alerts.some(a=>a.id===rule&&a.blocking&&!a.bypassed));
  assert(!(await api('meta?alerts=1','aud')).alerts.some(a=>a.id===rule));
@@ -116,6 +127,7 @@ try{
  const vrow=(await api('records?id='+v,'aux')).record;
  assert.equal(vrow.data.outside,null);
  assert((await api('meta','aux')).places.some(p=>p.key===virtual&&!p.requiresStaff));
+ const t=(await api('records','aux',201,check('ENV_AREA',virtual,{temp:20,humidity:50,shift:'T'}))).id;assert(t);
  const withoutGrant=await api('export','aud',200,{kind:'ENV_AREA',month});
  assert(!withoutGrant.records.some(r=>r.id===v));
  await api('records?id='+v,'aud',404);
@@ -138,7 +150,7 @@ try{
  const before=(await api('records?id='+oldId,'aud')).record;
  assert(!before.data.shift,'Un dato histórico no cambia de turno automáticamente');
  const left=(await api('records?month='+month+'&place='+virtual,'aux')).records;
- assert.equal(left.length,1);
+ assert.equal(left.length,2);
  if(Bun.env.CONTROL_BROWSER_HOLD==='1'){console.log('BROWSER READY',root);await new Promise<void>(r=>setTimeout(r,120000));}
  console.log('PASS: seven formats, authorization and site isolation, no thresholds assumed, signatures, reminders, evidence, counts, audit flows.');process.exit(0);
 }catch(e){console.error(e);process.exit(1);}

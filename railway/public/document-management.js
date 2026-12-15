@@ -2,7 +2,7 @@
  'use strict';
  const $=id=>document.getElementById(id);
  const categories={PROTOCOLO:'Protocolos institucionales',FORMATO:'Formatos institucionales',CONTINGENCIA:'Contingencia',OTRO:'Otros documentos'};
- const grants=['DOCUMENTOS_VER','OPERACION_VER','PROGRAMACION_VER','COORDINACION_VER'];
+ const grants=['DOCUMENTOS_VER','OPERACION_VER','PROGRAMACION_VER','COORDINACION_VER','SEGURIDAD_PACIENTE_GESTIONAR'];
  const allowed=session=>Boolean(session&&(['SUPERADMIN','ADMIN'].includes(session.role)||session.permissions?.some(x=>x==='*'||grants.includes(x))));
  const el=(tag,value)=>{const node=document.createElement(tag);if(value)node.textContent=value;return node;};
  let session=null,seq=0,offset=0,timer=0;
@@ -41,7 +41,7 @@
  }
  function clear(){
   session=null;seq++;offset=0;clearTimeout(timer);
-  $('qxDocsDialog')?.close();$('qxDocsList')?.replaceChildren();
+  $('qxSafetyLibrary')?.replaceChildren();$('qxDocsDialog')?.close();$('qxDocsList')?.replaceChildren();
   for(const id of ['qxDocsSite','qxDocsStatus','qxDocsFormStatus'])if($(id))$(id).textContent='';
   if($('qxDocsAdd'))$('qxDocsAdd').hidden=true;
   if($('qxDocsQuery'))$('qxDocsQuery').value='';
@@ -50,6 +50,7 @@
  async function enter(current){
   if(session!==current){clear();session=current;}
   await load();
+  const library=$('qxSafetyLibrary');if(library&&present()){library.replaceChildren();await window.QxSafetyProgram?.enter(library,api,{site:$('qxDocsSite')?.textContent||''});}
  }
  function mount(){
   const dialog=$('qxDocsDialog'),form=$('qxDocsForm');

@@ -17,11 +17,15 @@ alter table qx_control_records add column if not exists shift text not null defa
 create unique index if not exists qx_controls_unique_shift on qx_control_records(place,kind,day,shift) where shift in ('C','N');
 create table if not exists qx_control_grants(place text not null,user_id text not null,actions jsonb not null,primary key(place,user_id));
 create table if not exists qx_control_amendments(id text primary key,record_id text not null references qx_control_records(id),actor_id text not null,actor text not null,role text not null,day text not null,stamp text not null,note text not null,signature text not null);
+create table if not exists qx_control_inventory_catalog(place text primary key,revision text not null,items jsonb not null default '[]',updated_by text not null,updated_at timestamptz not null default now());
 create table if not exists qx_control_bypass(actor_id text not null,schedule text not null,day text not null,note text not null,primary key(actor_id,schedule,day));
 `;
 const kinds=['ENV_AREA','CLEAN_AREA','CLEAN_CART','CART_CHECK','CART_COUNT','ENV_CART','SERVICE_COUNT'];
 const cartKinds=new Set(['CLEAN_CART','CART_CHECK','CART_COUNT','ENV_CART']);
 const shifts=new Set(['ENV_AREA','ENV_CART','CART_CHECK','SERVICE_COUNT']);
+const threeShifts=new Set(['ENV_AREA','ENV_CART','SERVICE_COUNT']);
+const duties=(kind:string)=>threeShifts.has(kind)?['M','T','N']:['C','N'];
+const activeShift=(kind:string,shift:string)=>!shifts.has(kind)||duties(kind).includes(shift);
 const actionsList=['record','cart','review','export'];
 const envKinds=new Set(['ENV_AREA','ENV_CART']);
 const countKinds=new Set(['CART_COUNT','SERVICE_COUNT']);
@@ -84,6 +88,7 @@ export async function handleOperationalControls(req:Request,url:URL,ctx:any){
    ...rows.filter((p:any)=>!defaults.some(d=>d.key===p.key)).map((p:any)=>({...p,requiresStaff:false})),...removed.filter((p:any)=>!defaults.some(d=>d.key===p.key)&&!byKey.has(p.key)).map((p:any)=>({...p,type:'AREA',location:'',limits:null,checkItems:[],active:false,restricted:false,kinds:[],requiresStaff:false}))];
  };
  const getPlace=async(key:string)=>(await listPlaces()).find((p:any)=>p.key===key);
+ const catalog=async(place:string)=>(await sql.unsafe('select revision,items from qx_control_inventory_catalog where place=$1',[place]))[0]??{revision:'',items:[]};
  const scope=async(action:string)=>(await listPlaces()).filter((p:any)=>can(p,action)).map((p:any)=>p.key);
  const loadChief=async(d:string)=>(await sql.unsafe('select user_id as id,name from qx_control_chiefs where day=$1',[d]))[0]??null;
  const scheduleRows=async()=>sql.unsafe('select id,place,kind,start_at as at,window_min as window,days,blocking,active,shift from qx_control_schedule order by start_at,id');
@@ -114,9 +119,10 @@ export async function handleOperationalControls(req:Request,url:URL,ctx:any){
  };
  if(path==='meta'&&req.method==='GET'){
   const places=await listPlaces(),chief=await loadChief(day);
-  const schedules=(await scheduleRows()).map((r:any)=>({...r,legacy:shifts.has(r.kind)&&!r.shift}));
+  const schedules=(await scheduleRows()).map((r:any)=>({...r,legacy:!activeShift(r.kind,r.shift)}));
   const registerable=(r:any)=>places.some((p:any)=>p.key===r.place&&p.active&&allows(p,r.kind)&&can(p,recorder(r.kind)));
-  const canOpenForm=(r:any)=>r.kind!=='CART_CHECK'||places.some((p:any)=>p.key===r.place&&p.checkItems?.length>0);
+  const inventoryReady=new Set((await sql.unsafe("select place from qx_control_inventory_catalog where jsonb_array_length(items)>0")).map((r:any)=>r.place));
+  const canOpenForm=(r:any)=>r.kind==='SERVICE_COUNT'?inventoryReady.has(r.place):r.kind!=='CART_CHECK'||places.some((p:any)=>p.key===r.place&&p.checkItems?.length>0);
   const eligible=schedules.filter((r:any)=>r.active&&!r.legacy&&r.days.includes(week)&&registerable(r)&&mm(r.at)<=mm(time));
   const [done,skips,pending]=await Promise.all([
    sql.unsafe("select place,kind,slot_key,shift,data->>'frequency' as frequency from qx_control_records where day=$1",[day]),
@@ -128,6 +134,11 @@ export async function handleOperationalControls(req:Request,url:URL,ctx:any){
   if(url.searchParams.has('alerts'))return json({alerts,reviewCount:pending[0]?.n||0,access,day});
   return json({site:{id:site.id,name:site.name},name,access,places:places.filter((p:any)=>access.config||actionsList.some(a=>can(p,a))).map((p:any)=>({...p,access:Object.fromEntries(actionsList.map(a=>[a,can(p,a)]))})),schedules:access.config?schedules:schedules.filter((r:any)=>r.active&&!r.legacy&&registerable(r)),users:access.config&&users?await users():[],grants:access.config?await sql.unsafe('select place,user_id as "userId",actions from qx_control_grants order by place,user_id'):[],alerts,reviewCount:pending[0]?.n||0,chief,chiefs:access.config?await chiefs():[],checkItems:[],day,time});
  }
+ if(path==='inventory-catalog'&&req.method==='GET'){
+  const p=await getPlace(clean(url.searchParams.get('place'),100));
+  if(!p?.active||p.type!=='AREA'||!allows(p,'SERVICE_COUNT')||!(can(p,'record')||access.config))return err('Inventario no disponible.',403);
+  return json(await catalog(p.key));
+ }
  if(path==='indicators'&&req.method==='GET'){
   if(!access.export)return err('No tiene permiso para consultar indicadores.',403);
   const month=clean(url.searchParams.get('month'),7),key=clean(url.searchParams.get('place'),100);
@@ -136,7 +147,7 @@ export async function handleOperationalControls(req:Request,url:URL,ctx:any){
   const places=(await listPlaces()).filter((p:any)=>can(p,'export')&&(!key||p.key===key));
   const rows=await sql.unsafe(`select id,place,kind,day,stamp,shift,slot_key,data,review from qx_control_records
    where day between $1 and $2 and place=any($3::text[])`,[month+'-01',month+'-31',places.map((p:any)=>p.key)]);
-  const applicable=(await scheduleRows()).filter((r:any)=>r.active&&(!shifts.has(r.kind)||r.shift)&&places.some((p:any)=>p.active&&p.key===r.place&&allows(p,r.kind)));
+  const applicable=(await scheduleRows()).filter((r:any)=>r.active&&activeShift(r.kind,r.shift)&&places.some((p:any)=>p.active&&p.key===r.place&&allows(p,r.kind)));
   let scheduled=0,onTime=0,pending=0;
   const [year,mo]=month.split('-').map(Number),end=new Date(Date.UTC(year,mo,0)).getUTCDate();
   for(let n=1;n<=end;n++){
@@ -195,6 +206,25 @@ export async function handleOperationalControls(req:Request,url:URL,ctx:any){
   await audit(s,'RECTIFICAR CONTROL','CONTROL OPERATIVO',r.id,id);
   return json({ok:true,id},201);
  }
+ if(path==='inventory-catalog'){
+  if(!access.config)return err('Solo coordinación autorizada puede definir el inventario.',403);
+  const p=await getPlace(clean(b.place,100));
+  if(!p?.active||p.type!=='AREA'||!allows(p,'SERVICE_COUNT'))return err('Selecciona un área con inventario.');
+  if(!Array.isArray(b.items)||!b.items.length||b.items.length>100||(b.revision!==''&&!uuid(b.revision)))return err('Revisa las líneas de inventario y su versión.');
+  const old=await catalog(p.key);
+  if(old.revision!==b.revision)return err('El inventario cambió. Ábrelo de nuevo antes de guardar.',409);
+  const ids=new Set(),keys=new Set(),items=[];
+  for(const r of b.items){
+   const name=clean(r?.name,140),unit=clean(r?.unit,40),required=r?.required,id=r?.id??randomUUID(),key=norm(name)+'|'+norm(unit);
+   if(!name||!unit||!number(required,0,1e7)||!uuid(id)||ids.has(id)||keys.has(key)||(r?.id!=null&&!old.items.some((i:any)=>i.id===id)))return err('Cada insumo requiere nombre, unidad, cantidad esperada y una referencia única.');
+   ids.add(id);keys.add(key);items.push({id,name,unit,required});
+  }
+  const revision=randomUUID();
+  const saved=old.revision?await sql.unsafe('update qx_control_inventory_catalog set revision=$2,items=$3::jsonb,updated_by=$4,updated_at=now() where place=$1 and revision=$5 returning revision',[p.key,revision,JSON.stringify(items),s.uid,old.revision]):await sql.unsafe('insert into qx_control_inventory_catalog(place,revision,items,updated_by) values($1,$2,$3::jsonb,$4) on conflict do nothing returning revision',[p.key,revision,JSON.stringify(items),s.uid]);
+  if(!saved.length)return err('El inventario cambió. Ábrelo de nuevo.',409);
+  await audit(s,'CONFIGURAR CATÁLOGO DE INVENTARIO','CONTROL OPERATIVO',p.key,revision);
+  return json({revision,items});
+ }
  if(path==='chief'){
   if(!access.config)return err('No puede asignar el jefe del turno.',403);
   const chosen=(await chiefs()).find((p:any)=>p.id===b.userId);
@@ -235,7 +265,8 @@ export async function handleOperationalControls(req:Request,url:URL,ctx:any){
   if(!access.config)return err('No puede programar registros.',403);
   const {place,kind,at,window,days}=b,shift=shifts.has(kind)?b.shift:'',rules=await scheduleRows();
   const match=(await listPlaces()).find((p:any)=>p.key===place&&p.active);
-  if(!match||!kinds.includes(kind)||!allows(match,kind)||shifts.has(kind)&&!['C','N'].includes(shift)||cartKinds.has(kind)!==(match.type==='CART')||!hh(at)||!Number.isInteger(window)||window<1||window>720||!Array.isArray(days)||!days.length||days.some((d:any)=>!Number.isInteger(d)||d<0||d>6)||mm(at)+window>=1440)return err('Verifica ubicación, hora, días y ventana (dentro del mismo día).');
+  if(!match||!kinds.includes(kind)||!allows(match,kind)||!activeShift(kind,shift)||cartKinds.has(kind)!==(match.type==='CART')||!hh(at)||!Number.isInteger(window)||window<1||window>720||!Array.isArray(days)||!days.length||days.some((d:any)=>!Number.isInteger(d)||d<0||d>6)||mm(at)+window>=1440)return err('Verifica ubicación, hora, días y ventana (dentro del mismo día).');
+  if(b.active!==false&&b.blocking===true&&kind==='SERVICE_COUNT'&&!(await catalog(place)).items.length)return err('Define el inventario antes de activar el aviso obligatorio.');
   if(b.active!==false&&b.blocking===true&&kind==='CART_CHECK'&&!match.checkItems?.length)return err('Configura primero la lista de chequeo del carro.');
   if(b.id&&!rules.some((r:any)=>r.id===b.id))return err('Horario no disponible.',404);
   if(b.active!==false&&rules.some((r:any)=>r.id!==b.id&&r.active&&r.place===place&&r.kind===kind&&days.some((d:number)=>r.days.includes(d))&&(shifts.has(kind)?r.shift===shift:Math.min(mm(at)+window,mm(r.at)+r.window)>=Math.max(mm(at),mm(r.at)))))return err('Hay otra franja activa que coincide.',409);
@@ -247,7 +278,7 @@ export async function handleOperationalControls(req:Request,url:URL,ctx:any){
   return json({ok:true,id});
  }
  if(path==='bypass'){
-  const schedule=(await scheduleRows()).find((r:any)=>r.id===b.id&&r.active&&r.days.includes(week)&&mm(r.at)<=mm(time)&&r.blocking&&(!shifts.has(r.kind)||r.shift));
+  const schedule=(await scheduleRows()).find((r:any)=>r.id===b.id&&r.active&&r.days.includes(week)&&mm(r.at)<=mm(time)&&r.blocking&&activeShift(r.kind,r.shift));
   const note=clean(b.note,500);
   if(!access.config||!schedule||!can(await getPlace(schedule.place),recorder(schedule.kind))||!note)return err('El aplazamiento requiere un horario aplicable y su motivo.');
   const rows=await sql.unsafe('insert into qx_control_bypass(actor_id,schedule,day,note) values($1,$2,$3,$4) on conflict do nothing returning schedule',[s.uid,schedule.id,day,note]);
@@ -277,7 +308,7 @@ export async function handleOperationalControls(req:Request,url:URL,ctx:any){
  const replay=await sql.unsafe('select id,place,kind from qx_control_records where actor_id=$1 and client_key=$2',[s.uid,b.clientKey]);
  if(replay.length)return replay[0].place===found.key&&replay[0].kind===kind?json({ok:true,id:replay[0].id}):err('Esa referencia de guardado ya se usó en otro registro.',409);
  const shift=shifts.has(kind)?input.shift:'';
- if(shifts.has(kind)&&!['C','N'].includes(shift))return err('Selecciona el turno C o N.');
+ if(!activeShift(kind,shift))return err('Selecciona el turno '+duties(kind).join(', ')+'.');
  let data:any,photo='',slotKey='';
  const rules=(await scheduleRows()).filter((r:any)=>r.place===found.key&&r.kind===kind&&r.active&&r.days.includes(week)&&(!shifts.has(kind)||r.shift===shift));
  const chosen=rules.find((r:any)=>r.id===input.slot)||(!input.slot&&shift?rules[0]:null);
@@ -308,6 +339,18 @@ export async function handleOperationalControls(req:Request,url:URL,ctx:any){
   if(!photo)return err('Adjunta una foto válida de la evidencia, en JPG o PNG.');
   data={seal,sealStatus,items:expected.map((n:string)=>({name:n,status:items.find(x=>x.name===n).status})),note};
   slotKey='DIARIO';
+ }else if(kind==='SERVICE_COUNT'){
+  const inventory=await catalog(found.key);
+  if(!inventory.items.length)return err('Coordinación aún no ha definido el inventario de esta área.',409);
+  if(input.catalogRevision!==inventory.revision)return err('El inventario cambió. Abre el conteo otra vez antes de firmar.',409);
+  if(!Array.isArray(input.items)||input.items.length!==inventory.items.length)return err('Registra la cantidad encontrada de cada insumo.');
+  const counts=new Map<string,number>();
+  for(const row of input.items){
+   if(!uuid(row?.id)||!number(row.count,0,1e7)||counts.has(row.id)||Object.keys(row).some(k=>k!=='id'&&k!=='count'))return err('Registra solo las cantidades encontradas, una por insumo.');
+   counts.set(row.id,row.count);
+  }
+  if(inventory.items.some((row:any)=>!counts.has(row.id)))return err('El conteo no corresponde al catálogo vigente.');
+  data={catalogRevision:inventory.revision,items:inventory.items.map((row:any)=>({...row,count:counts.get(row.id),lot:'',expiry:'',note:''}))};
  }else if(countKinds.has(kind)){
   if(!Array.isArray(input.items)||!input.items.length||input.items.length>100)return err('Agrega entre 1 y 100 líneas de inventario.');
   const nextDate=clean(input.nextDate,10),oldSeal=clean(input.oldSeal,80),newSeal=clean(input.newSeal,80),coName=clean(input.coName,150),coSignature=input.coSignature?parseImage(input.coSignature,130_000):'';
@@ -327,7 +370,7 @@ export async function handleOperationalControls(req:Request,url:URL,ctx:any){
   }
   data={items,nextDate,oldSeal:kind==='CART_COUNT'?oldSeal:'',newSeal:kind==='CART_COUNT'?newSeal:'',note:clean(input.note,650),coName,coSignature};
  }else return err('Registro no disponible.');
- if(shift){data.shift=shift;slotKey='V03:'+shift;}
+ if(shift){data.shift=shift;if(threeShifts.has(kind))data.shiftScheme='MTN';slotKey='V03:'+shift;}
  const id=randomUUID();
  const rows=await sql.unsafe(`insert into qx_control_records(id,kind,place,place_name,day,stamp,actor_id,actor,role,signature,data,photo,client_key,slot_key,shift)
  values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14,$15) on conflict do nothing returning id`,[id,kind,found.key,found.name,day,time,s.uid,name,role,signature,JSON.stringify(data),photo,b.clientKey,slotKey,shift]);

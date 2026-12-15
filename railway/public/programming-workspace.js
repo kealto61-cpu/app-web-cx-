@@ -427,6 +427,10 @@
   });
   $('progBody').addEventListener('click',async e=>{
    const move=e.target.closest('[data-program-move]'),withdraw=e.target.closest('[data-program-withdraw]');
+   const edit=e.target.closest('[data-program-edit]'),cancel=e.target.closest('[data-program-cancel]'),basket=e.target.closest('[data-program-basket]');
+   if(edit?.dataset.programEdit){hooks.editPatient(edit.dataset.programEdit);return;}
+   if(cancel){window.openCancel?.(cancel.dataset.programCancel);return;}
+   if(basket){window.QxBaskets?.caseDialog(basket.dataset.programBasket);return;}
    const send=e.target.closest('[data-program-send]');
    if(send){const id=send.dataset.programSend;window.QxProgramMaterials.chooseDelivery(id,hooks.rows().find(x=>x.id===id));return;}
    const mat=e.target.closest('[data-program-materials]');if(mat){const id=mat.dataset.programMaterials;window.QxProgramMaterials.edit(id,hooks.rows().find(x=>x.id===id));return}

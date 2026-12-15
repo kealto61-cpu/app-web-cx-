@@ -39,3 +39,30 @@
 .qxoc-module span{color:var(--muted);font-size:.9375rem}
 .qxoc-module:is(:hover,:focus-visible){border-color:var(--primary)}
 .qxoc-module-section{padding:.75rem 0;border-top:1px solid var(--line,#d8e1e8)}
+
+/* CREA: listas breves, acciones alineadas y captura sin ruido de fondo. */
+.qxoc-list{border:1px solid var(--line);border-radius:.65rem;background:var(--qx-surface,#fff);overflow:hidden}
+.qxoc-nav-row,.qxoc-record-row{display:flex;justify-content:space-between;align-items:center;gap:1rem;width:100%;padding:.8rem 1rem;background:transparent;border:0;text-align:left;color:var(--text);box-sizing:border-box}
+.qxoc-nav-row{cursor:pointer;font:inherit}
+.qxoc-nav-row strong,.qxoc-record-row strong{color:var(--navy);font-size:1rem;font-weight:700}
+.qxoc-nav-row small{display:block;color:var(--muted);font-size:.8125rem;line-height:1.35;margin:.22rem 0 0}
+.qxoc-nav-row:is(:hover,:focus-visible){background:var(--qx-active,var(--soft));outline-offset:-2px}
+.qxoc-list > :not(:first-child){border-top:1px solid var(--line)}
+.qxoc-arrow{color:var(--navy);font-size:1.4rem}
+.qxoc-record-row .qxoc-actions{margin:0;flex:0 0 auto}
+.qxoc-dialog-head{display:flex;align-items:center;gap:.65rem;margin:0 0 .6rem}
+.qxoc-dialog-head > h2,.qxoc-dialog-head > h3{margin:0}
+.qxoc-dialog-head > .btn:last-child:not(.qxoc-back){margin-inline-start:auto}
+.qxoc-surface .qxoc-back{min-width:2.5rem;min-height:2.5rem;padding:0;font-size:1.65rem;line-height:1}
+.qxoc-form-list > label{display:grid;grid-template-columns:minmax(12rem,0.75fr) minmax(0,1fr);align-items:start;gap:.5rem;padding:.45rem .25rem;border-bottom:1px solid var(--line2)}
+.qxoc-form-list > label:last-child{border-bottom:0}
+.qxoc-form-list :is(input,select,textarea){min-width:0;width:100%;font:inherit;line-height:1.35;border:1px solid var(--line);border-radius:.4rem;padding:.45rem .55rem;color:var(--text);background:var(--qx-surface,#fff)}
+.qxoc-dialog [hidden],.qxoc-surface [hidden]{display:none!important}
+.qxoc-surface :is(.qxoc-form-list,.qxoc-panel) legend{font-weight:700;color:var(--navy)}
+@media(max-width:620px){
+ .qxoc-form-list > label{grid-template-columns:minmax(0,1fr);gap:.2rem}
+ .qxoc-record-row{align-items:flex-start;flex-direction:column;gap:.4rem}
+}
+.qxoc-panel .qxoc-shift-choice{display:flex;gap:.4rem;flex-wrap:wrap}
+.qxoc-panel .qxoc-shift-choice input[type=radio]{width:auto;min-width:auto;accent-color:var(--navy)}
+.qxoc-panel .qxoc-shift-choice label{border:1px solid var(--line);border-radius:.4rem;padding:.35rem .55rem;background:var(--qx-surface,#fff)}

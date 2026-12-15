@@ -6,8 +6,9 @@ test('Programación conserva la base, insumos, compras e instrumental sin acceso
  const registry=webpage.split('id="programPatientModal"')[1].split('id="programBlockModal"')[0];
  expect(section).not.toContain('id="newPatient"');
  expect(registry).toContain('id="newPatient">Agregar paciente');
- expect(webpage).toContain('data-program-send=');
- for(const id of ['programRegistryBtn','qxBatchPurchases','qxBatchCentral','qxBatchSupplies'])
+ for(const area of ['COMPRAS','CENTRAL','INSUMOS'])
+  expect(section.split('data-qx-send-batch="'+area+'"')).toHaveLength(2);
+ for(const id of ['programRegistryBtn','qxBatchPurchases','qxBatchCentral','qxBatchSupplies','qxBasketSend'])
   expect(section.split('id="'+id+'"')).toHaveLength(2);
  for(const id of ['programRoomsBtn','materialReportBtn','qxBatchSignature','programPending'])
   expect(section).not.toContain('id="'+id+'"');

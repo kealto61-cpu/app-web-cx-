@@ -13,7 +13,7 @@ test('FR-CE-002 V05 conserva CUPS, filas adicionales, orden de datos y campos se
  assert.equal(model.head[3],'CUPS');assert.deepEqual(p.first.slice(2,6),['Demo','123456','Procedimiento Demo','G']);
  assert.deepEqual(p.extra,[['124000','Segundo']]);
  assert.deepEqual(p.info.slice(0,3),[['Edad',45],['Cédula','DEMO-1'],['Contacto','3000000000 / 6010000000']]);
- assert.equal(model.head[1],'Hora de cirugía');assert.equal(p.first[1],'07:00');
+ assert.equal(model.head[1],'Hora de cirugía');assert.equal(p.first[1],'07:00');assert.equal(model.head[6],'Duración');assert.equal(p.first[6],'01:30');
  assert.doesNotMatch(JSON.stringify(model),/23:30|Ingreso \/ inicio|día anterior|Anestesiólogo|PROFESIONAL NO IMPRIMIBLE|Estado|ESTADO NO IMPRIMIBLE/);
  assert.deepEqual(p.requirements,[['Instrumental','Pinza'],['Insumos','Gasa'],['Equipos','Torre']]);assert.equal(p.observations,'Verificar equipo');
 });
@@ -58,4 +58,9 @@ test('FR-CE-006 agrupa 12 franjas por quirófano y conserva clínica y anestesia
  assert.equal(cover.pending,false);
  assert.equal(partial.pending,true);
  assert.deepEqual(partial.anesthesia,[{name:'Anestesista B',range:'07:45–08:15',slotId:'FICT-ANESTESIA-B'}]);
+});
+
+test('FR-CE-002 imprime medianoche y duración en HH:mm, sin redondear a horas decimales',()=>{
+ const model=program({date,rows:[{fecha:date,qno:'QNO 1',hora:'0:00:00',tiempoQx:35},{fecha:date,qno:'QNO 1',hora:'19:05',tiempoQx:75}]});
+ assert.deepEqual(model.sections[0].patients.map(p=>[p.first[1],p.first[6]]),[['00:00','00:35'],['19:05','01:15']]);
 });

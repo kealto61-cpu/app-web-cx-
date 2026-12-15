@@ -75,6 +75,25 @@
   if(row.eventType==='REPROGRAMADA')return ['Anterior: '+before,'Nuevo: '+current];
   return [current];
  }
+ let supportDialog;
+ async function openSupports(id,button){
+  const token=session,site=window.QxSites?.siteId()||'';
+  if(!token||button.disabled||supportDialog?.open)return;button.disabled=true;
+  try{
+   const {row}=await request('/api/pharmacy/document?'+new URLSearchParams({id}));
+   if(!guard(token)||site!==(window.QxSites?.siteId()||''))return;
+   const d=make('dialog');supportDialog=d;d.className='qxoc-dialog qxoc-surface';d.setAttribute('aria-label','Soportes de la solicitud');
+   const ul=make('ul');
+   for(const x of row.supports||[]){
+    const li=make('li'),a=make('a',x.name),url='/api/pharmacy/support?'+new URLSearchParams({request:id,id:x.id});
+    a.href=window.QxSites?.requestUrl(url)||url;a.download='';li.append(a);ul.append(li);
+   }
+   const done=make('button','Cerrar','btn soft');done.type='button';done.onclick=()=>d.close();
+   d.append(make('h2','Soportes de la solicitud'),ul.children.length?ul:make('p','Sin soportes para este destino.'),done);
+   d.addEventListener('close',()=>{d.remove();if(supportDialog===d)supportDialog=null;});document.body.append(d);d.showModal();
+  }catch(e){if(guard(token))$('qxPharmacyStatus').textContent=e.message;}
+  finally{button.disabled=false;}
+ }
  async function printDocument(id,button){
   const token=session;if(!token||button.disabled)return;button.disabled=true;
   try{
@@ -89,7 +108,7 @@
     const form=window.QxProgramMaterials.approvedSupply({id:row.caseId,number:row.id,submittedAt:time(row.createdAt),caseRow:{qno:row.room,fecha:row.day,hora:row.hour,procedimiento:row.procedure},destination:names[row.category],author:row.sentSignature?.name||row.requestedBy,gestion:title,items:row.items||[]},settings.format||{});
     await window.QxProgramPrint.printReport({...form,signatures:confirmations,notes:[...scheduleLines(row),...notes]});return;
    }
-   await window.QxProgramPrint.printReport({title,institution:$('programInstitutionName')?.textContent||'',color:'#293b55',paper:'letter',orientation:'portrait',meta:'Solicitud #'+row.id,date:time(row.createdAt),confidential:true,
+   await window.QxProgramPrint.printReport({title,institution:$('programInstitutionName')?.textContent||'',color:window.QxProgramChrome?.brand?.().accent||'#17615E',paper:'letter',orientation:'portrait',meta:'Solicitud #'+row.id,date:time(row.createdAt),confidential:true,
     intro:[...(row.batchId?['Lote: '+row.batchId]:[]),'Caso: '+label(row.caseId),'Procedimiento: '+label(row.procedure),'Bandeja: '+label(names[row.category]),...scheduleLines(row)],
     head:['Tipo','Requerimiento','Cantidad'],sections:[{name:'Requerimientos asociados',rows:(row.items||[]).map(i=>[i.type,i.description,i.type==='Equipo'?'':i.quantity])}],
     emptyMessage:'No hay líneas de requerimientos.',notes,signatures:confirmations});
@@ -185,7 +204,7 @@
     const record=make('div','#'+row.id);record.append(make('small',events[row.eventType]||'Enviada'),make('small',time(row.createdAt)),make('small',row.requestedBy));if(row.batchId)record.append(make('small','Lote: '+row.batchId.slice(0,8)));
     const surgery=make('div',row.caseId);surgery.append(...scheduleLines(row).map(x=>make('small',x)),make('small',row.procedure));
     const statusEl=make('div',row.superseded?'Sustituida':states[row.status]||row.status);if(row.received)statusEl.append(make('small','Recibido firmado'));if(row.referred)statusEl.append(make('small','Remitida a Compras'));statusEl.append(...closureLines(row).map(x=>make('small',x)));
-    const action=make('div',undefined,'actions'),print=make('button','Ver / imprimir','btn soft');print.type='button';print.onclick=()=>printDocument(row.id,print);action.append(print);
+    const action=make('div',undefined,'actions'),print=make('button','Ver / imprimir','btn soft');print.type='button';print.onclick=()=>printDocument(row.id,print);action.append(print);const supports=make('button','Soportes','btn soft');supports.type='button';supports.onclick=()=>openSupports(row.id,supports);action.append(supports);
     if(!row.superseded&&(row.canReceive||row.canManage)){const accept=make('button',row.status==='NUEVA'?'Marcar recibido':'Marcar como gestionado','btn soft');accept.type='button';accept.onclick=()=>setStatus(row,accept);action.append(accept);}
     if(row.canRefer){const refer=make('button','Remitir a Compras','btn soft');refer.type='button';refer.onclick=()=>referToPurchases(row,refer);action.append(refer);}
     return [record,surgery,items(row),statusEl,action];
@@ -201,6 +220,7 @@
   $('qxPharmacyFilterWrap').hidden=next==='PROGRAM';void load();
  }
  function clear(){
+  if(supportDialog?.open)supportDialog.close();
   if(closeDialog?.open)closeDialog.close();
   session=null;polling=null;latest=null;viewRead++;page=0;display='MATERIALES';clearInterval(timer);timer=null;
   if(context){Promise.resolve(context.close()).catch(()=>{});context=null}
@@ -209,7 +229,7 @@
  }
  function enter(token){
   const allowed=queues[token?.role];if(!allowed){clear();return;}
-  if(session!==token){clear();session=token;$('qxPharmacyTitle').textContent=token.role==='CENTRAL_ESTERILIZACION'?'Central de Esterilización':token.role==='COMPRAS'?'Compras':'Farmacia';for(const tab of $('qxPharmacyTabs').querySelectorAll('button'))tab.hidden=tab.dataset.queue!=='PROGRAM'&&!allowed.includes(tab.dataset.queue);select(allowed[0]);timer=setInterval(poll,8000);void poll();}
+  if(session!==token){clear();session=token;$('qxPharmacyTitle').textContent=token.role==='CENTRAL_ESTERILIZACION'?'Central de Esterilización':token.role==='COMPRAS'?'Compras':'Farmacia';for(const tab of $('qxPharmacyTabs').querySelectorAll('button'))tab.hidden=tab.dataset.queue!=='PROGRAM'&&!allowed.includes(tab.dataset.queue);select(token.role==='CENTRAL_ESTERILIZACION'?'PROGRAM':allowed[0]);timer=setInterval(poll,8000);void poll();}
   else void load();
  }
  function mount(options){

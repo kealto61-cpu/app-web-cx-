@@ -1,6 +1,6 @@
 (()=>{
 'use strict';
-const apiPath='/api/patient-safety/', host=()=>document.getElementById('qxPatientSafety');
+const apiPath='/api/patient-safety/', q=id=>document.getElementById(id),host=()=>q('qxPatientSafety');
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
 const btn=(name,fn)=>{const b=el('button',name);b.className='btn';b.type='button';b.onclick=fn;return b;};
 const label=(name,input)=>{const l=el('label');input.setAttribute('aria-label',name);l.append(el('span',name),input);return l;};
@@ -14,11 +14,11 @@ function field(type,choices){
  return type==='textarea'?el('textarea'):Object.assign(el('input'),{type:type||'text'});
 }
 const values=fields=>Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]));
-const stamp=x=>new Intl.DateTimeFormat('es-CO',{timeZone:'America/Bogota',dateStyle:'short',timeStyle:'short'}).format(new Date(x));
+const stamp=x=>new Intl.DateTimeFormat('es-CO',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(x));
 const yn=['Sí','No','Indeterminado'];
-let epoch=0;
-async function enter(api){
- const root=host();if(!root)return;
+let epoch=0,reportDialog=null;
+async function enter(api,mode='report'){
+ const root=mode==='manage'?q('qxSafetyManagement'):host();if(!root)return;
  const turn=++epoch;root.classList.add('qxoc-surface');
  const box=el('section');box.className='card qxoc-panel';
  const live=el('p','Cargando…'),nav=el('div'),view=el('div');
@@ -33,24 +33,42 @@ async function enter(api){
   const b=el('button',text);b.className='btn primary';b.type='submit';form.append(b);
   form.onsubmit=e=>{e.preventDefault();if(b.disabled)return;b.disabled=true;void safe(fn,active).finally(()=>b.disabled=false);};
  };
- function create(active){
-  const form=el('form'),fields={},fieldsGrid=grid(),key=crypto.randomUUID();form.append(fieldsGrid);
+ function create(){
+  if(reportDialog?.open)return;
+  const d=el('dialog');reportDialog=d;d.className='qxoc-dialog qxoc-surface';d.setAttribute('aria-labelledby','qxSafetyReportHeading');
+  const title=el('h2','Notificar un evento de seguridad');title.id='qxSafetyReportHeading';
+  const top=el('div');top.className='qxoc-dialog-head';top.append(title,btn('Cerrar',()=>d.close()));
+  d.addEventListener('close',()=>{d.remove();if(reportDialog===d)reportDialog=null;});
+  document.body.append(d);
+  const active=()=>current()&&reportDialog===d&&d.open;
+  const form=el('form'),fields={},key=crypto.randomUUID();
+  const error=el('p');error.setAttribute('role','alert');form.append(error);
+  const sections={
+   'Datos del suceso':['occurred','area','process','episode','source'],
+   'Clasificación inicial':['kind','typeOther','harm','category','categoryOther','risk'],
+   'Qué pasó y cómo se actuó':['description','immediate','clinicalNotice','coordinationNotice','urgent','evidence']
+  };
+  const boxes={};for(const [title,keys] of Object.entries(sections)){const b=el('fieldset');b.className='qxoc-form-list';b.append(el('legend',title));form.append(b);for(const k of keys)boxes[k]=b;}
+
   const choices={kind:meta.types,category:meta.categories,harm:meta.harms,risk:yn};
   for(const [k,title] of Object.entries(labels)){
    const e=field(types[k],choices[k]);
    if(!choices[k]&&k!=='occurred')e.maxLength=k==='description'?2500:k==='immediate'?1200:600;
    e.required=['occurred','area','process','source','kind','harm','category','description','risk'].includes(k);
-   fields[k]=e;fieldsGrid.append(label(title,e));
+   fields[k]=e;boxes[k].append(label(title,e));
   }
   const toggle=()=>{for(const [k,selector] of [['typeOther','kind'],['categoryOther','category']]){
    const on=fields[selector].value==='Otro';fields[k].parentElement.hidden=!on;fields[k].required=on;
   }};
   fields.kind.onchange=fields.category.onchange=toggle;toggle();
-  submit(form,'Enviar reporte',async()=>{
-   const r=await call('reports',{...values(fields),requestKey:key});
-   if(active()){await open(a=>detail(r.id,a,true));live.textContent='Reporte recibido.';}
-  },active);
-  view.append(el('h3','Nuevo reporte'),el('p','Atiende primero y avisa por la ruta institucional. Este reporte no es un canal de urgencias ni reemplaza la historia clínica. Evita nombres, documentos y otros datos que no se necesiten.'),form);
+  const send=el('button','Enviar reporte');send.type='submit';send.className='btn primary';form.append(send);
+  form.onsubmit=async(e)=>{
+   e.preventDefault();if(!active()||send.disabled)return;send.disabled=true;error.textContent='';
+   try{const r=await call('reports',{...values(fields),requestKey:key});if(active()){d.close();view.replaceChildren(el('h3','Reporte recibido'),el('p','Folio: '+r.id),btn('Hacer otro reporte',create));}}
+   catch(e){if(active())error.textContent=e.message||'No se pudo enviar el reporte.';}
+   finally{send.disabled=false;}
+  };
+  d.append(top,el('p','Atiende primero y avisa por la ruta institucional. El reporte no reemplaza la historia clínica ni es un canal de urgencias. Evita datos personales innecesarios.'),form);d.showModal();
  }
  async function rows(active,mine=true,page=0){
   const r=await call('reports?'+new URLSearchParams({page:String(page),scope:mine?'mine':'team'}));
@@ -102,11 +120,15 @@ async function enter(api){
  }
  await safe(async()=>{
   meta=await call('meta');if(!current())return;
-  nav.append(btn('Nuevo reporte',()=>open(create)),btn('Mis reportes',()=>open(a=>rows(a,true))));
-  if(meta.manage)nav.append(btn('Gestión de reportes',()=>open(a=>rows(a,false))));
-  nav.append(btn('Programa y formatos',()=>open(async a=>{if(!a())return;const area=el('div');view.append(area);await window.QxSafetyProgram?.enter(area,api,meta); })));
-  await open(create);
+  if(mode==='manage'){
+   if(!meta.manage)throw Error('Tu perfil no puede gestionar los reportes.');
+   await open(a=>rows(a,false));return;
+  }
+  const row=btn('Nuevo reporte',create);row.className='qxoc-nav-row';
+  row.setAttribute('aria-label','Nuevo reporte');
+  const content=el('span');content.append(el('strong','Nuevo reporte'),el('small','Registra un indicio, incidente o posible evento adverso.'));
+  const arrow=el('span','›');arrow.setAttribute('aria-hidden','true');row.replaceChildren(content,arrow);view.append(row);
  });
 }
-window.QxPatientSafety={enter,reset(){epoch++;host()?.replaceChildren();}};
+window.QxPatientSafety={enter,manage:api=>enter(api,'manage'),reset(){epoch++;if(reportDialog?.open)reportDialog.close();host()?.replaceChildren();q('qxSafetyManagement')?.replaceChildren();q('qxSafetyIndicators')?.replaceChildren();q('qxSafetyDownloads')?.replaceChildren();}};
 })();

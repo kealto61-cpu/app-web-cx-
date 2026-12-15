@@ -66,6 +66,10 @@ try{
  await run(ps+'status','manager',200,status('Cerrado',3,{closure:{evidence:'Evidencia de simulación',verification:'Verificación ficticia'}}));
  assert.equal((await run(ps+'reports?id='+id,'manager',200)).record.history.length,4);
  assert.equal((await run(ps+'reports?id='+id,'reporter1',200)).record.status,'Cerrado');
+ const month=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Bogota',year:'numeric',month:'2-digit'}).format(new Date());
+ await run(ps+'totals?month='+month,'reporter1',403);
+ const totals=await run(ps+'totals?month='+month,'manager',200);assert.deepEqual(totals.rows,[{status:'Cerrado',kind:'Casi evento interceptado',n:1}]);
+ const exported=await run(ps+'totals?month='+month+'&download=1','manager',200);assert(exported.includes('Casi evento interceptado'));assert(!exported.includes(id));
  const pdf=(title:string,programStatus:string,confirm=false)=>{
   const f=new FormData();f.set('title',title);f.set('category','FORMATO');f.set('version','V01');f.set('program_status',programStatus);
   f.set('file',new Blob(['%PDF-1.4\nSimulación sintética\n%%EOF\n'],{type:'application/pdf'}),'sintetico.pdf');

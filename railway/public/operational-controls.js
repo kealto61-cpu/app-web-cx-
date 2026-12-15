@@ -18,6 +18,9 @@ const MODULES={
 };
 const el=(tag,txt,cls)=>{const node=document.createElement(tag);if(txt!=null)node.textContent=txt;if(cls)node.className=cls;return node};
 const button=(label,fn,primary=false)=>{const b=el('button',label,primary?'btn primary':'btn');b.type='button';b.addEventListener('click',fn);return b};
+function back(name,action){
+ const b=button('‹',action);b.className='btn soft qxoc-back';b.setAttribute('aria-label',name);b.title=name;return b;
+}
 const note=t=>el('p',t,'qxoc-note');
 const grid=(...items)=>{const d=el('div',null,'qxoc-grid');d.append(...items);return d};
 const actions=(...items)=>{const d=el('div',null,'qxoc-actions');d.append(...items);return d};
@@ -35,6 +38,9 @@ const recPlace=r=>typeof r.place==='string'?r.place:r.place?.name??r.place?.labe
 const recActor=r=>typeof r.actor==='string'?r.actor:r.actor?.name??r.actor?.displayName??'';
 const isCart=k=>k.endsWith('_CART')||k.startsWith('CART_');
 const shiftKinds=new Set(['ENV_AREA','ENV_CART','CART_CHECK','SERVICE_COUNT']);
+const threeShifts=new Set(['ENV_AREA','ENV_CART','SERVICE_COUNT']);
+const threeOptions=[['M','Mañana (M)'],['T','Tarde (T)'],['N','Noche (N)']];
+const duties=k=>threeShifts.has(k)?threeOptions:shifts;
 const shifts=[['C','C · mañana / corrido'],['N','N · noche']];
 const shiftOf=r=>r.data?.shift||r.shift||'Sin turno asignado';
 const post=(api,path,body)=>api(base+path,{method:'POST',body:JSON.stringify(body)});
@@ -68,12 +74,13 @@ function outputImage(source,description){
  if(typeof source!=='string'||!/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(source))return null;
  const img=el('img',null,'qxoc-evidence');img.src=source;img.alt=description;return img;
 }
-let generation=0,sessionKey='',heartbeat=null,reminder=null,reminderToken='';
+let generation=0,sessionKey='',heartbeat=null,reminder=null,reminderToken='',manualDialog=null;
 function closeReminder(){
  const d=reminder;reminder=null;reminderToken='';if(d){d.close();d.remove();}
 }
 const isReminderView=view=>view==='operationcontrols'||view==='indicadores';
-function viewChanged(view){if(!isReminderView(view))closeReminder();}
+function closeManual(){if(manualDialog?.open)manualDialog.close();manualDialog?.remove();manualDialog=null;}
+function viewChanged(view){if(!isReminderView(view))closeReminder();if(view!=='operationcontrols')closeManual();}
 function openReminder(api,session,canShow,run,meta,onClinical){
  if(!canShow()||typeof HTMLDialogElement==='undefined'||typeof HTMLDialogElement.prototype.showModal!=='function')return;
  const first=(meta.alerts||[]).find(a=>a.blocking&&!a.bypassed);
@@ -99,7 +106,7 @@ function openReminder(api,session,canShow,run,meta,onClinical){
  void mount();
 }
 function reset(){
- generation++;sessionKey='';clearTimeout(heartbeat);heartbeat=null;closeReminder();
+ generation++;sessionKey='';clearTimeout(heartbeat);heartbeat=null;closeReminder();closeManual();
  for(const id of ['qxOperationalContent','qxOperationalSettings','qxOperationalMetrics','qxOperationalReports'])document.getElementById(id)?.replaceChildren();
  const badge=document.getElementById('qxOperationalBadge');if(badge){badge.hidden=true;badge.textContent='';}
 }
@@ -127,7 +134,7 @@ const summary=r=>{
 };
 function approval(r){return r.review?.status==='VALIDATED'?'Validado':r.review?.status==='RETURNED'?'Devuelto':r.kind==='CLEAN_AREA'?'Pendiente de validación':'Firmado';}
 async function enter(api,session,options={}){
- const {host=document.getElementById('qxOperationalContent'),settings=false,metrics=false,reports=false,required=null,onResolved=()=>{}}=options;
+ const {host=document.getElementById('qxOperationalContent'),settings=false,metrics=false,reports=false,required=null,formPreset=null,onResolved=()=>{}}=options;
  if(!host)return;
  host.classList.add('qxoc-surface');
  const run=generation;const live=el('p','Cargando controles…');live.setAttribute('role','status');
@@ -150,15 +157,15 @@ async function enter(api,session,options={}){
   const app=panel('Registros programados pendientes');app.append(note('Los avisos no interrumpen la atención ni bloquean los módulos clínicos.'));
   for(const a of pending){
    const box=el('div',null,'qxoc-warning');box.append(el('strong',noticeState(a)+' · '+(KINDS[a.kind]?.[1]||a.kind)+' · '+(findPlace(a.place)?.name||a.place)+' · '+a.at+(a.shift?' · '+a.shift:'')));
-   const links=actions();if(has(a.kind))links.append(button('Registrar',()=>page(capture,{kind:a.kind,place:a.place,slot:a.id,shift:a.shift})));
+   const links=actions();if(has(a.kind))links.append(button('Registrar',()=>manual({kind:a.kind,place:a.place,slot:a.id,shift:a.shift,fixed:true})));
    if(a.blocking&&meta.access.config){const form=el('form');form.hidden=true;const reason=field('textarea',{rows:2,required:true,maxLength:400});form.append(label('Motivo de excepción',reason));const submit=setRecordButton(form,'Guardar excepción');form.onsubmit=e=>{e.preventDefault();void safe(submit,async()=>{await post(api,'bypass',{id:a.id,note:reason.value});await refresh();if(current())say(live,'Excepción registrada en la bitácora.');});};links.append(button('Registrar excepción',()=>{form.hidden=!form.hidden;if(!form.hidden)reason.focus();}));box.append(links,form);}else box.append(links);
    app.append(box);
   }
   alertBar.append(app);
  }
  async function capture(root,preset={}){
-  if(preset.group)root.append(actions(button('Volver a '+MODULES[preset.group][0],()=>page(modulePane,preset.group))));
-  const box=panel('Registrar control operativo'),form=el('form');
+  if(preset.group&&!formPreset)root.append(actions(back('Volver a '+MODULES[preset.group][0],()=>page(modulePane,preset.group))));
+  const box=panel(preset.kind?KINDS[preset.kind][1]:'Registrar control operativo'),form=el('form');
   const kind=select(kindOptions(has),'Selecciona el registro');kind.required=true;
   const place=select([],'Selecciona la ubicación');place.required=true;
   const dynamic=el('div',null,'qxoc-fields');
@@ -167,13 +174,13 @@ async function enter(api,session,options={}){
   if(preset.kind)kind.value=preset.kind;
   if(preset.fixed||required)kind.disabled=true;
   if(required)place.disabled=true;
-  let collect=null,clientKey=newKey();
+  let collect=null,clientKey=newKey(),fieldSequence=0;
   const updatePlaces=()=>{place.replaceChildren(option('','Selecciona la ubicación'),...placeOptions(kind.value,false,true).map(([k,n])=>option(k,n)));if(preset.place)place.value=preset.place;drawFields();};
-  const drawFields=()=>{
-   dynamic.replaceChildren();collect=null;clientKey=newKey();form.onsubmit=e=>e.preventDefault();const site=findPlace(place.value);const k=kind.value;if(!site||!k)return;
+  const drawFields=async()=>{
+   const seq=++fieldSequence;dynamic.replaceChildren();collect=null;clientKey=newKey();form.onsubmit=e=>e.preventDefault();const site=findPlace(place.value);const k=kind.value;if(!site||!k)return;
    const sign=signature();const weekday=new Date((meta.day||today())+'T12:00:00Z').getUTCDay();
    const scheduled=(meta.schedules||[]).filter(s=>s.active!==false&&s.place===site.key&&s.kind===k&&(s.days||[]).includes(weekday));
-   const shift=select(shifts,'Selecciona un turno');
+   const shift=select(duties(k),'Selecciona un turno');
    const usesShift=shiftKinds.has(k);
    shift.required=usesShift;if(required)shift.disabled=true;
    const chosenSchedule=scheduled.find(x=>x.id===preset.slot);
@@ -190,7 +197,15 @@ async function enter(api,session,options={}){
     slotHint.textContent=matches.length&&!open.length?'La franja abre a las '+matches[0].at+'.':'';
     if(matches.length&&!open.length&&k==='CART_CHECK')slot.required=true;
    };
-   if(usesShift)dynamic.append(label('Turno del registro',shift));
+   if(usesShift&&threeShifts.has(k)){
+    const g=legend('Turno del registro');g.classList.add('qxoc-shift-choice');
+    for(const [value,txt] of threeOptions){
+     const radio=field('radio',{name:'record-duty-'+clientKey,value,required:true,checked:shift.value===value,disabled:!!required});
+     radio.onchange=()=>{if(radio.checked){shift.value=value;slotRefresh();}};
+     g.append(label(txt,radio,'qxoc-inline'));
+    }
+    dynamic.append(g);
+   }else if(usesShift)dynamic.append(label('Turno del registro',shift));
    shift.onchange=slotRefresh;dynamic.append(slotLabel,slotHint);slotRefresh();
    if(k.startsWith('ENV')){
     const t=field('number',{required:true,step:'any'}),h=field('number',{required:true,step:'any',min:0,max:100});
@@ -220,6 +235,23 @@ async function enter(api,session,options={}){
     const f=legend('Lista de chequeo');f.append(grid(...codes.map(({name,s})=>label(name,s))));
     dynamic.append(grid(label('Estado del candado',sealStatus),label('Número de sello o SIN SELLO si no está disponible',seal),label('Foto de la pantalla del desfibrilador',evidence)),note('Adjunta solo la evidencia del equipo. No incluyas pacientes ni información clínica.'),f,label('Reporte de la novedad',details));
     collect=async()=>({photo:await fileData(evidence.files[0]),data:{seal:seal.value,sealStatus:sealStatus.value,items:codes.map(({name,s})=>({name,status:s.value})),note:details.value}});
+   }else if(k==='SERVICE_COUNT'){
+    const loading=note('Cargando inventario de Coordinación…');dynamic.append(loading);
+    let inventory;
+    try{inventory=await api(query('inventory-catalog',{place:site.key}));}
+    catch(e){if(current()&&fieldSequence===seq)loading.textContent=e.message;return;}
+    if(!current()||fieldSequence!==seq||!dynamic.isConnected)return;
+    if(!inventory.items?.length){loading.textContent='Coordinación aún no ha definido el inventario para esta área.';return;}
+    loading.textContent='Revisa cada insumo y digita la cantidad que encontraste.';
+    const inputs=inventory.items.map(item=>({item,value:field('number',{min:0,max:10000000,step:'any',required:true})}));
+    const list=el('div',null,'qxoc-list');
+    for(const {item,value} of inputs){
+     const row=el('div',null,'qxoc-record-row'),name=el('div');
+     name.append(el('strong',item.name),note('Esperada: '+item.required+' '+item.unit));
+     row.append(name,label('Cantidad encontrada · '+item.name,value));list.append(row);
+    }
+    dynamic.append(list);
+    collect=async()=>({data:{catalogRevision:inventory.revision,items:inputs.map(({item,value})=>({id:item.id,count:value.valueAsNumber}))}});
    }else{
     const list=legend('Insumos y cantidades'),items=el('div',null,'qxoc-items'),lines=[];
     const addLine=()=>{
@@ -244,33 +276,49 @@ async function enter(api,session,options={}){
    dynamic.append(sign.box);const submit=setRecordButton(dynamic,'Firmar y guardar');
    form.onsubmit=e=>{e.preventDefault();void safe(submit,async()=>{
     const signature=sign.value();const fields=await collect();
-    await post(api,'records',{kind:k,place:site.key,signature,clientKey,...fields,data:{...fields.data,slot:slot.value||undefined,shift:usesShift?shift.value:undefined}});if(required){await refresh();if(current())onResolved(meta);return;}await refresh();if(!current())return;page(browse,{kind:k,place:site.key,group:preset.group});say(live,'Registro firmado y guardado.');
+    await post(api,'records',{kind:k,place:site.key,signature,clientKey,...fields,data:{...fields.data,slot:slot.value||undefined,shift:usesShift?shift.value:undefined}});if(required||formPreset){await refresh();if(current())onResolved(meta);return;}await refresh();if(!current())return;page(browse,{kind:k,place:site.key,group:preset.group});say(live,'Registro firmado y guardado.');
    });};
   };
   kind.onchange=updatePlaces;place.onchange=drawFields;updatePlaces();
  }
+ function manual(preset){
+  if(manualDialog?.open)return;
+  const d=el('dialog',null,'qxoc-dialog qxoc-surface'),title=el('h2','Nuevo registro'),body=el('div');
+  title.id='qxocCaptureHeading';d.setAttribute('aria-labelledby',title.id);
+  const toolbar=el('div',null,'qxoc-dialog-head');toolbar.append(title,button('Cerrar',()=>d.close()));
+  d.append(toolbar,body);manualDialog=d;
+  d.addEventListener('close',()=>{d.remove();if(manualDialog===d)manualDialog=null;});
+  document.body.append(d);d.showModal();
+  void enter(api,session,{host:body,formPreset:{...preset,fixed:true},onResolved:m=>{
+   if(!d.open||manualDialog!==d)return;
+   d.close();if(current()){meta=m;drawAlerts();say(live,'Registro firmado y guardado.');}
+  }});
+ }
  function home(root){
-  root.append(grid(...Object.entries(MODULES).filter(([,m])=>m[1].some(visible)).map(([key,[title,,desc]])=>{
-   const card=button(title,()=>page(modulePane,key));card.className='card qxoc-module';
-   card.replaceChildren(el('strong',title),el('span',desc));return card;
-  })));
+  const list=el('div',null,'qxoc-list');
+  for(const [key,[title,kinds,desc]] of Object.entries(MODULES).filter(([,m])=>m[1].some(visible))){
+   const link=button(title,()=>page(modulePane,key));link.className='qxoc-nav-row';
+   const text=el('span');text.append(el('strong',title),el('small',desc));
+   const mark=el('span','›','qxoc-arrow');mark.setAttribute('aria-hidden','true');link.replaceChildren(text,mark);
+   list.append(link);
+  }root.append(list);
  }
  function modulePane(root,key){
-  const [title,kinds,description]=MODULES[key],card=panel(title);
-  root.append(actions(button('Volver a módulos',()=>page(home))),card);
-  card.append(note(description));
+  const [title,kinds,description]=MODULES[key],list=el('div',null,'qxoc-list');
+  const heading=el('div',null,'qxoc-dialog-head');heading.append(back('Volver a módulos',()=>page(home)),el('h3',title));
+  root.append(heading,note(description),list);
   for(const kind of kinds.filter(visible)){
-   const block=el('section',null,'qxoc-module-section');
-   block.append(el('h3',KINDS[kind][1]));
-   if(kind==='CART_CHECK')block.append(note('Incluye la lista de chequeo, el sello y la foto por turno.'));
-   const row=actions();
-   if(has(kind))row.append(button('Registrar',()=>page(capture,{kind,fixed:true,group:key}),true));
-   row.append(button(kind==='CLEAN_AREA'&&meta.access.review?'Ver registros y validar':'Ver registros',()=>page(browse,{kind,group:key})));
-   block.append(row);card.append(block);
+   const row=el('section',null,'qxoc-record-row'),about=el('div');
+   about.append(el('strong',KINDS[kind][1]));
+   if(kind==='CART_CHECK')about.append(note('Lista de chequeo, sello y foto por turno.'));
+   const controls=actions();
+   if(has(kind))controls.append(button('Registrar',()=>manual({kind,group:key}),true));
+   controls.append(button(kind==='CLEAN_AREA'&&meta.access.review?'Ver y validar':'Ver registros',()=>page(browse,{kind,group:key})));
+   row.append(about,controls);list.append(row);
   }
  }
  async function browse(root,preset={},still){
-  if(preset.group)root.append(actions(button('Volver a '+MODULES[preset.group][0],()=>page(modulePane,preset.group))));
+  if(preset.group)root.append(actions(back('Volver a '+MODULES[preset.group][0],()=>page(modulePane,preset.group))));
   const box=panel(reports?'Formatos de Control operativo':'Registros de Control operativo');root.append(box);
   const period=field('month',{value:preset.month||monthNow()});
   const kind=select(reports?Object.entries(KINDS).map(([k,[code,title]])=>[k,code+' · '+title]):kindOptions(k=>visible(k)&&(!preset.group||MODULES[preset.group][1].includes(k))),reports?'Selecciona un formato':preset.group?'':'Todos los registros');
@@ -450,6 +498,27 @@ async function enter(api,session,options={}){
   const persons=select((meta.chiefs||[]).map(p=>[p.id,p.name+(p.job?' · '+p.job:'')]),'Selecciona un enfermero activo');
   const cf=el('form');cf.append(label('Enfermero responsable',persons));persons.required=true;const cs=setRecordButton(cf,'Designar responsable');
   cf.onsubmit=e=>{e.preventDefault();void safe(cs,async()=>{await post(api,'chief',{userId:persons.value});await refresh();page(config);say(live,'Jefe responsable asignado.');});};chief.append(cf);root.append(chief);
+  const ic=panel('Inventario del servicio · Entrega del puesto'),picker=select(meta.places.filter(p=>p.type==='AREA'&&p.active&&allowsKind(p,'SERVICE_COUNT')).map(p=>[p.key,p.name]),'Selecciona un área'),catalogHost=el('div');
+  ic.append(note('Coordinación define las referencias y la cantidad esperada. El auxiliar solo registra el conteo y firma.'),label('Área del inventario',picker),catalogHost);root.append(ic);
+  let catalogTurn=0;
+  const editCatalog=async()=>{
+   const n=++catalogTurn,key=picker.value;catalogHost.replaceChildren();if(!key)return;
+   const d=await api(query('inventory-catalog',{place:key}));if(n!==catalogTurn||!catalogHost.isConnected)return;
+   const f=el('form'),rows=el('div'),items=[];
+   const add=(stored={})=>{
+    const itemName=field('text',{required:true,maxLength:140,value:stored.name||''}),unit=field('text',{required:true,maxLength:40,value:stored.unit||''}),required=field('number',{required:true,min:0,max:10000000,step:'any',value:stored.required??''});
+    const row=grid(label('Insumo',itemName),label('Unidad',unit),label('Cantidad esperada',required)),ref={id:stored.id,itemName,unit,required};
+    row.append(button('Quitar',()=>{items.splice(items.indexOf(ref),1);row.remove();}));items.push(ref);rows.append(row);
+   };
+   if(d.items.length)d.items.forEach(add);else add();
+   f.append(rows,actions(button('Agregar insumo',()=>add())));const save=setRecordButton(f,'Guardar inventario esperado');
+   f.onsubmit=e=>{e.preventDefault();void safe(save,async()=>{
+    await post(api,'inventory-catalog',{place:key,revision:d.revision,items:items.map(({id,itemName,unit,required})=>({id,name:itemName.value,unit:unit.value,required:required.valueAsNumber}))});
+    if(n===catalogTurn){await editCatalog();say(live,'Inventario esperado guardado.');}
+   });};
+   catalogHost.append(f);
+  };
+  picker.onchange=()=>void safe(null,editCatalog);
   const sbox=panel('Horarios y recordatorios'),sf=el('form');
   sbox.append(note('Hora de Colombia. La ventana obligatoria se abre al vencer la hora programada en Control operativo o Indicadores. La duración indica cuándo pasa a vencido; no bloquea la atención clínica.'));
   const entries=meta.schedules||[], edit=select(entries.map(x=>[x.id,(findPlace(x.place)?.name||x.place)+' · '+(KINDS[x.kind]?.[1]||x.kind)+' · '+x.at+(x.shift?' · '+x.shift:x.legacy?' · Sin turno asignado':'')+(x.active===false?' · Inactivo':'')]),'Crear nueva programación');
@@ -461,7 +530,7 @@ async function enter(api,session,options={}){
   const dayInputs=names.map((n,i)=>field('checkbox',{checked:i>=1&&i<=5}));
   chooseDays.append(grid(...names.map((n,i)=>label(n,dayInputs[i],'qxoc-inline'))));
   what.required=whereNext.required=true;
-  const recalc=()=>{dutyLabel.hidden=!(duty.required=shiftKinds.has(what.value));whereNext.replaceChildren(option('','Selecciona una ubicación'),...placeOptions(what.value).filter(([key])=>allowsKind(findPlace(key),what.value)).map(([k,n])=>option(k,n)));};
+  const recalc=()=>{duty.replaceChildren(option('','Selecciona un turno'),...duties(what.value).map(([v,t])=>option(v,t)));dutyLabel.hidden=!(duty.required=shiftKinds.has(what.value));whereNext.replaceChildren(option('','Selecciona una ubicación'),...placeOptions(what.value).filter(([key])=>allowsKind(findPlace(key),what.value)).map(([k,n])=>option(k,n)));};
   what.onchange=recalc;
   edit.onchange=()=>{
    const e=entries.find(x=>x.id===edit.value);what.value=e?.kind||'';recalc();duty.value=e?.shift||'';whereNext.value=e?.place||'';time.value=e?.at||'';duration.value=e?.window??60;locking.checked=e?!!e.blocking:true;active.checked=e?.active!==false;dayInputs.forEach((f,i)=>f.checked=e?.days?e.days.includes(i):i>=1&&i<=5);
@@ -478,6 +547,7 @@ async function enter(api,session,options={}){
  }
  try{
    await load();if(!current())return;say(live);
+   if(formPreset){page(capture,formPreset);return;}
    if(metrics||reports){if(!meta.access.export)throw new Error('No tienes permiso para consultar o descargar Control operativo.');page(metrics?indicators:browse);return;}
    if(settings){if(!meta.access.config)throw new Error('No tienes permiso para configurar Control operativo.');page(config);return;}
    if(required){
@@ -497,5 +567,5 @@ async function enter(api,session,options={}){
    page(home);
  }catch(e){if(current())say(live,e.message||'No se pudieron cargar los controles operativos.',true);}
 }
-window.QxOperationalControls=Object.freeze({enter,sync,reset,viewChanged,metrics:(api,s)=>enter(api,s,{metrics:true,host:document.getElementById('qxOperationalMetrics')}),reports:(api,s)=>enter(api,s,{reports:true,host:document.getElementById('qxOperationalReports')}),settings:(api,session)=>enter(api,session,{settings:true,host:document.getElementById('qxOperationalSettings')}),leave:()=>{const host=document.getElementById('qxOperationalContent');if(host)host.replaceChildren();}});
+window.QxOperationalControls=Object.freeze({enter,sync,reset,viewChanged,metrics:(api,s)=>enter(api,s,{metrics:true,host:document.getElementById('qxOperationalMetrics')}),reports:(api,s)=>enter(api,s,{reports:true,host:document.getElementById('qxOperationalReports')}),settings:(api,session)=>enter(api,session,{settings:true,host:document.getElementById('qxOperationalSettings')}),leave:()=>{closeManual();const host=document.getElementById('qxOperationalContent');if(host)host.replaceChildren();}});
 })();

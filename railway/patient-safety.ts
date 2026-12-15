@@ -16,6 +16,20 @@ export async function handlePatientSafety(req:Request,url:URL,c:any){
  const manage=hasPermission(permissions,safetyManage);
  const p=url.pathname.split('/').at(-1);
  if(p==='meta'&&req.method==='GET')return json({report:true,manage,site:site.name,types,harms,categories});
+ if(p==='totals'&&req.method==='GET'){
+  if(!manage)return err('No tienes permiso para consultar indicadores de Seguridad del paciente.',403);
+  const month=url.searchParams.get('month')||'';
+  if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month))return err('Selecciona un mes válido.');
+  const rows=await sql.unsafe(`select status,kind,count(*)::int n from qx_patient_safety where site=$1
+   and to_char(created at time zone 'America/Bogota','YYYY-MM')=$2 group by status,kind order by status,kind`,[site.id,month]);
+  if(url.searchParams.get('download')==='1'){
+   const csvCell=(v:unknown)=>'"'+String(v).replace(/"/g,'""')+'"';
+   const csv=['"Estado","Tipo inicial","Cantidad"',...rows.map(r=>[r.status,r.kind,r.n].map(csvCell).join(','))].join('\r\n');
+   await audit(s,'DESCARGAR CONSOLIDADO','SEGURIDAD DEL PACIENTE','','Mes '+month);
+   return new Response('\ufeff'+csv,{headers:{'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename="QX360_Seguridad_del_paciente_'+month+'.csv"','cache-control':'no-store','x-content-type-options':'nosniff'}});
+  }
+  return json({rows,total:rows.reduce((sum,r)=>sum+r.n,0)});
+ }
  if(p==='reports'&&req.method==='GET'){
   const id=url.searchParams.get('id'),own=url.searchParams.get('scope')==='mine'||!manage;
   if(id){if(!uuid(id))return err('Reporte no encontrado.',404);

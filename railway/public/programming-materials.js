@@ -1,40 +1,23 @@
 (() => {
  "use strict";
- let api,alert,open,close,format,canEdit,record,epoch=0,selectedCase='',sendPicker;
+ let api,alert,open,close,format,canEdit,record,epoch=0,selectedCase='',sending=new Set();
  const options={
   COMPRAS:{title:'Solicitud de compra',destination:'Compras',type:'Insumo'},
   CENTRAL:{title:'Solicitud de equipos',destination:'Central de Esterilización',type:'Equipo'},
   FARMACIA:{title:'Solicitud a Farmacia',destination:'Farmacia',type:'Insumo'}
  };
- function chooseDelivery(id,caseRow){
-  if(!canEdit()||!caseRow?.fecha||sendPicker.open)return;
-  sendPicker.targetRecord={id,caseRow};
-  sendPicker.querySelectorAll('input[type=checkbox]').forEach(x=>x.checked=false);
-  sendPicker.querySelector('.btn:not(.soft)').disabled=true;
-  $('qxChooseSendCase').textContent=(caseRow.paciente||'Paciente')+' · '+caseRow.fecha+' · '+caseRow.qno;
-  sendPicker.showModal();
- }
- function buildSendPicker(){
-  sendPicker=node('dialog');sendPicker.id='qxPatientSendPicker';sendPicker.setAttribute('aria-labelledby','qxChooseSendTitle');
-  sendPicker.style.cssText='max-width:min(90vw,520px);padding:16px;border:1px solid #d9e3e3;border-radius:12px';
-  sendPicker.innerHTML='<h3 id="qxChooseSendTitle">Enviar solicitud</h3><p id="qxChooseSendCase"></p><div class="program-tabbar" id="qxChooseSendActions"></div>';
-  const controls=sendPicker.querySelector('#qxChooseSendActions'),destinations=node('fieldset');
-  destinations.className='program-fields';destinations.append(node('legend','Destinos'));
-  const next=node('button','Continuar');next.type='button';next.className='btn';next.disabled=true;
-  for(const category of ['CENTRAL','FARMACIA','COMPRAS']){
-   const label=node('label'),check=node('input');check.type='checkbox';check.value=category;
-   label.append(check,node('span',options[category].destination));destinations.append(label);
-   check.onchange=()=>{next.disabled=!destinations.querySelector('input:checked');};
-  }
-  const cancel=node('button','Cancelar');cancel.type='button';cancel.className='btn soft';cancel.onclick=()=>sendPicker.close();
-  controls.before(destinations);controls.append(cancel,next);
-  next.onclick=()=>{
-   const target=sendPicker.targetRecord,selected=[...destinations.querySelectorAll('input:checked')].map(x=>x.value);
-   if(!target||!selected.length)return;
-   sendPicker.close();void edit(target.id,target.caseRow,selected);
-  };
-  sendPicker.onclose=()=>{sendPicker.targetRecord=null;$('qxChooseSendCase').textContent='';};
-  document.body.append(sendPicker);
+ async function chooseDelivery(id,caseRow){
+  if(!canEdit()||!id||!caseRow?.fecha)return;
+  const site=window.QxSites?.siteId()||'',key=site+'|'+id;
+  if(sending.has(key))return;sending.add(key);
+  try{
+   const r=await api('/api/programming/materials?id='+encodeURIComponent(id));
+   if(!canEdit()||site!==(window.QxSites?.siteId()||''))return;
+   if(!r.version||!r.items?.length){alert('No hay solicitudes diligenciadas y guardadas para este paciente.');return;}
+   const response=await api('/api/pharmacy/send',{method:'POST',body:JSON.stringify({id,version:r.version,day:caseRow.fecha,savedOnly:true})});
+   if(site===(window.QxSites?.siteId()||''))alert(response.sent.length?'Solicitudes firmadas y enviadas.':'Estas solicitudes ya se habían enviado.','success');
+  }catch(e){if(site===(window.QxSites?.siteId()||''))alert(e.message,'error');}
+  finally{sending.delete(key);}
  }
 
  const $=id=>document.getElementById(id);
@@ -63,6 +46,14 @@
    }
    target.replaceChildren(list.childElementCount?list:node('span','Sin documentos adjuntos.'));
   }catch(e){if(active())target.replaceChildren(node('span',e.message||'No se pudieron cargar los documentos.'));}
+ }
+ const supportLabels={COMPRAS:'Compras',CENTRAL:'Central de Esterilización',INSUMOS:'Farmacia · Insumos',MATERIALES:'Farmacia · Materiales',MEDICAMENTOS:'Farmacia · Medicamentos'};
+ async function loadSupportList(id,container,active){
+  try{
+   const res=await api('/api/pharmacy/supports?'+new URLSearchParams({case:id}));if(!active())return;
+   const ul=node('ul');for(const row of res.rows||[])ul.append(node('li',(supportLabels[row.category]||row.category)+' · '+row.name));
+   container.replaceChildren(ul.children.length?ul:node('span','No hay soportes logísticos adjuntos.'));
+  }catch(e){if(active())container.replaceChildren(node('span',e.message));}
  }
  function addItem(item={}){
   const rows=$('materialItems');if(rows.children.length>=30)return alert('Máximo 30 requerimientos por caso.','error');
@@ -103,7 +94,7 @@
  const named=item=>Boolean(item.description?.trim());
  const hasDestination=(selected,items,c)=>items.some(x=>named(x)&&x.destination===options[selected].destination)||(selected==='CENTRAL'&&coversCentral(c));
  async function edit(id,caseRow,selected=[]){
-  const n=++epoch;record=null;
+  const n=++epoch;record=null;$('qxLogisticSupport').hidden=true;
   const label=selected.map(x=>options[x].destination).join(' · ');
   $('materialItems').replaceChildren();$('materialCase').textContent=[label,caseRow?.procedimiento||'Caso quirúrgico',caseRow?.fecha||'Sin fecha programada',caseRow?.qno].filter(Boolean).join(' · ');
   $('materialSendPharmacy').textContent=selected.length===1?'Firmar y enviar a '+label:'Firmar y enviar';
@@ -114,7 +105,10 @@
   try{
    const r=await api('/api/programming/materials?id='+encodeURIComponent(id));
    if(n!==epoch||!$('programMaterialModal').classList.contains('show'))return;
-   record={id,version:r.version,date:caseRow?.fecha,caseRow,items:r.items,selected};$('materialState').textContent=!record.date?'Puedes guardar los requerimientos. Programa el caso para enviarlos.':r.items.length?'':'Agrega un requerimiento.';
+   record={id,version:r.version,date:caseRow?.fecha,caseRow,items:r.items,selected};
+   const upload=$('qxLogisticSupport');upload.hidden=!canEdit();$('qxLogisticSupportFile').value='';$('qxLogisticSupportStatus').textContent='';
+   if(!upload.hidden)void loadSupportList(id,$('qxLogisticSupportList'),()=>n===epoch&&$('programMaterialModal').classList.contains('show'));
+   $('materialState').textContent=!record.date?'Puedes guardar los requerimientos. Programa el caso para enviarlos.':r.items.length?'':'Agrega un requerimiento.';
    r.items.forEach(addItem);
    for(const key of selected){
     const destination=options[key];if(!hasDestination(key,r.items,caseRow))addItem({type:destination.type,destination:destination.destination,quantity:1,unit:'unidad'});
@@ -144,7 +138,7 @@
    close('programMaterialModal');alert(delivery.sent.length?(source.selected.length?'Solicitud enviada a '+source.selected.map(x=>options[x].destination).join(', ')+'.':'Solicitud enviada.'):'Estos requerimientos ya se habían enviado.','success');
   }else{close('programMaterialModal');alert('Requerimientos guardados.','success');}
  }
- function clear(){if(sendPicker?.open)sendPicker.close();epoch++;record=null;$('materialFiles').replaceChildren();$('materialItems').replaceChildren();$('materialCase').textContent='';$('materialState').textContent='';$('materialReportPreview').replaceChildren();$('materialReportState').textContent=''}
+ function clear(){epoch++;record=null;$('materialFiles').replaceChildren();$('materialItems').replaceChildren();$('materialCase').textContent='';$('materialState').textContent='';$('materialReportPreview').replaceChildren();$('materialReportState').textContent=''}
  function reportModel(data,kind,destination,f){
   const isPurchase=kind==='purchase';
   return {
@@ -234,12 +228,32 @@
  }
  function mount(o){
   ({api,alert,open,close,format,canEdit}=o);
-  const files=node('section');files.className='panel';files.append(node('h4','Documentos adjuntos'));
+  const files=node('section');files.className='panel';files.append(node('h4','Documentos clínicos de consulta (no se envían)'));
   const fileList=node('div');fileList.id='materialFiles';fileList.setAttribute('aria-live','polite');files.append(fileList);
   $('materialItems').after(files);
+  const support=node('section');support.className='panel';support.id='qxLogisticSupport';support.hidden=true;
+  support.append(node('h4','Soportes de la solicitud por destino'),node('p','Adjunta solo documentos de esa solicitud. No adjuntes historias clínicas ni exámenes.'));
+  const dest=node('select');dest.setAttribute('aria-label','Destino del soporte');
+  const blank=node('option','Selecciona destino');blank.value='';dest.append(blank);for(const [key,label] of Object.entries(supportLabels)){const o=node('option',label);o.value=key;dest.append(o);}
+  const file=node('input');file.id='qxLogisticSupportFile';file.type='file';file.accept='application/pdf,image/png,image/jpeg,image/webp';file.setAttribute('aria-label','Archivo del soporte logístico');
+  const status=node('p');status.id='qxLogisticSupportStatus';status.setAttribute('role','status');
+  const list=node('div');list.id='qxLogisticSupportList';
+  const attach=node('button','Adjuntar soporte');attach.className='btn soft';attach.type='button';
+  attach.onclick=()=>on(attach,async()=>{
+   if(!record||!canEdit())return;
+   const source=record,site=window.QxSites?.siteId()||'';
+   const active=()=>record===source&&$('programMaterialModal').classList.contains('show')&&site===(window.QxSites?.siteId()||'');
+   if(!dest.value||!file.files?.[0])throw Error('Escoge destino y archivo antes de adjuntar.');
+   const f=new FormData();f.set('file',file.files[0]);f.set('caseId',source.id);f.set('context','LOGISTICS_SUPPORT');f.set('category',dest.value);
+   const url='/api/attachment',res=await fetch(window.QxSites?.requestUrl(url)||url,{method:'POST',credentials:'same-origin',body:f});
+   const value=await res.json();if(!res.ok)throw Error(value.error||'No se pudo guardar el soporte.');
+   if(!active())return;file.value='';status.textContent='Soporte guardado para el destino seleccionado.';await loadSupportList(source.id,list,active);
+  });
+  support.append(dest,file,attach,status,list);files.after(support);
+
   $('materialAdd').onclick=()=>{const preset=options[record?.selected?.[0]];addItem(preset?{type:preset.type,destination:preset.destination}:{type:'Insumo',destination:'Farmacia'});};
   $('materialSave').onclick=e=>on(e.currentTarget,save);
-  buildSendPicker();
+
   $('materialSendPharmacy').onclick=e=>on(e.currentTarget,async()=>{
    const current=record,status=$('materialState');status.textContent='Enviando…';
    try{await save(true)}catch(error){if(record===current)status.textContent=error.message||'No se pudo enviar la solicitud.';}

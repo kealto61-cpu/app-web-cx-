@@ -8,12 +8,13 @@
  const isAnesthesia=v=>['ANESTESIA','ANESTESIOLOGIA'].includes(canonical(v));
  const shortDay=['D','L','M','M','J','V','S'];
  const label=(v)=>v===''||v==null?'—':String(v);
- const hours=(v)=>Number(v)>0?(Number(v)/60).toLocaleString('es-CO',{minimumFractionDigits:2,maximumFractionDigits:2}):'';
+ const clock=v=>{const m=/^([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/.exec(trim(v));return m?m[1].padStart(2,'0')+':'+m[2]:'';};
+ const hours=v=>{const n=Math.round(Number(v));return Number.isFinite(n)&&n>0?String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0'):'';};
  const anesthesia=(v)=>({G:'G',GENERAL:'G',R:'R',REGIONAL:'R',L:'L',LOCAL:'L'})[canonical(v)]||'';
  const join=(...v)=>v.map(x=>trim(x)).filter(Boolean).join(' / ');
  function program({rows=[],date,room='',rooms=[],format={}}){
   const selected=rows.filter(x=>(!date||x.fecha===date)&&(!room||canonical(x.qno)===canonical(room))&&(format.includeCancelled||!['CANCELADO','CANCELADA'].includes(canonical(x.estado))));
-  selected.sort((a,b)=>String(a.hora).localeCompare(String(b.hora))||trim(a.paciente).localeCompare(trim(b.paciente),'es'));
+  selected.sort((a,b)=>clock(a.hora).localeCompare(clock(b.hora))||trim(a.paciente).localeCompare(trim(b.paciente),'es'));
   const map=new Map();
   for(const name of room?[room]:rooms)map.set(canonical(name),[]);
   for(const r of selected){
@@ -21,8 +22,8 @@
    if(!map.has(key))map.set(key,[]);
    map.get(key).push(r);
   }
-  return {layout:'approved-program',title:'Programa quirúrgico del día: '+when(date),code:format.code||'FR-CE-002',version:format.version||'05',publishedDate:when(format.publishedDate),date:when(date),issueLabel:[format.site&&'Sede: '+format.site,format.issueLabel].filter(Boolean).join(' · '),institution:format.institution,orientation:'landscape',paper:'letter',confidential:true,head:['N.º','Hora de cirugía','Nombre del paciente','CUPS','Procedimiento / lateralidad','Anest.','Horas'],sections:[...map].map(([name,list])=>({name,patients:list.map((r,i)=>({
-   first:[i+1,r.hora,r.paciente,r.cups,join(r.procedimiento,r.lateralidad),anesthesia(r.anestesia),hours(r.tiempoQx)],
+  return {layout:'approved-program',title:'Programa quirúrgico del día: '+when(date),code:format.code||'FR-CE-002',version:format.version||'05',publishedDate:when(format.publishedDate),date:when(date),issueLabel:[format.site&&'Sede: '+format.site,format.issueLabel].filter(Boolean).join(' · '),institution:format.institution,orientation:'landscape',paper:'letter',confidential:true,head:['N.º','Hora de cirugía','Nombre del paciente','CUPS','Procedimiento / lateralidad','Anest.','Duración'],sections:[...map].map(([name,list])=>({name,patients:list.map((r,i)=>({
+   first:[i+1,clock(r.hora),r.paciente,r.cups,join(r.procedimiento,r.lateralidad),anesthesia(r.anestesia),hours(r.tiempoQx)],
    extra:(Array.isArray(r.procedimientosAdicionales)?r.procedimientosAdicionales:[]).map(p=>[p.cups,join(p.procedimiento,p.lateralidad)]),
    info:[['Edad',r.edad],['Cédula',r.documento],['Contacto',r.telefono],['Cirujano',trim(r.especialista)||'Sin asignar'],['Asegurador',r.asegurador],['Especialidad',r.especialidad]],
    requirements:[['Instrumental',join(r.instrumental,r.casaComercial)],['Insumos',r.insumos],['Equipos',r.equipos]],
@@ -86,7 +87,8 @@
   const flush=()=>{if(groups.length)pages.push({programSections:groups});groups=[];cost=0};
   for(const group of model.sections)for(const x of group.patients){
    const estimate=4+x.extra.length+Math.floor(String(x.observations||'').length/130)+Math.floor(Math.max(...x.requirements.map(r=>String(r[1]||'').length))/52);
-   if(cost&&cost+estimate+(groups.at(-1)?.name===group.name?0:2)>24)flush();
+   // Leave room for repeated report and column headings on physical pages.
+   if(cost&&cost+estimate+(groups.at(-1)?.name===group.name?0:2)>22)flush();
    if(groups.at(-1)?.name!==group.name){groups.push({name:group.name,patients:[]});cost+=2}
    groups.at(-1).patients.push(x);cost+=estimate;
   }
@@ -116,11 +118,12 @@
   page.style.setProperty('--qx-hour-height',Math.min(24,Math.floor(1152/Math.max(48,model.roomCount*12)))+'pt');
   const header=page.querySelector('header'),title=header?.querySelector('h1');
   if(title){
-   title.before(e('p','SERVICIO DE CIRUGÍA','qx-con-service'));
-   const headerRows=Array.from(header.children).slice(Array.from(header.children).indexOf(title)+1);
-   for(const n of headerRows)n.remove();
-   title.after(e('p','Mes completo · Quirófanos y franjas horarias de 07:00 a 19:00 · Especialista y anestesia en cada franja','qx-con-subtitle'),
+   title.before(e('p','Servicio de cirugía','qx-con-service'));
+   const context=e('div','','qx-print-context');
+   context.append(e('p','Mes completo · Franjas de 07:00 a 19:00 · Especialista y anestesia','qx-con-subtitle'),
     labeledRows([['Mes y año',model.date],['Sede',model.issueLabel.replace(/^Sede: /,'')]],'qx-con-meta'));
+   header.querySelector('.qx-print-context')?.remove();
+   header.append(context);
   }
   const tbl=e('table','','qx-approved-roster consolidated'),thead=e('thead'),headers=e('tr');
   for(const k of model.head){const th=e('th',k,'qx-roster-label');th.scope='col';headers.append(th);}

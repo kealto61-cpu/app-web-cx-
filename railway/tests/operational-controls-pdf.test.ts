@@ -42,7 +42,7 @@ test("los siete diseños producen PDF horizontal A3 u oficio según el formato y
   }
   expect(()=>pdf.build({code:"013"})).toThrow();
   const empty=pdf.build({kind:"ENV_CART",month:"2026-12",place:source,places:[source,{key:"cart:2",type:"CART",name:"Segundo carro"}],records:[]});
-  expect(empty.getNumberOfPages()).toBe(1);
+  expect(empty.getNumberOfPages()).toBe(2);
 });
 
 test("C/N distingue dos lecturas y no asigna turno a los históricos",()=>{
@@ -54,4 +54,11 @@ test("C/N distingue dos lecturas y no asigna turno a los históricos",()=>{
   expect(Array.from(pdf.chartSeries(points,6,"temp",true))).toEqual([null,21,null,null,0,null]);
   const form=pdf.build({kind:"ENV_AREA",month:"2024-02",records:points});
   expect(form.getNumberOfPages()).toBe(2);
+});
+
+test('M/T/N ambiental mantiene páginas A3 legibles y conserva registro C histórico',()=>{
+ const base={kind:'ENV_AREA',month:'2026-12',place:{...source,type:'AREA'},places:[{...source,type:'AREA'}]};
+ const old=fixture('ENV_AREA','2026-12-02',{temp:20,humidity:49,shift:'C'});
+ const days=['M','T','N'].map(shift=>fixture('ENV_AREA','2026-12-03',{temp:22,humidity:50,shift,shiftScheme:'MTN'}));
+ expect(pdf.build({...base,records:[old,...days]}).getNumberOfPages()).toBe(3);
 });

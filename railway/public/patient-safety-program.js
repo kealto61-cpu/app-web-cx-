@@ -30,7 +30,7 @@ const forms=[
 function printBlank(title,fields,site){
  const PDF=window.jspdf?.jsPDF;if(!PDF)throw Error('No se pudo abrir el generador de PDF.');
  const doc=new PDF(), w=doc.internal.pageSize.getWidth();let y=19;
- doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(16,42,67);doc.text(site||'Programa institucional',16,y);y+=9;
+ doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(window.QxProgramChrome?.brand?.().accent||'#17615E');doc.text(site||'Programa institucional',16,y);y+=9;
  doc.setFontSize(12);doc.text(title,16,y);y+=8;
  doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(75,88,98);
  doc.text('BORRADOR V01 · Material de apoyo, no sustituye el formato institucional aprobado.',16,y);y+=14;
@@ -111,5 +111,28 @@ async function enter(root,api,meta){
   if(!root.isConnected)return;form.reset();publishing.onchange();page=0;await refresh();text('Documento guardado.');
  }).finally(()=>{save.disabled=false;});};
 }
-window.QxSafetyProgram={enter};
+async function summary(root,api,download){
+ if(!root)return;
+ const section=card(download?'Descargar consolidado de Seguridad del Paciente':'Indicadores de Seguridad del Paciente');
+ const month=Object.assign(el('input'),{type:'month',value:new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Bogota',year:'numeric',month:'2-digit'}).format(new Date())});
+ const status=el('div');section.append(label('Mes',month),status);root.replaceChildren(section);
+ const path='/api/patient-safety/totals';
+ if(download){
+  const link=el('a','Descargar CSV por estado y tipo');link.className='btn';
+  const reset=()=>{link.hidden=!month.value;link.href=route(path+'?'+new URLSearchParams({month:month.value,download:'1'}));};month.onchange=reset;reset();
+  section.append(link,el('p','Consolidado sin nombres, documentos ni narrativas.'));
+  return;
+ }
+ let serial=0;
+ const refresh=async()=>{
+  const turn=++serial;if(!month.value){status.textContent='Selecciona un mes.';return;}
+  try{
+   const data=await api(path+'?'+new URLSearchParams({month:month.value}));if(turn!==serial||!section.isConnected)return;
+   const l=el('ul');for(const row of data.rows)l.append(el('li',row.status+' · '+row.kind+': '+row.n));
+   status.replaceChildren(el('strong','Reportes recibidos en el mes: '+data.total),l);
+  }catch(e){if(turn===serial&&section.isConnected)status.textContent=e.message;}
+ };
+ month.onchange=refresh;await refresh();
+}
+window.QxSafetyProgram={enter,summary};
 })();

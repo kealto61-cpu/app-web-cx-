@@ -36,7 +36,7 @@ export async function handleDocumentManagement(req:Request,url:URL,c:Ctx){
  if(program&&program!=='seguridad')return json({error:'Programa documental inválido.'},400);
  const editor=['SUPERADMIN','ADMIN'].includes(s.role);
  const manager=editor||Boolean(program&&hasPermission(permissions,'SEGURIDAD_PACIENTE_GESTIONAR'));
- if(!program&&!manager&&!documentReadPermissions.some(permission=>hasPermission(permissions,permission)))return json({error:'No tienes permiso para consultar documentos institucionales.'},403);
+ if(!program&&!manager&&!hasPermission(permissions,'SEGURIDAD_PACIENTE_GESTIONAR')&&!documentReadPermissions.some(permission=>hasPermission(permissions,permission)))return json({error:'No tienes permiso para consultar documentos institucionales.'},403);
  if(url.pathname==='/api/documents/status'){
   if(req.method!=='POST')return json({error:'Acción no disponible.'},405);
   if(!editor||program!=='seguridad')return json({error:'Solo administración puede publicar documentos vigentes.'},403);

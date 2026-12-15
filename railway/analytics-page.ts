@@ -18,9 +18,11 @@ export function analyticsPage(source:string) {
    <button type="button" class="panel qx-analytics-card" data-qx-analytics="kpi" aria-controls="indicatorKpiDetails"><b>KPI por especialidad</b><small>Realización, cancelaciones, tiempos y productividad quirúrgica.</small></button>
    <button type="button" class="panel qx-analytics-card" data-qx-analytics="cancelaciones" aria-controls="qxAnalyticsCancel"><b>Cancelaciones</b><small>Tasas, cantidades y motivos.</small></button>
    <button type="button" class="panel qx-analytics-card" data-qx-analytics="control-operativo" aria-controls="qxOperationalMetrics"><b>Control operativo</b><small>Registros, aseo y carro de paro</small></button>
+   <button type="button" class="panel qx-analytics-card" data-qx-analytics="seguridad-paciente" aria-controls="qxSafetyIndicators"><b>Seguridad del paciente</b><small>Reportes por estado y tipo</small></button>
  </nav>
   <details id="qxIndicatorExecutive" class="panel" hidden><summary>Exportar informe mensual</summary><div id="programmingIndicators"></div></details>
  </div>
+ <div id="qxSafetyIndicators" data-qx-panel="seguridad-paciente" hidden></div>
  <div id="qxOperationalMetrics" data-qx-panel="control-operativo" hidden></div>
  <div id="qxAnalyticsPasp" data-qx-panel="pasp" hidden></div>
  ${cancellationPanelHtml}`);
@@ -29,7 +31,7 @@ export function analyticsPage(source:string) {
  // Deja vigentes los motores de reportes. Sus vistas duplicadas salen del selector.
  for(const item of ['<option value="especialidades">Especialidades</option>','<option value="cancelaciones">Cancelaciones</option>'])
   only(item,'');
- only('["INDICADORES_VER","CUIDADOS_POSTOP","COORDINACION_VER","CONTROL_EXPORTAR"].some(hasUiPermission)','["INDICADORES_VER","CUIDADOS_POSTOP","COORDINACION_VER","PASP_COORDINACION_GESTIONAR","PASP_SEGURIDAD_GESTIONAR","CONTROL_EXPORTAR"].some(hasUiPermission)');
+ only('["INDICADORES_VER","CUIDADOS_POSTOP","COORDINACION_VER","CONTROL_EXPORTAR","SEGURIDAD_PACIENTE_GESTIONAR"].some(hasUiPermission)','["INDICADORES_VER","CUIDADOS_POSTOP","COORDINACION_VER","PASP_COORDINACION_GESTIONAR","PASP_SEGURIDAD_GESTIONAR","CONTROL_EXPORTAR","SEGURIDAD_PACIENTE_GESTIONAR"].some(hasUiPermission)');
  only('await Promise.all([indicatorsUi.refresh(),api("/api/indicator-print")','await Promise.all([window.QxAnalyticsTabs?.enter(),api("/api/indicator-print")');
  only('$("indicatorKpiDetails").addEventListener("toggle",refreshIndicatorDetails);','');
  only('$("indicatorMciDetails").addEventListener("toggle",refreshIndicatorDetails);','');

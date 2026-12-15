@@ -616,3 +616,44 @@ body{font-family:var(--qx-ui-font,system-ui,-apple-system,"Segoe UI",Arial,sans-
  #login.qx-public-identity .qx360-wordmark{border-inline-start-color:var(--qx-theme-selected)}
  #login.qx-public-identity .qx360-mobile-mark{color:var(--qx-theme-strong);border-inline-start-color:var(--qx-theme-strong)}
 }
+
+/* A single opaque top bar over a separate work-area layer. The menu, date
+   picker and site switcher stay in the chrome; scrolling cards stay behind it. */
+.qx-institution-ui{
+ --qx-menu-size:.875rem;
+ --qx-title-size:1rem;
+ --qx-body-size:.875rem;
+ --qx-note-size:.8125rem;
+}
+.qx-institution-ui > header{position:sticky;inset-block-start:0;z-index:60;background:var(--qx-surface,#fff);isolation:isolate}
+.qx-institution-ui > header > .head{position:relative;background:var(--qx-surface,#fff)}
+.qx-institution-ui > main{position:relative;z-index:0;isolation:isolate;min-width:0}
+.qx-institution-ui #qxMainNav > button,
+.qx-institution-ui #qxMainNav > button > :is(b,span:not(.qxt-badge)){
+ font-family:inherit;font-size:var(--qx-menu-size);font-weight:650;line-height:1.25;color:inherit;
+}
+.qx-institution-ui #qxMainNav > button{color:var(--text);}
+.qx-institution-ui #qxMainNav > button.active{color:var(--navy);}
+.qx-institution-ui :is(#view-operativo,#view-operationcontrols,#view-technical,#view-patientsafety) :is(.card,.lane,.patient){
+ background-color:var(--qx-surface,#fff);color:var(--text);font-family:inherit;
+}
+.qx-institution-ui #view-operativo .patient{font-size:var(--qx-body-size);line-height:1.4;overflow-wrap:anywhere}
+.qx-institution-ui #view-operativo .patient :is(h3,h4,.p-name,.patient-name),
+.qx-institution-ui .qxoc-module strong{font-size:var(--qx-title-size);line-height:1.25;color:var(--navy);font-weight:700;}
+.qx-institution-ui :is(.qxoc-module span,.qxoc-note,#view-operativo .patient small){font-size:var(--qx-note-size);line-height:1.35;color:var(--muted)}
+/* The inner card header is semantic markup, not page chrome. */
+#view-operativo .qx-op-patient > header.ptop{
+ position:static;z-index:auto;inset:auto;border:0;box-shadow:none;background:transparent;
+}
+.qx-institution-ui #view-operativo .qx-op-patient .pname{
+ font-family:inherit;font-size:var(--qx-title-size);font-weight:700;line-height:1.25;color:var(--navy);
+}
+
+.qx-agenda-actions{display:flex;flex-wrap:wrap;gap:3px;align-items:center}
+.qx-institution-ui #qxAgendaTable .qx-agenda-actions .qx-agenda-icon{display:inline-grid;place-items:center;width:31px;height:31px;padding:4px;margin:0}
+.qx-agenda-icon svg{width:18px;height:18px}
+.qx-institution-ui #qxAgendaTable .qx-agenda-actions .qx-agenda-danger{color:var(--red)}
+.qx-institution-ui #qxAgendaTable .qx-agenda-icon:focus-visible{outline:2px solid var(--navy);outline-offset:1px}
+.qx-basket-item{padding:.55rem;border-bottom:1px solid var(--line)}
+#qxBasketPharmacyPanel{margin-bottom:.7rem}
+@media(max-width:620px){.qx-institution-ui #qxAgendaTable .qx-agenda-actions .qx-agenda-icon{height:36px;width:36px}}

@@ -76,3 +76,28 @@
  #qx-print-report .qx-con-caption{margin:6pt 0 0;font-size:8pt}
  #qx-print-report .qx-con-signoff{font-size:9pt}
 }
+
+/* Compact institutional heading for the printable view only. */
+@media print{
+ #qx-print-report header.qx-print-compact{
+   position:static;display:grid;grid-template-columns:minmax(0,1fr) minmax(92pt,auto);
+   align-items:center;gap:3pt 12pt;margin:0 0 5pt;padding:0 0 4pt;
+   border:0;border-bottom:.9pt solid var(--print-accent);
+   break-inside:avoid;break-after:avoid;overflow-wrap:anywhere
+ }
+ #qx-print-report header.qx-print-compact::after{display:none}
+ #qx-print-report .qx-print-heading-brand{display:flex;align-items:center;gap:7pt;min-width:0}
+ #qx-print-report .qx-print-heading-copy{min-width:0}
+ #qx-print-report header.qx-print-compact :is(.qx-report-logo,.qx-supply-logo){
+   float:none;max-width:53pt;max-height:25pt;width:auto;height:auto;margin:0;object-fit:contain;flex-shrink:0
+ }
+ #qx-print-report header.qx-print-compact h1{font-size:clamp(11pt,var(--print-heading,13pt),14pt)!important;line-height:1.1;margin:1pt 0}
+ #qx-print-report header.qx-print-compact p,#qx-print-report header.qx-print-compact .qx-supply-kicker{font-size:8pt;line-height:1.2;margin:1pt 0}
+ #qx-print-report header.qx-print-compact .qx-print-institution{font-weight:700}
+ #qx-print-report header.qx-print-compact :is(.qx-print-metadata,.qx-supply-meta){float:none;margin:0;padding:0 0 0 6pt;border-left:.5pt solid #bfcccb;text-align:right}
+ #qx-print-report header.qx-print-compact .qx-print-context{grid-column:1/-1}
+ #qx-print-report header.qx-print-compact .qx-con-meta:not(.qx-con-signoff){display:flex;gap:5pt 16pt;flex-wrap:wrap;margin:1pt 0;font-size:8pt}
+}
+@media print{
+ #qx-print-report .qx-consolidated-sheet header.qx-print-compact h1{padding:0;border:0;clear:none;text-transform:none}
+}
