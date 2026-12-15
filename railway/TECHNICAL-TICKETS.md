@@ -8,3 +8,6 @@
 - Cada sede conserva sus datos en el esquema ya creado por QX360. La inicialización solo añade tablas e inserta roles nuevos si no existen; no modifica usuarios, tickets, inventarios previos ni datos asistenciales.
 
 Prueba HTTP desechable: `cd railway && bun run tests/technical-ticket-http.ts`.
+
+### Distribución de accesos
+Soporte técnico abre el reporte al escoger la tarjeta de destino. Cerrar sin enviar conserva las tarjetas. La bandeja general es solo para Sistemas, Mantenimiento y Biomédicos, y cada perfil lista su propia dependencia. El sonido está dentro de esa bandeja. Compras conserva sus remisiones en su propio módulo, sin acceso a las demás bandejas. Catálogo e indicadores van a Configuración e Indicadores respectivamente, con sus permisos previos.

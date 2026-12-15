@@ -98,6 +98,9 @@ try{
   }
  }
  const prophylaxis=await request('/api/profilaxis?date='+day);
+ const aggregate=await request('/api/profilaxis/indicadores?date='+day);
+ assert.deepEqual(aggregate,{metrics:prophylaxis.metrics});
+ assert(aggregate.metrics.conTiempo>0);
  assert.equal(prophylaxis.rows[0].dosis,'DOSIS FICTICIA');
  assert.equal(prophylaxis.rows[0].minutos,-75);
  assert.equal((await request('/api/case/finish',200,{id:c.id,destino:'ALTA',jefeTurno:chief})).estado,'ALTA');

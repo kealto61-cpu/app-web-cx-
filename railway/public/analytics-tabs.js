@@ -4,9 +4,9 @@
  const can=permission=>hasUiPermission(permission);
  const session=()=>state.sessionToken;
  const readPasp=()=>['CUIDADOS_POSTOP','COORDINACION_VER','PASP_COORDINACION_GESTIONAR','PASP_SEGURIDAD_GESTIONAR'].some(can);
- const panels={pasp:'Seguimiento postoperatorio',mci:'MCI',kpi:'KPI por especialidad',cancelaciones:'Cancelaciones','control-operativo':'Control operativo','seguridad-paciente':'Seguridad del paciente'};
+ const panels={pasp:'Seguimiento postoperatorio',mci:'MCI',kpi:'KPI por especialidad',cancelaciones:'Cancelaciones','soporte-tecnico':'Soporte técnico','control-operativo':'Control operativo','seguridad-paciente':'Seguridad del paciente'};
  const normalizeTab=tab=>['specialty','especialidades'].includes(tab)?'kpi':tab;
- const canTab=tab=>Object.hasOwn(panels,tab)&&(tab==='pasp'?readPasp():tab==='control-operativo'?can('CONTROL_EXPORTAR'):tab==='seguridad-paciente'?can('SEGURIDAD_PACIENTE_GESTIONAR'):can('INDICADORES_VER'));
+ const canTab=tab=>Object.hasOwn(panels,tab)&&(tab==='pasp'?readPasp():tab==='soporte-tecnico'?can('TICKETS_INDICADORES'):tab==='control-operativo'?can('CONTROL_EXPORTAR'):tab==='seguridad-paciente'?can('SEGURIDAD_PACIENTE_GESTIONAR'):can('INDICADORES_VER'));
  const activeView=id=>$('view-'+id)?.classList.contains('active');
  let tab='',tabSession;
  function hideDuplicatedCollapse(){
@@ -27,6 +27,19 @@
   $('qxIndicatorExecutive').hidden=!can('DESCARGAS')||!(readPasp()||can('INDICADORES_VER'));
   if(restoreFocus&&previous)document.querySelector('[data-qx-analytics="'+previous+'"]:not([hidden])')?.focus();
  }
+ let prophylaxisRun=0;
+ async function loadProphylaxisIndicators(){
+  const root=$('qxProphylaxisIndicators'),run=++prophylaxisRun,token=session(),date=$('date').value;
+  if(!root)return;
+  const caption=el('p','Fecha seleccionada: '+date+' · Solo casos con algún dato de profilaxis o clasificación intraoperatoria. No mide cumplimiento del protocolo.');
+  const status=el('p','Cargando…');status.setAttribute('role','status');
+  root.replaceChildren(el('h3','Registro de profilaxis antibiótica'),caption,status);
+  try{
+   const {metrics}=await api('/api/profilaxis/indicadores?date='+encodeURIComponent(date));
+   if(run!==prophylaxisRun||token!==session()||tab!=='seguridad-paciente')return;
+   status.replaceChildren(...Object.entries({total:'Casos con registro',registrada:'Administrada',noRegistrada:'No administrada',pendiente:'Sin respuesta registrada',conMedicamento:'Con medicamento registrado',conTiempo:'Con intervalo registrado'}).map(([key,label])=>el('div',label+': '+metrics[key])));
+  }catch(e){if(run===prophylaxisRun&&token===session())status.textContent=e.message;}
+ }
  async function select(next,{focus=false}={}){
   if(!canTab(next)||!activeView('indicadores'))return;
   tab=next;
@@ -37,7 +50,8 @@
   if(focus)$('qxAnalyticsTitle').focus();
   try{
    if(next==='pasp'){await window.PaspUI?.activateIndicators();}
-   if(next==='seguridad-paciente'){await window.QxSafetyProgram?.summary($('qxSafetyIndicators'),api,false);}
+   if(next==='seguridad-paciente'){await Promise.all([window.QxSafetyProgram?.summary($('qxSafetyCaseIndicators'),api,false),loadProphylaxisIndicators()]);}
+   if(next==='soporte-tecnico')await window.QxTechnical?.enter(api,state.session,'metrics');
    if(next==='control-operativo'){await window.QxOperationalControls?.metrics(api,state.session);}
    if(next==='mci'){await loadMci();}
    if(next==='kpi'){await loadKpi();}

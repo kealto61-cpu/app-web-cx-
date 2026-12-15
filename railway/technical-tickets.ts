@@ -60,7 +60,6 @@ export async function handleTechnicalTickets(req:Request,url:URL,ctx:any){
  if(!['GET','POST'].includes(req.method))return err('Método no permitido.',405);
  const scope=[s.uid,assigned,buying,admin];
  const visible="(reporter_id=$1 or department=$2 or (referred and $3::boolean) or $4::boolean)";
- const visibleIn="(t.reporter_id=$1 or t.department=$2 or (t.referred and $3::boolean) or $4::boolean)";
  const listAreas=async()=>{
   const rooms=(await operationalConfig()).qnos.map((q:string)=>({id:'QNO:'+q,label:q}));
   const extra=await sql.unsafe('select id,label from qx_technical_areas order by label limit 200');
@@ -70,7 +69,7 @@ export async function handleTechnicalTickets(req:Request,url:URL,ctx:any){
   const canRead=Boolean(reporting||assigned||buying||admin);
   const [rows]=canRead?await sql.unsafe(`select count(*)::int as n,coalesce(max(updated_at)::text,'') as latest from qx_technical_tickets where ${visible}
     and (($2<>'' and department=$2 and status='ABIERTO') or ($3::boolean and referred and not purchase_ack))`,scope):[{n:0,latest:''}];
-  return json({site:{id:site.id,name:site.name},name,departments:TECH_DEPTS,areas:url.searchParams.has('alerts')?[]:await listAreas(),count:rows.n,latest:rows.latest,canReport:reporting,canRead,canConfig:config,canIndicators:indicators,buying});
+  return json({site:{id:site.id,name:site.name},name,departments:TECH_DEPTS,areas:url.searchParams.has('alerts')?[]:await listAreas(),count:rows.n,latest:rows.latest,canReport:reporting,canRead,canConfig:config,canIndicators:indicators,canInbox:Boolean(assigned),department:assigned,buying});
  }
  if(path==='assets'&&req.method==='GET'){
   if(!reporting&&!config&&!assigned&&!buying)return err('No puede ver el catálogo.',403);
@@ -97,9 +96,10 @@ export async function handleTechnicalTickets(req:Request,url:URL,ctx:any){
    delete ticket.client_key;delete ticket.reporter_id;
    return json({ticket,events,canManage:admin||assigned===ticket.department,canPurchase:buying&&ticket.referred});
   }
+  if(!assigned&&!buying)return err('La bandeja es para los equipos técnicos y las remisiones de Compras.',403);
   const page=Number(url.searchParams.get('page')||0),mode=url.searchParams.get('status')||'';
   if(!Number.isInteger(page)||page<0||page>1000||!['','ABIERTO','EN_GESTION','GESTIONADO'].includes(mode))return err('Filtro inválido.');
-  const rows=await sql.unsafe(`select t.id,t.folio,t.department,t.reporter,t.area_label,t.asset_label,t.status,t.referred,t.purchase_ack,t.created_at from qx_technical_tickets t where ${visibleIn} and ($5='' or t.status=$5) order by created_at desc,id desc limit 31 offset $6`,[...scope,mode,page*30]);
+  const rows=await sql.unsafe(`select t.id,t.folio,t.department,t.reporter,t.area_label,t.asset_label,t.status,t.referred,t.purchase_ack,t.created_at from qx_technical_tickets t where ((department=$1 and $1<>'') or (referred and $2::boolean)) and ($3='' or t.status=$3) order by created_at desc,id desc limit 31 offset $4`,[assigned,buying,mode,page*30]);
   return json({rows:rows.slice(0,30),next:rows.length>30?page+1:null});
  }
  if(req.method!=='POST')return err('Ruta no disponible.',404);

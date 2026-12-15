@@ -19,7 +19,7 @@ const MODULES={
 const el=(tag,txt,cls)=>{const node=document.createElement(tag);if(txt!=null)node.textContent=txt;if(cls)node.className=cls;return node};
 const button=(label,fn,primary=false)=>{const b=el('button',label,primary?'btn primary':'btn');b.type='button';b.addEventListener('click',fn);return b};
 function back(name,action){
- const b=button('‹',action);b.className='btn soft qxoc-back';b.setAttribute('aria-label',name);b.title=name;return b;
+ const b=button('←',action);b.className='btn soft qxoc-back';b.setAttribute('aria-label',name);b.title=name;return b;
 }
 const note=t=>el('p',t,'qxoc-note');
 const grid=(...items)=>{const d=el('div',null,'qxoc-grid');d.append(...items);return d};
@@ -151,7 +151,7 @@ async function enter(api,session,options={}){
  const findPlace=key=>meta.places.find(x=>x.key===key);
  const kindOptions=(f)=>Object.keys(KINDS).filter(f).map(k=>[k,KINDS[k][1]]);
  const placeOptions=(kind,includeInactive=false,captureOnly=false)=>meta.places.filter(p=>(p.type==='CART')===isCart(kind)&&(includeInactive||p.active!==false)&&(!captureOnly||canAt(p,kind))).map(p=>[p.key,p.name+(p.location?' · '+p.location:'')]);
- const refresh=async()=>{await load();if(current()&&!required&&!settings)drawAlerts();};
+ const refresh=async()=>{await load();if(current()&&!required&&!settings&&!formPreset)drawAlerts();};
  function drawAlerts(){
   alertBar.replaceChildren();const pending=(meta.alerts||[]).filter(x=>!x.bypassed);if(!pending.length)return;
   const app=panel('Registros programados pendientes');app.append(note('Los avisos no interrumpen la atención ni bloquean los módulos clínicos.'));
@@ -164,12 +164,14 @@ async function enter(api,session,options={}){
   alertBar.append(app);
  }
  async function capture(root,preset={}){
-  if(preset.group&&!formPreset)root.append(actions(back('Volver a '+MODULES[preset.group][0],()=>page(modulePane,preset.group))));
+  if(preset.group&&!formPreset)root.append(actions(back('Volver a '+MODULES[preset.group][0],()=>{if(MODULES[preset.group][1].length===1){page(home);servicePicker(MODULES[preset.group][1][0],preset.group);}else if(preset.group==='cart'){page(home);cartPicker();}else page(modulePane,preset.group);})));
   const box=panel(preset.kind?KINDS[preset.kind][1]:'Registrar control operativo'),form=el('form');
   const kind=select(kindOptions(has),'Selecciona el registro');kind.required=true;
   const place=select([],'Selecciona la ubicación');place.required=true;
   const dynamic=el('div',null,'qxoc-fields');
-  form.append(grid(label('Registro',kind),label('Ubicación',place)),dynamic);
+  if(preset.place&&preset.fixed){
+   form.append(note('Servicio / área: '+(findPlace(preset.place)?.name||preset.place)),dynamic);
+  }else form.append(grid(label('Registro',kind),label('Ubicación',place)),dynamic);
   box.append(note('La fecha, la hora y el responsable quedan asociados al registro al guardar.'),form);root.append(box);
   if(preset.kind)kind.value=preset.kind;
   if(preset.fixed||required)kind.disabled=true;
@@ -234,6 +236,7 @@ async function enter(api,session,options={}){
     sealStatus.onchange=()=>details.required=sealStatus.value==='NC'||codes.some(({s})=>s.value==='NC');
     const f=legend('Lista de chequeo');f.append(grid(...codes.map(({name,s})=>label(name,s))));
     dynamic.append(grid(label('Estado del candado',sealStatus),label('Número de sello o SIN SELLO si no está disponible',seal),label('Foto de la pantalla del desfibrilador',evidence)),note('Adjunta solo la evidencia del equipo. No incluyas pacientes ni información clínica.'),f,label('Reporte de la novedad',details));
+    if(preset.focusDischarge){evidence.tabIndex=0;requestAnimationFrame(()=>{if(evidence.isConnected)evidence.focus();});}
     collect=async()=>({photo:await fileData(evidence.files[0]),data:{seal:seal.value,sealStatus:sealStatus.value,items:codes.map(({name,s})=>({name,status:s.value})),note:details.value}});
    }else if(k==='SERVICE_COUNT'){
     const loading=note('Cargando inventario de Coordinación…');dynamic.append(loading);
@@ -294,31 +297,109 @@ async function enter(api,session,options={}){
    d.close();if(current()){meta=m;drawAlerts();say(live,'Registro firmado y guardado.');}
   }});
  }
+ function servicePicker(kind,group){
+  if(manualDialog?.open)return;
+  const d=el('dialog',null,'qxoc-dialog qxoc-surface'),title=el('h2','Selecciona el servicio'),body=el('div');
+  title.id='qxocServiceHeading';d.setAttribute('aria-labelledby',title.id);
+  let goBack=()=>d.close();
+  const previous=back('Volver a Control operativo',()=>goBack());
+  d.append(Object.assign(el('div'),{className:'qxoc-dialog-head'}),body);
+  d.firstChild.append(previous,title,button('Cerrar',()=>d.close()));manualDialog=d;
+  d.addEventListener('close',()=>{d.remove();if(manualDialog===d)manualDialog=null;});
+  const showServices=(saved=false)=>{
+   goBack=()=>d.close();previous.setAttribute('aria-label','Volver a Control operativo');previous.title='Volver a Control operativo';title.textContent='Selecciona el servicio';
+   const deck=el('div',null,'qxoc-card-grid'),locations=placeOptions(kind,false,true);
+   for(const [place,name] of locations){
+    const labelText=findPlace(place)?.name||name;
+    const card=button(labelText,()=>{
+     goBack=showServices;previous.setAttribute('aria-label','Volver a los servicios');previous.title='Volver a los servicios';title.textContent=KINDS[kind][1]+' · '+labelText;
+     const step=el('div');body.replaceChildren(step);
+     void enter(api,session,{host:step,formPreset:{kind,place,group,fixed:true},onResolved:m=>{
+      if(!d.open||manualDialog!==d||!step.isConnected)return;
+      if(!current())return;meta=m;drawAlerts();showServices(true);
+     }});
+     title.tabIndex=-1;title.focus();
+    });card.className='card qxoc-module qxoc-choice-card';card.replaceChildren(el('strong',labelText),el('span',findPlace(place)?.location||'Abrir registro'));deck.append(card);
+   }
+   body.replaceChildren(...(saved?[el('p','Registro firmado y guardado.','qxoc-note')]:[]),note(KINDS[kind][1]),...(locations.length?[deck]:[note('No hay servicios habilitados para registrar con tu perfil.')]));
+   if(visible(kind)){
+    const review=button(kind==='CLEAN_AREA'&&meta.access.review?'Ver y validar aseos':'Ver registros',()=>{
+     d.close();page(browse,{kind,group});
+    });
+    body.append(actions(review));
+   }
+   if(d.open)(deck.querySelector('button')||d.querySelector('.qxoc-dialog-head button:last-child'))?.focus();
+  };
+  showServices();document.body.append(d);d.showModal();
+ }
+ function cartPicker(){
+  if(manualDialog?.open)return;
+  const d=el('dialog',null,'qxoc-dialog qxoc-surface'),title=el('h2','Carros activos'),body=el('div');
+  title.id='qxocCartsHeading';d.setAttribute('aria-labelledby',title.id);
+  let goBack=()=>d.close();
+  const previous=back('Volver a Control operativo',()=>goBack()),head=el('div',null,'qxoc-dialog-head');
+  head.append(previous,title,button('Cerrar',()=>d.close()));d.append(head,body);
+  const step=(heading,label,onBack)=>{title.textContent=heading;previous.setAttribute('aria-label',label);previous.title=label;goBack=onBack;title.tabIndex=-1;if(d.open)title.focus();};
+  const card=(name,desc,open)=>{
+   const b=button(name,open);b.className='card qxoc-module qxoc-choice-card';b.replaceChildren(el('strong',name),el('span',desc));return b;
+  };
+  const kinds=MODULES.cart[1];
+  const chooseCart=()=>{
+   step('Carros activos','Volver a Control operativo',()=>d.close());
+   const deck=el('div',null,'qxoc-card-grid');
+   for(const p of meta.places.filter(p=>p.type==='CART'&&p.active!==false&&kinds.some(k=>allowsKind(p,k)&&(canAt(p,k)||meta.access.export||meta.access.config)))){
+    deck.append(card(p.name,p.location||'Elegir carro',()=>chooseTask(p.key)));
+   }
+   body.replaceChildren(deck.children.length?deck:note('No hay carros de paro activos para tu perfil.'));
+  };
+  const chooseTask=(key,saved=false)=>{
+   const p=findPlace(key);
+   if(!p||p.active===false){chooseCart();return;}
+   step(p.name,'Volver a los carros activos',chooseCart);
+   const deck=el('div',null,'qxoc-card-grid');
+   const tasks=[
+    ['CART_CHECK','Lista de chequeo','Candado, sello y verificación diaria.'],
+    ['CART_COUNT','Conteo / inventario','Cantidades, lotes y vencimientos.'],
+    ['CART_CHECK','Descarga del desfibrilador','Evidencia en la misma verificación diaria, sin crear otro registro.',true],
+    ['ENV_CART','Factores ambientales','Temperatura y humedad.'],
+    ['CLEAN_CART','Aseo terminal','Registro y firma de enfermería.']
+   ];
+   for(const [kind,name,description,focusDischarge] of tasks){
+    if(!allowsKind(p,kind))continue;
+    if(canAt(p,kind))deck.append(card(name,description,()=>captureCart(kind,name,Boolean(focusDischarge))));
+    else if(!focusDischarge&&(meta.access.export||meta.access.config))deck.append(card(name,'Consultar registros',()=>{d.close();page(browse,{kind,place:p.key,group:'cart'});}));
+   }
+   body.replaceChildren(...(saved?[el('p','Registro firmado y guardado.','qxoc-note')]:[]),deck);
+   function captureCart(kind,name,focusDischarge){
+    step(name+' · '+p.name,'Volver a las opciones del carro',()=>chooseTask(p.key));
+    const capture=el('div');body.replaceChildren(capture);
+    void enter(api,session,{host:capture,formPreset:{kind,place:p.key,fixed:true,focusDischarge},onResolved:m=>{
+     if(!d.open||manualDialog!==d||!capture.isConnected||!current())return;
+     meta=m;drawAlerts();chooseTask(p.key,true);
+    }});
+   }
+  };
+  manualDialog=d;d.addEventListener('close',()=>{d.remove();if(manualDialog===d)manualDialog=null;});
+  document.body.append(d);chooseCart();d.showModal();
+ }
  function home(root){
-  const list=el('div',null,'qxoc-list');
+  const deck=el('div',null,'qxoc-card-grid');
   for(const [key,[title,kinds,desc]] of Object.entries(MODULES).filter(([,m])=>m[1].some(visible))){
-   const link=button(title,()=>page(modulePane,key));link.className='qxoc-nav-row';
-   const text=el('span');text.append(el('strong',title),el('small',desc));
-   const mark=el('span','›','qxoc-arrow');mark.setAttribute('aria-hidden','true');link.replaceChildren(text,mark);
-   list.append(link);
-  }root.append(list);
+   const link=button(title,()=>key==='cart'?cartPicker():servicePicker(kinds[0],key));link.className='card qxoc-module qxoc-choice-card';
+   link.replaceChildren(el('strong',title),el('span',desc));deck.append(link);
+  }root.append(deck);
  }
  function modulePane(root,key){
-  const [title,kinds,description]=MODULES[key],list=el('div',null,'qxoc-list');
+  const [title,kinds,description]=MODULES[key],list=el('div',null,'qxoc-card-grid');
   const heading=el('div',null,'qxoc-dialog-head');heading.append(back('Volver a módulos',()=>page(home)),el('h3',title));
   root.append(heading,note(description),list);
   for(const kind of kinds.filter(visible)){
-   const row=el('section',null,'qxoc-record-row'),about=el('div');
-   about.append(el('strong',KINDS[kind][1]));
-   if(kind==='CART_CHECK')about.append(note('Lista de chequeo, sello y foto por turno.'));
-   const controls=actions();
-   if(has(kind))controls.append(button('Registrar',()=>manual({kind,group:key}),true));
-   controls.append(button(kind==='CLEAN_AREA'&&meta.access.review?'Ver y validar':'Ver registros',()=>page(browse,{kind,group:key})));
-   row.append(about,controls);list.append(row);
+   const link=button(KINDS[kind][1],()=>servicePicker(kind,key));link.className='card qxoc-module qxoc-choice-card';
+   link.replaceChildren(el('strong',KINDS[kind][1]),el('span',kind==='CART_CHECK'?'Lista de chequeo, sello y foto por turno.':'Seleccionar ubicación'));list.append(link);
   }
  }
  async function browse(root,preset={},still){
-  if(preset.group)root.append(actions(back('Volver a '+MODULES[preset.group][0],()=>page(modulePane,preset.group))));
+  if(preset.group)root.append(actions(back('Volver a '+MODULES[preset.group][0],()=>{if(MODULES[preset.group][1].length===1){page(home);servicePicker(MODULES[preset.group][1][0],preset.group);}else if(preset.group==='cart'){page(home);cartPicker();}else page(modulePane,preset.group);})));
   const box=panel(reports?'Formatos de Control operativo':'Registros de Control operativo');root.append(box);
   const period=field('month',{value:preset.month||monthNow()});
   const kind=select(reports?Object.entries(KINDS).map(([k,[code,title]])=>[k,code+' · '+title]):kindOptions(k=>visible(k)&&(!preset.group||MODULES[preset.group][1].includes(k))),reports?'Selecciona un formato':preset.group?'':'Todos los registros');

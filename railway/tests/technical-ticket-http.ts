@@ -47,6 +47,11 @@ try{
  assert.match(created.folio,/^QXT-\d{8}-[0-9A-F]{12}$/);
  assert.deepEqual((await api('tickets','enf',200,form)).ticket,created);
  assert.equal((await api('meta?alerts=1','tec')).count,1);
+ assert.equal((await api('meta','enf')).canInbox,false);
+ await api('tickets','enf',403);await api('tickets','demo',403);
+ assert.deepEqual((await api('tickets','tec')).rows.map(x=>x.id),[created.id]);
+ assert.equal((await api('tickets','sis')).rows.length,0);
+ assert.equal((await api('tickets','com')).rows.length,0);
  assert.equal((await api('meta?alerts=1','sis')).count,0);
  assert.equal((await api('tickets?id='+created.id,'tec')).ticket.reporter,'Prueba enf');
  await api('tickets?id='+created.id,'sis',404);
@@ -58,6 +63,7 @@ try{
  const log=(who,action,status=200)=>api('actions',who,status,{id:created.id,action,note:'Seguimiento ficticio '+action});
  await log('enf','CLOSE',403);
  await log('tec','START');await log('tec','NOTE');await log('tec','REFER');
+ assert.deepEqual((await api('tickets','com')).rows.map(x=>x.id),[created.id]);
  await log('tec','CLOSE',409);
  assert.equal((await api('meta?alerts=1','com')).count,1);await log('com','PURCHASE');await log('com','EXTERNAL');
  assert.equal((await api('meta?alerts=1','com')).count,0);

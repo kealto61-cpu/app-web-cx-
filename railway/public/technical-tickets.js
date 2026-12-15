@@ -14,14 +14,14 @@ const grid=(...fields)=>{const d=create('div');d.className='qxt-grid';d.append(.
 const table=(headers,rows)=>{const wrap=create('div');wrap.className='qxt-scroll';const t=create('table'),th=create('thead'),body=create('tbody'),h=create('tr');headers.forEach(x=>h.append(create('th',x)));th.append(h);for(const r of rows){const tr=create('tr');for(const v of r){const td=create('td');if(v instanceof Node)td.append(v);else td.textContent=v??'';tr.append(td)}body.append(tr)}t.append(th,body);wrap.append(t);return wrap};
 const say=(region,text,error=false)=>{region.textContent=text;region.classList.toggle('qxt-error',error)};
 const stamp=x=>x?new Intl.DateTimeFormat('es-CO',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(x)):'—';
-let get,identity,root,epoch=0,timer=null,key='',alertState=null,sound=null,active=false,reportDialog=null;
-function reset(){if(reportDialog?.open)reportDialog.close();epoch++;clearTimeout(timer);timer=null;key='';alertState=null;active=false;identity=null;get=null;if(root)root.replaceChildren();const badge=document.getElementById('qxTechBadge');if(badge){badge.hidden=true;badge.textContent=''}if(sound)sound.close().catch(()=>{});sound=null}
+let get,identity,root,epoch=0,renderSeq=0,timer=null,key='',alertState=null,sound=null,active=false,reportDialog=null;
+function reset(){if(reportDialog?.open)reportDialog.close();epoch++;clearTimeout(timer);timer=null;key='';alertState=null;active=false;identity=null;get=null;if(root)root.replaceChildren();for(const badge of document.querySelectorAll('[data-qxt-badge]')){badge.hidden=true;badge.textContent=''}if(sound)sound.close().catch(()=>{});sound=null}
 const maybeSound=()=>{if(!sound||sound.state!=='running')return;const osc=sound.createOscillator(),gain=sound.createGain(),start=sound.currentTime;osc.frequency.value=570;gain.gain.value=.055;gain.gain.exponentialRampToValueAtTime(.001,start+.25);osc.connect(gain);gain.connect(sound.destination);osc.start(start);osc.stop(start+.28)};
 async function pulse(expected){
  if(expected!==epoch||!get)return;
  try{
   const m=await get(endpoint+'meta?alerts=1');if(expected!==epoch)return;
-  const badge=document.getElementById('qxTechBadge');if(badge){badge.hidden=!m.count;badge.textContent=m.count>99?'99+':String(m.count);badge.setAttribute('aria-label',m.count+' tickets por recibir')}
+  for(const badge of document.querySelectorAll('[data-qxt-badge]')){badge.hidden=!m.count;badge.textContent=m.count>99?'99+':String(m.count);badge.setAttribute('aria-label',m.count+' tickets por recibir')}
   if(alertState!==null&&(m.count>alertState.count||m.count&&m.latest>alertState.latest)){maybeSound();if(root&&active){const note=root.querySelector('[data-qxt-live]');if(note)say(note,'Hay tickets nuevos. Actualiza la bandeja para consultarlos.')}}
   alertState={count:m.count,latest:m.latest};
  }catch{}finally{if(expected===epoch)timer=setTimeout(()=>pulse(expected),25000)}
@@ -54,14 +54,18 @@ function pdf(data,institution){
  const total=doc.getNumberOfPages();for(let i=1;i<=total;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(85,96,104);doc.text('Registro interno · '+t.folio+' · '+i+'/'+total,margin,286);}
  doc.save(t.folio+'.pdf');
 }
-async function enter(api,session){
- active=true;root=document.getElementById('qxTechContent');const turn=epoch;
- const current=()=>epoch===turn&&root.isConnected;
+const targets={report:'qxTechContent',inbox:'qxTechInbox',purchases:'qxTechPurchases',metrics:'qxTechnicalMetrics',catalog:'qxTechnicalCatalog'};
+async function enter(api,session,mode='report'){
+ const target=document.getElementById(targets[mode]);if(!target)return;
+ active=mode==='inbox'||mode==='purchases';root=target;const turn=epoch,render=++renderSeq;
+ const current=()=>epoch===turn&&render===renderSeq&&target.isConnected;
  const live=create('p','Cargando…');live.dataset.qxtLive='1';live.setAttribute('role','status');
  root.replaceChildren(live);
- const data=await api(endpoint+'meta');if(!current())return;identity=data;say(live,'');root.classList.add('qxoc-surface');
- const tabs=create('div');tabs.className='qxt-actions';
- const content=create('div');content.className='qxt-content';root.append(tabs,content);
+ const data=await api(endpoint+'meta');if(!current())return;
+ const allowed={report:data.canReport,inbox:data.canInbox,purchases:data.buying,metrics:data.canIndicators,catalog:data.canConfig};
+ if(!allowed[mode]){say(live,'Esta función no está disponible para tu perfil.',true);return;}
+ identity=data;say(live,'');target.classList.add('qxoc-surface');
+ const content=create('div');content.className='qxt-content';target.append(content);
  let drawSeq=0;
  const pick=async(fn)=>{const n=++drawSeq;content.replaceChildren();try{await fn(n)}catch(e){if(current()&&n===drawSeq)say(live,e.message,true)}};
  const withButton=(b,fn)=>async()=>{b.disabled=true;try{await fn()}catch(e){if(current())say(live,e.message,true)}finally{b.disabled=false}};
@@ -69,7 +73,7 @@ async function enter(api,session){
  function destinations(){
   const p=panel('¿A quién va dirigido el reporte?');
   const cards=grid(...Object.entries(data.departments).map(([key,title])=>{
-   const card=action(title,()=>pick(()=>report(key)));
+   const card=action(title,()=>void report(key));
    card.className='card qxoc-module';
    card.replaceChildren(create('strong',title),create('span','Crear reporte'));
    return card;
@@ -100,7 +104,12 @@ async function enter(api,session){
    e.preventDefault();if(b.disabled||!d.open)return;b.disabled=true;notice.textContent='';
    try{
     const r=await post('tickets',{department:to.value,area:area.value,asset:asset.value,other:other.value,description:detail.value,clientKey});
-    if(!current()||!d.open)return;d.close();say(live,'Ticket '+r.ticket.folio+' generado.');await pick(n=>open(r.ticket.id,n));
+    if(!current()||!d.open)return;d.close();say(live,'Ticket '+r.ticket.folio+' generado.');
+    live.append(' ',action('Descargar PDF',async()=>{try{
+     const ticket=await api(endpoint+'tickets?id='+encodeURIComponent(r.ticket.id));
+     const brand=await api('/api/programming/identity-public').catch(()=>({}));
+     if(current())pdf(ticket,brand.identity);
+    }catch(e){if(current())say(live,e.message,true)}}));
    }catch(error){if(current()&&d.open)say(notice,error.message,true);}
    finally{b.disabled=false;}
   };
@@ -108,9 +117,12 @@ async function enter(api,session){
   f.append(notice,fields,b);p.append(f);d.append(toolbar,p);document.body.append(d);d.showModal();
  }
  async function inbox(n){
-  if(!data.canRead)return;
-  const p=panel('Bandeja de tickets'),filter=select(null,[['','Todos los estados'],...Object.entries(statusNames)]);
-  const results=create('div');p.append(grid(field('Estado',filter),action('Actualizar',()=>load(0))),results);content.append(p);
+  const p=panel(mode==='purchases'?'Tickets remitidos a Compras':'Bandeja de '+data.departments[data.department]),filter=select(null,[['','Todos los estados'],...Object.entries(statusNames)]);
+  const results=create('div');const soundButton=action(sound?'Sonido activo':'Activar sonido',async()=>{
+   try{const C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error();if(!sound)sound=new C();await sound.resume();soundButton.textContent='Sonido activo';}
+   catch{say(live,'Este navegador no permite el sonido; la alerta visual sigue disponible.')}
+  });
+  p.append(grid(field('Estado',filter),action('Actualizar',()=>load(0)),soundButton),results);content.append(p);
   let serial=0;
   async function load(page){const gen=++serial;try{
    const r=await api(endpoint+'tickets?'+new URLSearchParams({status:filter.value,page}));if(!current()||n!==drawSeq||gen!==serial)return;
@@ -164,7 +176,7 @@ async function enter(api,session){
   const p=panel('Catálogo de áreas y elementos');
   p.append(create('p','Las instalaciones fijas sirven para reportar novedades. No se agregan al conteo diario.'));
   const newArea=create('input');newArea.maxLength=80;
-  const createArea=action('Agregar área',()=>withButton(createArea,async()=>{await post('areas',{label:newArea.value});if(current()&&n===drawSeq)await enter(api,session)})());
+  const createArea=action('Agregar área',()=>withButton(createArea,async()=>{await post('areas',{label:newArea.value});if(current()&&n===drawSeq)await enter(api,session,mode)})());
   const area=select('Selecciona el área',data.areas.map(a=>[a.id,a.label])),kind=select(null,Object.entries(kindNames)),label=create('input'),tag=create('input');
   label.maxLength=140;tag.maxLength=60;const items=create('div');let reqNo=0;
   async function load(){const areaId=area.value,seq=++reqNo;items.replaceChildren();if(!areaId)return;
@@ -175,17 +187,7 @@ async function enter(api,session){
   const add=action('Agregar elemento',()=>withButton(add,async()=>{await post('assets',{area:area.value,label:label.value,code:tag.value,kind:kind.value});label.value='';tag.value='';await load()})(),true);
   p.append(grid(field('Nombre de nueva área',newArea),createArea),grid(field('Área',area),field('Tipo',kind),field('Elemento',label),field('Código o placa (opcional)',tag),add),items);content.append(p);
  }
- if(data.canReport)tabs.append(action('Nuevo reporte',()=>pick(destinations),true));
- if(data.canRead)tabs.append(action('Ver bandeja',redrawList));
- if(data.canIndicators)tabs.append(action('Indicador',()=>pick(metrics)));
- if(data.canConfig)tabs.append(action('Catálogo de áreas y elementos',()=>pick(catalog)));
- if(data.canRead){
-  const audio=action(sound?'Sonido activo':'Activar sonido',async()=>{
-   try{const C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error();if(!sound)sound=new C();await sound.resume();audio.textContent='Sonido activo';}
-   catch{say(live,'Este navegador no permite el sonido; la alerta visual sigue disponible.')}
-  });tabs.append(audio);
- }
- await pick(data.canReport?destinations:data.canRead?inbox:data.canIndicators?metrics:catalog);
+ await pick({report:destinations,inbox,purchases:inbox,metrics,catalog}[mode]);
 }
-window.QxTechnical={enter,sync,reset,leave:()=>{active=false;if(reportDialog?.open)reportDialog.close();}};
+window.QxTechnical={enter,sync,reset,leave:()=>{active=false;renderSeq++;if(reportDialog?.open)reportDialog.close();}};
 })();

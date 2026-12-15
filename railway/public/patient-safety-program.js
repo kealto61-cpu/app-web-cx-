@@ -19,23 +19,30 @@ const expected=[
 ];
 const forms=[
  ['Notificación inicial (anexo 1)',[
-  'Fecha y hora del suceso o detección, sede, proceso y área','Identificador interno del episodio (solo si aplica) y fuente','Tipo inicial, daño provisional y categoría','Descripción objetiva y cronológica','Atención y contención inmediata','Avisos a profesional y Coordinación: hora y respuesta','Riesgo activo, urgencia y evidencia preservada']],
+  'Fecha y hora del suceso o detección, sede y servicio','Paciente: nombre completo, tipo y número de documento (si aplica)','Persona que realiza el reporte','Descripción objetiva y cronológica','Atención y contención inmediata','Avisos a profesional y Coordinación: hora y respuesta','Riesgo activo, urgencia y evidencia preservada']],
  ['Control y seguimiento (anexo 2)',[
-  'Folio, fecha de recepción y área','Clasificación y prioridad de revisión','Estado: recibido, análisis, plan, verificación, cerrado o reabierto','Responsable y fecha límite','Seguimiento, evidencias y decisión']],
+  'Folio, fecha de recepción y servicio','Paciente: nombre completo, tipo y número de documento (si aplica)','Clasificación y prioridad de revisión','Estado: recibido, análisis, plan, verificación, cerrado o reabierto','Responsable y fecha límite','Seguimiento, evidencias y decisión']],
  ['Análisis de incidentes y eventos (anexo 3)',[
-  'Folio, cronología y hechos verificados','Hipótesis y factores contribuyentes','Clasificación final, daño y evitabilidad','Conclusión del análisis y necesidad de plan de mejora']],
+  'Folio, cronología y hechos verificados','Paciente: nombre completo, tipo y número de documento (si aplica)','Hipótesis y factores contribuyentes','Clasificación final, daño y evitabilidad','Conclusión del análisis y necesidad de plan de mejora']],
  ['Plan de mejora y verificación (anexo 4)',[
-  'Folio y hallazgo confirmado','Acciones, responsables y plazos','Evidencia de ejecución','Verificación de efectividad y decisión de cierre']]
+  'Folio y hallazgo confirmado','Paciente: nombre completo, tipo y número de documento (si aplica)','Acciones, responsables y plazos','Evidencia de ejecución','Verificación de efectividad y decisión de cierre']]
 ];
 function printBlank(title,fields,site){
  const PDF=window.jspdf?.jsPDF;if(!PDF)throw Error('No se pudo abrir el generador de PDF.');
- const doc=new PDF(), w=doc.internal.pageSize.getWidth();let y=19;
- doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(window.QxProgramChrome?.brand?.().accent||'#17615E');doc.text(site||'Programa institucional',16,y);y+=9;
- doc.setFontSize(12);doc.text(title,16,y);y+=8;
- doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(75,88,98);
- doc.text('BORRADOR V01 · Material de apoyo, no sustituye el formato institucional aprobado.',16,y);y+=14;
+ const doc=new PDF(), w=doc.internal.pageSize.getWidth(), h=doc.internal.pageSize.getHeight();let y=0;
+ const heading=()=>{
+  y=12;
+  doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(window.QxProgramChrome?.brand?.().accent||'#17615E');
+  const siteLines=doc.splitTextToSize(site||'Programa institucional',w-32);
+  doc.text(siteLines,16,y);y+=siteLines.length*3.3+2;
+  doc.setFontSize(12);doc.text(title,16,y);y+=5;
+  doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(75,88,98);
+  doc.text('BORRADOR V01 · Material de apoyo, no sustituye el formato institucional aprobado.',16,y);y+=10;
+ };
+ heading();
  for(const text of fields){
   const lines=doc.splitTextToSize(text,w-32);
+  if(y+lines.length*5+23>h-12){doc.addPage();heading();}
   doc.setFont('helvetica','bold');doc.text(lines,16,y);y+=lines.length*5;
   doc.setDrawColor(157,170,185);doc.line(16,y+5,w-16,y+5);doc.line(16,y+13,w-16,y+13);y+=23;
  }
@@ -118,7 +125,7 @@ async function summary(root,api,download){
  const status=el('div');section.append(label('Mes',month),status);root.replaceChildren(section);
  const path='/api/patient-safety/totals';
  if(download){
-  const link=el('a','Descargar CSV por estado y tipo');link.className='btn';
+  const link=el('a','Descargar CSV por estado y clasificación');link.className='btn';
   const reset=()=>{link.hidden=!month.value;link.href=route(path+'?'+new URLSearchParams({month:month.value,download:'1'}));};month.onchange=reset;reset();
   section.append(link,el('p','Consolidado sin nombres, documentos ni narrativas.'));
   return;

@@ -66,3 +66,9 @@
 .qxoc-panel .qxoc-shift-choice{display:flex;gap:.4rem;flex-wrap:wrap}
 .qxoc-panel .qxoc-shift-choice input[type=radio]{width:auto;min-width:auto;accent-color:var(--navy)}
 .qxoc-panel .qxoc-shift-choice label{border:1px solid var(--line);border-radius:.4rem;padding:.35rem .55rem;background:var(--qx-surface,#fff)}
+
+.qxoc-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,12rem),1fr));gap:.8rem;margin:.75rem 0}
+.qxoc-choice-card{min-height:5.5rem;border:1px solid var(--line,#d8e1e8);border-radius:.65rem;background:var(--qx-surface,#fff);overflow-wrap:anywhere}
+.qxoc-choice-card strong{color:var(--navy,#162e45);font-size:1rem}
+.qxoc-choice-card span{font-size:.875rem}
+.qxoc-choice-card:is(:hover,:focus-visible){background:var(--qx-active,var(--soft,#f3f8fa))}
