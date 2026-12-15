@@ -51,7 +51,7 @@
   }
   const files=$('patientFiles'),order=$('qxOrderFile'),read=$('qxReadChosenOrder');
   const clearOrder=()=>{order.replaceChildren();order.hidden=true;read.hidden=true;};
-  files.addEventListener('change',()=>{
+  files.addEventListener('qx-files-updated',()=>{
    clearOrder();
    if(state.editPatientId)return;
    const choices=state.patientFiles.map((file,i)=>({file,i})).filter(x=>isPatientReadableFile(x.file));
@@ -59,7 +59,7 @@
    order.hidden=choices.length<2;read.hidden=!choices.length;
   });
   read.onclick=()=>{const file=state.patientFiles[Number(order.value)];if(file&&!state.editPatientId)readPatientFileIntoForm(file);};
-  new MutationObserver(()=>{if(!$('patientModal').classList.contains('show')||!files.value)clearOrder();}).observe($('patientModal'),{attributes:true,attributeFilter:['class']});
+  new MutationObserver(()=>{if(!$('patientModal').classList.contains('show')||!state.patientFiles.length)clearOrder();}).observe($('patientModal'),{attributes:true,attributeFilter:['class']});
   const list=newEl('datalist','',{id:'qxCupsResults'});section.append(list);
   const auto=new WeakMap(),primary=$('fCups');
   const labels=new Map();

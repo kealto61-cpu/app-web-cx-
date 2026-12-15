@@ -8,6 +8,7 @@ const formatKey = 'FORMATO PROGRAMA QUIRURGICO';
 const identityKey = 'IDENTIDAD PROGRAMACION';
 const gridState = 'PROGRAMADO';
 const pendingState = 'PENDIENTE PROGRAMACIÓN';
+const undatedCase=(row:any)=>!row.fecha&&!row.operado&&!row.horaInicioCirugia&&!row.horaAnestesia&&[pendingState,gridState].includes(row.estado);
 const cancelledState = 'CANCELADO';
 export const programmingSchema = `
 create table if not exists qx_program_patient(
@@ -535,11 +536,16 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   if(!view&&(record.operado||![pendingState,gridState].includes(record.estado)))return json({error:'Solo se pueden editar los casos pendientes o programados.'},409);
   const keys=['id','fecha','hora','documento','paciente','telefono','edad','sexo','cups','procedimiento','especialidad','especialista','qno','estado','tipoAtencion','cama','fechaCitaPop','horaCitaPop','tiempoQx','observaciones','ayudante','lateralidad','procedimientosAdicionales','anestesia','asegurador','horaIngreso','insumos','equipos','instrumental','casaComercial','ordenante'];
   const result=Object.fromEntries(keys.map(k=>[k,record[k]??'']));
-  if(view){
+  if(undatedCase(record))result.estado=pendingState;
+  if(record.tipoDocumento)result.tipoDocumento=record.tipoDocumento;
+  else {
    const [demographics]=await (d.registrySql||sql).unsafe('select document_type from '+(d.registryTable||'qx_program_patient')+' where document=$1',[record.documento]);
+   result.tipoDocumento=demographics?.document_type||'';
+  }
+  if(view){
    const [requirements]=await sql.unsafe('select items from qx_program_material_request where case_id=$1',[id]);
    const items=Array.isArray(requirements?.items)?requirements.items:[];
-   Object.assign(result,{tipoDocumento:demographics?.document_type||'',operado:record.operado,motivoCancelacion:record.motivoEspecificoCancelacion||record.motivoSeleccionadoCancelacion,
+   Object.assign(result,{operado:record.operado,motivoCancelacion:record.motivoEspecificoCancelacion||record.motivoSeleccionadoCancelacion,
     requerimientos:items.map((r:any)=>({type:r.type,description:r.description,quantity:r.quantity,destination:r.destination}))});
    await audit(s,'CONSULTAR FICHA','PROGRAMACIÓN',id,'Ficha del caso');
   }
@@ -558,14 +564,14 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   const page=Math.max(0,Math.min(1000,Number.parseInt(url.searchParams.get('page')||'0',10)||0));
   // Read only the selected authorized site's cases. The master registry remains an exact-match ficha lookup.
   const list=await sql.unsafe(`select q.case_id as "id",q.document as "documento",
-    q.payload->>'PACIENTE' as "paciente",q.procedure_name as "procedimiento",q.payload->>'CUPS' as "cups",
+    q.payload->>'PACIENTE' as "paciente",q.payload->>'TIPO DOCUMENTO PACIENTE' as "tipoDocumento",q.procedure_name as "procedimiento",q.payload->>'CUPS' as "cups",
     q.payload->>'ESPECIALIDAD' as "especialidad",q.payload->>'ESPECIALISTA' as "especialista",
     q.payload->>'TELÉFONO' as "telefono",q.payload->>'EDAD' as "edad",q.payload->>'SEXO' as "sexo",
     q.payload->>'ESTADO ACTUAL' as "estado",q.payload->>'SALA / QNO' as "qno",
     q.surgery_date as fecha,q.surgery_time as hora,
     q.payload->>'TIEMPO QX ESTIMADO (MIN)' as "tiempoQx",p.prior_day as "priorDate",p.prior_time as "priorTime",p.prior_room as "priorRoom",p.reason,
-    case when q.payload->>'ESTADO ACTUAL'=$2 and q.surgery_date='' then coalesce(p.pending_at,'legacy:'||q.updated_at::text) end as "pendingAt",
-    (q.payload->>'ESTADO ACTUAL'=$2 and q.surgery_date='' and p.case_id is null) as "legacyPending",
+    case when (q.surgery_date='' and q.payload->>'ESTADO ACTUAL' in ($2,'PROGRAMADO') and coalesce(q.payload->>'HORA INICIO CIRUGÍA / INCISIÓN','')='' and coalesce(q.payload->>'HORA INICIO ANESTESIA','')='') then coalesce(p.pending_at,'legacy:'||q.updated_at::text) end as "pendingAt",
+    ((q.surgery_date='' and q.payload->>'ESTADO ACTUAL' in ($2,'PROGRAMADO') and coalesce(q.payload->>'HORA INICIO CIRUGÍA / INCISIÓN','')='' and coalesce(q.payload->>'HORA INICIO ANESTESIA','')='') and p.case_id is null) as "legacyPending",
     f.operado,f.eligible_cancel as "eligibleCancel",f.published
     from qx_cases q left join qx_program_pending p on p.case_id=q.case_id
     cross join lateral (select
@@ -582,13 +588,13 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
     ) f
     where q.document<>'' and coalesce(q.payload->>'PACIENTE','')<>''
       and ($1='all' or $1='pending' and not f.operado and (
-          q.surgery_date='' and q.payload->>'ESTADO ACTUAL'=$2
+          (q.surgery_date='' and q.payload->>'ESTADO ACTUAL' in ($2,'PROGRAMADO') and coalesce(q.payload->>'HORA INICIO CIRUGÍA / INCISIÓN','')='' and coalesce(q.payload->>'HORA INICIO ANESTESIA','')='')
           or q.surgery_date<>'' and q.payload->>'ESTADO ACTUAL'='PROGRAMADO' and not f.published)
         or $1='reschedule' and f.eligible_cancel and not f.operado
         or $1='scheduled' and q.surgery_date<>'')
       and not exists(select 1 from unnest($3::text[]) as search_terms(term) where position(search_terms.term in translate(upper(concat_ws(' ',q.document,q.payload->>'PACIENTE',q.procedure_name)),'ÁÉÍÓÚÜÑ','AEIOUUN'))=0)
       and position($4 in translate(upper(coalesce(q.payload->>'ESPECIALIDAD','')),'ÁÉÍÓÚÜÑ','AEIOUUN'))>0
-      and ($7='' or q.payload->>'ESTADO ACTUAL'=$7)
+      and ($7='' or (case when (q.surgery_date='' and q.payload->>'ESTADO ACTUAL' in ($2,'PROGRAMADO') and coalesce(q.payload->>'HORA INICIO CIRUGÍA / INCISIÓN','')='' and coalesce(q.payload->>'HORA INICIO ANESTESIA','')='') and not f.operado then $2 else q.payload->>'ESTADO ACTUAL' end)=$7)
       and ((($5='' or position($5 in upper(coalesce(q.payload->>'CUPS','')))>0)
         and ($8='' or position($8 in translate(upper(q.procedure_name),'ÁÉÍÓÚÜÑ','AEIOUUN'))>0))
       or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(q.payload->'PROCEDIMIENTOS ADICIONALES')='array'
@@ -597,10 +603,16 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
            and ($8='' or position($8 in translate(upper(coalesce(extra->>'procedimiento','')),'ÁÉÍÓÚÜÑ','AEIOUUN'))>0)))
     order by (q.surgery_date='') asc,q.surgery_date desc,q.surgery_time asc,q.case_id limit 51 offset $6`,
    [filter,pendingState,q,specialty,cups,page*50,relevantState,procedure]);
-  const rows=list.slice(0,50).map(({operado,eligibleCancel,published,...row}:any)=>({...row,
-   canEditCase:!operado&&(row.estado===gridState||(row.estado===pendingState&&Boolean(row.pendingAt))),
-   canSchedule:!operado&&(row.estado===pendingState&&Boolean(row.pendingAt)||row.estado===gridState&&isProgramDay(row.fecha)&&!published),
-   canReschedule:!operado&&eligibleCancel===true}));
+  const docs=[...new Set(list.slice(0,50).filter((r:any)=>!r.tipoDocumento).map((r:any)=>r.documento))];
+  const types=docs.length?await (d.registrySql||sql).unsafe('select document,document_type from '+(d.registryTable||'qx_program_patient')+' where document=any($1::text[])',[docs]):[];
+  const known=new Map(types.map((r:any)=>[r.document,r.document_type]));
+  const rows=list.slice(0,50).map(({operado,eligibleCancel,published,...row}:any)=>{
+   const pending=!operado&&Boolean(row.pendingAt);
+   return {...row,estado:pending?pendingState:row.estado,published:published===true,tipoDocumento:row.tipoDocumento||known.get(row.documento)||'',
+    canEditCase:!operado&&(row.estado===gridState||pending),
+    canSchedule:pending||!operado&&row.estado===gridState&&isProgramDay(row.fecha)&&!published,
+    canReschedule:!operado&&eligibleCancel===true};
+  });
   return json({rows,hasMore:list.length>50,page});
  }
  if(p==='pending'&&read){
@@ -660,7 +672,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
     const rows=await tx.unsafe('select payload,updated_at::text as version from qx_cases where case_id=$1 for update',[id]);
     if(!rows.length)return {status:404,error:'Caso no encontrado.'};
     const payload=rows[0].payload,current=mapCase(payload);
-    if(current.estado!==(restoring?pendingState:rescheduling?cancelledState:gridState)||current.operado)return {status:409,error:restoring?'Este caso no está pendiente. Actualice la lista.':rescheduling?'Solo se pueden reprogramar casos cancelados en Operativo.':'Solo se puede mover un caso que aún esté programado.'};
+    if((restoring?!undatedCase(current):current.estado!==(rescheduling?cancelledState:gridState))||current.operado)return {status:409,error:restoring?'Este caso no está pendiente. Actualice la lista.':rescheduling?'Solo se pueden reprogramar casos cancelados en Operativo.':'Solo se puede mover un caso que aún esté programado.'};
     if(rescheduling){
      const [cancelled]=await tx.unsafe('select 1 from qx_cancellations where case_id=$1 limit 1',[id]);
      if(!cancelled||current.horaInicioCirugia||current.horaAnestesia)return {status:409,error:'Este caso no se puede reprogramar desde la Base de pacientes.'};

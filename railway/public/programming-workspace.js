@@ -129,12 +129,17 @@
    $('pendingPrev').onclick=()=>loadPending(page-1);$('pendingNext').onclick=()=>loadPending(page+1);
    const e=hooks.esc;
    const pair=(main,secondary)=>e(main||'—')+(secondary?'<br><small>'+e(secondary)+'</small>':'');
-   $('pendingBody').innerHTML=pending.map(c=>'<tr><td>'+pair(c.paciente,c.documento)+'</td><td>'+pair(c.especialidad,c.especialista)+
+   const paths={view:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+    edit:'<path d="m4 20 4-.8L19 8l-3-3L5 16l-1 4Zm10-13 3 3"/>',
+    schedule:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4m-7 9 2 2 4-4"/>'};
+   const action=(kind,label,attr,id)=>'<button type="button" class="btn soft sm qx-registry-icon" title="'+label+'" aria-label="'+label+'" '+attr+'="'+e(id)+'"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[kind]+'</svg></button>';
+   $('pendingBody').innerHTML=pending.map(c=>'<tr><td><div class="qx-registry-actions">'+
+    (c.canSchedule||c.canReschedule?action('schedule',c.canReschedule?'Reprogramar':c.pendingAt?'Programar':'Cambiar horario','data-program-restore',c.id):'')+
+    (c.canEditCase?action('edit','Editar','data-registry-edit',c.id):'')+
+    action('view','Ver ficha','data-registry-record',c.id)+'</div></td><td>'+pair(c.paciente,[c.tipoDocumento,c.documento].filter(Boolean).join(' '))+'</td><td>'+pair(c.especialidad,c.especialista)+
     '</td><td>'+pair(c.procedimiento,c.cups)+'</td><td>'+pair(c.telefono,c.edad!==null&&c.edad!==undefined&&c.edad!==''?c.edad+' años':'')+
     '</td><td>'+pair([c.fecha,c.hora].filter(Boolean).join(' '),c.qno||[c.priorDate,c.priorTime,c.priorRoom].filter(Boolean).join(' · '))+
-    '</td><td>'+pair(c.estado,c.reason)+'</td><td><button type="button" class="btn soft sm" data-registry-record="'+e(c.id)+'">Ver ficha</button>'+
-    (c.canEditCase?'<button type="button" class="btn soft sm" data-registry-edit="'+e(c.id)+'">Editar</button>':'')+
-    (c.canSchedule||c.canReschedule?'<button type="button" class="btn soft sm" data-program-restore="'+e(c.id)+'">'+(c.canReschedule?'Reprogramar':'Programar')+'</button>':'')+'</td></tr>').join('');
+    '</td><td>'+pair(c.published&&c.estado==='PROGRAMADO'?'Publicado':c.estado,c.reason)+'</td></tr>').join('');
   }catch(e){if(n===pendingSeq)$('pendingStatus').textContent=e.message}
  }
  function switchPanel(panel){
@@ -253,8 +258,8 @@
  function openMove(id,fromRegistry=false){
   const p=(fromRegistry?pending:hooks.rows()).find(x=>x.id===id);
   if(!canEdit()||!p||(fromRegistry?!(p.canSchedule||p.canReschedule):p.estado!=='PROGRAMADO'))return;
-  $('programMoveTitle').textContent=p.canReschedule?'Reprogramar caso':fromRegistry?'Programar caso':'Cambiar horario';
-  $('programMoveSave').textContent=p.canReschedule?'Reprogramar':fromRegistry?'Programar':'Guardar horario';
+  $('programMoveTitle').textContent=p.canReschedule?'Reprogramar caso':fromRegistry&&p.pendingAt?'Programar caso':'Cambiar horario';
+  $('programMoveSave').textContent=p.canReschedule?'Reprogramar':fromRegistry&&p.pendingAt?'Programar':'Guardar horario';
   $('programMoveModal')._record=p;$('programMoveLabel').textContent=p.paciente+' · '+[p.fecha||p.priorDate,p.hora||p.priorTime].filter(Boolean).join(' · ');
   set('moveDate',p.fecha||$('date').value);set('moveHour',String(p.hora||p.priorTime||'').slice(0,5));
   const sites=(window.QxSites?.sites()||[]).filter(s=>!(p.legacyPending||p.canReschedule)||s.id===window.QxSites?.siteId());
@@ -321,7 +326,7 @@
   const registry=document.createElement('section');registry.id='programRegistryPage';registry.className='panel';registry.hidden=true;
   registry.append($('programPatientModal').querySelector('.modal-card'));$('view-programacion').append(registry);
   const registryStyle=document.createElement('style');
-  registryStyle.textContent='.qx-registry-view #view-programacion>.program-heading,.qx-registry-view #view-programacion>.program-tabs{display:none!important}#programRegistryPage>.modal-card{width:100%;max-width:none;border:0;box-shadow:none;padding:0;background:transparent}#programRegistryPage .program-fields{margin:.6rem 0}#programRegistryPage #programPending{margin-bottom:1.5rem}#programRegistryPage .table-wrap{overflow:auto}#programRegistryPage .table-wrap th{white-space:nowrap}#programRegistryPage .table-wrap td:last-child button{margin:.15rem}';
+  registryStyle.textContent='.qx-registry-view #view-programacion>.program-heading,.qx-registry-view #view-programacion>.program-tabs{display:none!important}#programRegistryPage>.modal-card{width:100%;max-width:none;border:0;box-shadow:none;padding:0;background:transparent}#programRegistryPage .program-fields{margin:.6rem 0}#programRegistryPage #programPending{margin-bottom:1.5rem}#programRegistryPage .table-wrap{overflow:auto}#programRegistryPage .table-wrap th{white-space:nowrap}.qx-registry-actions{display:flex;gap:.22rem;align-items:center;white-space:nowrap}.qx-registry-actions .qx-registry-icon{display:inline-grid;place-items:center;width:34px;height:34px;padding:0} .qx-registry-icon:focus-visible{outline:2px solid var(--primary);outline-offset:2px}';
   registryStyle.textContent+='#qxRegistryRecord{width:min(900px,94vw);max-height:90vh;border:1px solid currentColor;border-radius:12px;background:var(--card,#fff);color:inherit;padding:1rem}#qxRegistryRecord h4{margin-bottom:.35rem}.qx-case-details{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:.45rem .75rem;margin:.35rem 0 .85rem}.qx-case-details dt{font-weight:700}.qx-case-details dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.qx-case-file-list{padding:0;margin:.35rem 0;list-style:none}.qx-case-file-list li{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;margin:.3rem 0;overflow-wrap:anywhere}.qx-case-file-list li span{flex:1 1 13rem}';
   document.head.append(registryStyle);
   recordDialog=document.createElement('dialog');recordDialog.id='qxRegistryRecord';recordDialog.setAttribute('aria-labelledby','qxRegistryRecordTitle');
@@ -367,7 +372,7 @@
    const p=registryPayload();
    if(!p.document||!p.name)return status('Busca o diligencia la ficha.','error');
    hooks.newPatient();
-   for(const [k,v] of Object.entries({fDoc:p.document,fPaciente:p.name,fTel:p.phone,fSexo:p.sex,fEdad:p.age,fEsp:p.specialty}))set(k,v);
+   for(const [k,v] of Object.entries({fTipoDocumento:p.documentType,fDoc:p.document,fPaciente:p.name,fTel:p.phone,fSexo:p.sex,fEdad:p.age,fEsp:p.specialty}))set(k,v);
   };
   const accountSelect=document.createElement('select');accountSelect.id='blockSpecialistAccount';
   const accountLabel=document.createElement('label');accountLabel.className='field';accountLabel.textContent='Seleccionar especialista';accountLabel.append(accountSelect);

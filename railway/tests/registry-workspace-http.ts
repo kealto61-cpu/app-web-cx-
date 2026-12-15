@@ -23,7 +23,7 @@ try{
  await api('login',{user:'demo',pin});
  const row={documento:'FICT-QX-125',paciente:'Paciente ficticio único',cups:'012345',procedimiento:'Procedimiento ficticio',especialidad:'Urología',telefono:'0000000',edad:'45',sexo:'F'};
  const scheduled=await api('patient',{...row,fecha:day,hora:'08:00',qno:'QNO 1'});
- const pending=await api('patient',{...row,documento:'FICT-QX-126',paciente:'Paciente ficticio pendiente',especialidad:'Cirugía general',pending:true,procedimientosAdicionales:[{cups:'654321',procedimiento:'Exploración adicional',lateralidad:'Derecha'}]},201);
+ const pending=await api('patient',{...row,documento:'FICT-QX-126',paciente:'Paciente ficticio pendiente',tipoDocumento:'TI',especialidad:'Cirugía general',pending:true,procedimientosAdicionales:[{cups:'654321',procedimiento:'Exploración adicional',lateralidad:'Derecha'}]},201);
  const summary=await api('programming/registry?site=principal&q=FICT-QX-12&status=all');
  assert.equal(summary.rows.length,2);assert.equal(summary.rows[0].id,scheduled.id);assert.equal(summary.rows[0].especialidad,'UROLOGÍA');
  assert.equal(summary.rows[0].telefono,'0000000');assert.equal(summary.rows[0].edad,'45');assert.equal(summary.rows[0].fecha,day);
@@ -31,6 +31,19 @@ try{
  assert.deepEqual([summary.rows[1].canEditCase,summary.rows[1].canSchedule,summary.rows[1].canReschedule],[true,true,false]);
  const retrieved=(await api('programming/registry-case?id='+pending.id)).case;
  assert.equal(retrieved.documento,'FICT-QX-126');
+ assert.equal(retrieved.tipoDocumento,'TI');
+ assert.equal(summary.rows[1].tipoDocumento,'TI');
+ await api('patient/update',{id:pending.id,tipoDocumento:'INVALIDO'},400);
+ await api('patient/update',{id:pending.id,tipoDocumento:'CE'});
+ assert.equal((await api('programming/registry-case?view=1&id='+pending.id)).case.tipoDocumento,'CE');
+ const attachments=[['orden-demo.pdf','application/pdf','Orden de prueba','%PDF-1.4\n%%EOF'],['laboratorio-demo.png','image/png','Laboratorios de prueba',new Uint8Array([137,80,78,71,13,10,26,10])]];
+ for(const [name,mime,label,data] of attachments){
+  const upload=new FormData();upload.set('caseId',pending.id);upload.set('context','PATIENT_UPDATE');upload.set('displayName',label as string);
+  upload.set('file',new File([data as BlobPart],name as string,{type:mime as string}));
+  const saved=await fetch(base+'/api/attachment',{method:'POST',headers:{origin:base,cookie},body:upload});assert.ok(saved.ok,await saved.text());
+ }
+ const caseFiles=await api('programming/case-files?case='+pending.id);
+ for(const entry of attachments)assert.ok(JSON.stringify(caseFiles).includes(entry[2] as string));
  assert(!Object.hasOwn(retrieved,'token')&&!Object.hasOwn(retrieved,'codigo'));
  await api('programming/registry-case?id='+pending.id,undefined,401,false);
  await api('patient/update',{id:pending.id,observaciones:'Ajuste ficticio desde la Base de pacientes'});
@@ -54,6 +67,7 @@ try{
  await api('programming/registry-case?site='+site+'&id='+pending.id,undefined,404);
  // Legacy import without a pending-index row still exposes Programar and uses a fresh case version.
  await engine.query('delete from qx_simulation.qx_program_pending where case_id=$1',[pending.id]);
+ await engine.query("update qx_simulation.qx_cases set payload=jsonb_set(payload,'{ESTADO ACTUAL}','\"PROGRAMADO\"'::jsonb) where case_id=$1",[pending.id]);
  const current=(await api('programming/registry?status=pending&q=FICT-QX-126')).rows[0];
  assert.equal(current.canSchedule,true);assert.equal(current.legacyPending,true);assert.match(current.pendingAt,/^legacy:/);
  const schedule={id:pending.id,date:day,time:'10:00',room:'QNO 1',tiempoQx:30};
