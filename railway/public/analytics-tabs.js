@@ -4,9 +4,9 @@
  const can=permission=>hasUiPermission(permission);
  const session=()=>state.sessionToken;
  const readPasp=()=>['CUIDADOS_POSTOP','COORDINACION_VER','PASP_COORDINACION_GESTIONAR','PASP_SEGURIDAD_GESTIONAR'].some(can);
- const panels={pasp:'Seguimiento postoperatorio',mci:'MCI',kpi:'KPI por especialidad',cancelaciones:'Cancelaciones'};
+ const panels={pasp:'Seguimiento postoperatorio',mci:'MCI',kpi:'KPI por especialidad',cancelaciones:'Cancelaciones','control-operativo':'Control operativo'};
  const normalizeTab=tab=>['specialty','especialidades'].includes(tab)?'kpi':tab;
- const canTab=tab=>Object.hasOwn(panels,tab)&&(tab==='pasp'?readPasp():can('INDICADORES_VER'));
+ const canTab=tab=>Object.hasOwn(panels,tab)&&(tab==='pasp'?readPasp():tab==='control-operativo'?can('CONTROL_EXPORTAR'):can('INDICADORES_VER'));
  const activeView=id=>$('view-'+id)?.classList.contains('active');
  let tab='',tabSession;
  function hideDuplicatedCollapse(){
@@ -37,6 +37,7 @@
   if(focus)$('qxAnalyticsTitle').focus();
   try{
    if(next==='pasp'){await window.PaspUI?.activateIndicators();}
+   if(next==='control-operativo'){await window.QxOperationalControls?.metrics(api,state.session);}
    if(next==='mci'){await loadMci();}
    if(next==='kpi'){await loadKpi();}
    if(next==='cancelaciones'){await window.QxCancellationModule.enter(state.session);}

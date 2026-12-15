@@ -116,6 +116,7 @@ export async function handleOperationalControls(req:Request,url:URL,ctx:any){
   const places=await listPlaces(),chief=await loadChief(day);
   const schedules=(await scheduleRows()).map((r:any)=>({...r,legacy:shifts.has(r.kind)&&!r.shift}));
   const registerable=(r:any)=>places.some((p:any)=>p.key===r.place&&p.active&&allows(p,r.kind)&&can(p,recorder(r.kind)));
+  const canOpenForm=(r:any)=>r.kind!=='CART_CHECK'||places.some((p:any)=>p.key===r.place&&p.checkItems?.length>0);
   const eligible=schedules.filter((r:any)=>r.active&&!r.legacy&&r.days.includes(week)&&registerable(r)&&mm(r.at)<=mm(time));
   const [done,skips,pending]=await Promise.all([
    sql.unsafe("select place,kind,slot_key,shift,data->>'frequency' as frequency from qx_control_records where day=$1",[day]),
@@ -123,8 +124,8 @@ export async function handleOperationalControls(req:Request,url:URL,ctx:any){
    access.review?sql.unsafe("select count(*)::int as n from qx_control_records where kind='CLEAN_AREA' and review is null and actor_id<>$1 and day in(select day from qx_control_chiefs where user_id=$1) and place=any($2::text[])",[s.uid,await scope('review')]):[{n:0}]
   ]);
   const alerts=eligible.filter((r:any)=>!done.some((d:any)=>d.place===r.place&&d.kind===r.kind&&(r.shift?d.shift===r.shift:d.slot_key===r.id)))
-   .map((r:any)=>({id:r.id,place:r.place,kind:r.kind,shift:r.shift,at:r.at,late:mm(time)>mm(r.at)+r.window,blocking:r.blocking&&access.config,bypassed:skips.some((b:any)=>b.schedule===r.id)}));
-  if(url.searchParams.has('alerts'))return json({alerts,reviewCount:pending[0]?.n||0,access});
+   .map((r:any)=>({id:r.id,place:r.place,kind:r.kind,shift:r.shift,at:r.at,late:mm(time)>mm(r.at)+r.window,blocking:r.blocking&&canOpenForm(r),bypassed:skips.some((b:any)=>b.schedule===r.id)}));
+  if(url.searchParams.has('alerts'))return json({alerts,reviewCount:pending[0]?.n||0,access,day});
   return json({site:{id:site.id,name:site.name},name,access,places:places.filter((p:any)=>access.config||actionsList.some(a=>can(p,a))).map((p:any)=>({...p,access:Object.fromEntries(actionsList.map(a=>[a,can(p,a)]))})),schedules:access.config?schedules:schedules.filter((r:any)=>r.active&&!r.legacy&&registerable(r)),users:access.config&&users?await users():[],grants:access.config?await sql.unsafe('select place,user_id as "userId",actions from qx_control_grants order by place,user_id'):[],alerts,reviewCount:pending[0]?.n||0,chief,chiefs:access.config?await chiefs():[],checkItems:[],day,time});
  }
  if(path==='indicators'&&req.method==='GET'){
@@ -235,6 +236,7 @@ export async function handleOperationalControls(req:Request,url:URL,ctx:any){
   const {place,kind,at,window,days}=b,shift=shifts.has(kind)?b.shift:'',rules=await scheduleRows();
   const match=(await listPlaces()).find((p:any)=>p.key===place&&p.active);
   if(!match||!kinds.includes(kind)||!allows(match,kind)||shifts.has(kind)&&!['C','N'].includes(shift)||cartKinds.has(kind)!==(match.type==='CART')||!hh(at)||!Number.isInteger(window)||window<1||window>720||!Array.isArray(days)||!days.length||days.some((d:any)=>!Number.isInteger(d)||d<0||d>6)||mm(at)+window>=1440)return err('Verifica ubicación, hora, días y ventana (dentro del mismo día).');
+  if(b.active!==false&&b.blocking===true&&kind==='CART_CHECK'&&!match.checkItems?.length)return err('Configura primero la lista de chequeo del carro.');
   if(b.id&&!rules.some((r:any)=>r.id===b.id))return err('Horario no disponible.',404);
   if(b.active!==false&&rules.some((r:any)=>r.id!==b.id&&r.active&&r.place===place&&r.kind===kind&&days.some((d:number)=>r.days.includes(d))&&(shifts.has(kind)?r.shift===shift:Math.min(mm(at)+window,mm(r.at)+r.window)>=Math.max(mm(at),mm(r.at)))))return err('Hay otra franja activa que coincide.',409);
   const id=b.id||randomUUID();

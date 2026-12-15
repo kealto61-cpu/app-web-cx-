@@ -10,6 +10,9 @@ create table if not exists qx_institutional_document(
  digest char(64) not null, content_base64 text not null, created_by text not null,
  created_at timestamptz not null default now()
 );
+alter table qx_institutional_document add column if not exists program text not null default '';
+alter table qx_institutional_document add column if not exists program_status text not null default '';
+create index if not exists qx_institutional_document_program on qx_institutional_document(program,program_status,category,created_at desc);
 create index if not exists qx_institutional_document_list on qx_institutional_document(category,created_at desc);
 create unique index if not exists qx_institutional_document_code on qx_institutional_document(lower(code),lower(version)) where code <> '';
 create unique index if not exists qx_institutional_document_unique on qx_institutional_document(category,lower(title),lower(code),lower(version),digest);
@@ -29,12 +32,24 @@ function isPdf(buf:Buffer){
 type Ctx={sql:any;s:{user:string;role:string};permissions:string[];hasPermission:(p:string[],k:string)=>boolean;json:(data:unknown,status?:number)=>Response;withSecurity:(headers:Record<string,string>)=>HeadersInit;audit:(...args:any[])=>Promise<unknown>;site:{name?:string}};
 export async function handleDocumentManagement(req:Request,url:URL,c:Ctx){
  const {s,permissions,hasPermission,json,sql,withSecurity,audit}=c;
- const manager=['SUPERADMIN','ADMIN'].includes(s.role);
- if(!manager&&!documentReadPermissions.some(permission=>hasPermission(permissions,permission)))return json({error:'No tienes permiso para consultar documentos institucionales.'},403);
+ const program=url.searchParams.get('program')||'';
+ if(program&&program!=='seguridad')return json({error:'Programa documental inválido.'},400);
+ const editor=['SUPERADMIN','ADMIN'].includes(s.role);
+ const manager=editor||Boolean(program&&hasPermission(permissions,'SEGURIDAD_PACIENTE_GESTIONAR'));
+ if(!program&&!manager&&!documentReadPermissions.some(permission=>hasPermission(permissions,permission)))return json({error:'No tienes permiso para consultar documentos institucionales.'},403);
+ if(url.pathname==='/api/documents/status'){
+  if(req.method!=='POST')return json({error:'Acción no disponible.'},405);
+  if(!editor||program!=='seguridad')return json({error:'Solo administración puede publicar documentos vigentes.'},403);
+  let b;try{b=await req.json();}catch{return json({error:'Datos inválidos.'},400);}
+  if(!uuid.test(String(b?.id||''))||b?.confirmApproved!==true)return json({error:'Confirma primero la aprobación institucional.'},400);
+  const [doc]=await sql.unsafe("update qx_institutional_document set program_status='VIGENTE' where id=$1::uuid and program=$2 and program_status='BORRADOR' returning id",[b.id,program]);
+  if(!doc)return json({error:'No se encontró un borrador pendiente con ese folio.'},404);
+  await audit(s,'PUBLICAR DOCUMENTO','SEGURIDAD DEL PACIENTE',b.id,'VIGENTE');return json({ok:true});
+ }
  if(url.pathname==='/api/documents/download'&&req.method==='GET'){
   const id=url.searchParams.get('id')||'';
   if(!uuid.test(id))return json({error:'Documento no disponible.'},404);
-  const [row]=await sql.unsafe('select filename,content_base64 from qx_institutional_document where id=$1::uuid',[id]);
+  const [row]=await sql.unsafe(`select filename,content_base64 from qx_institutional_document where id=$1::uuid and program=$2 and (program_status<>'BORRADOR' or $3::boolean)`,[id,program,manager]);
   if(!row)return json({error:'Documento no disponible en esta sede.'},404);
   const name=safeName(row.filename),ascii=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9._ -]/g,'_');
   return new Response(new Uint8Array(Buffer.from(row.content_base64,'base64')),{headers:withSecurity({
@@ -48,10 +63,10 @@ export async function handleDocumentManagement(req:Request,url:URL,c:Ctx){
   if(category&&!documentCategories.includes(category as any))return json({error:'Categoría inválida.'},400);
   const offset=Number(url.searchParams.get('offset')||0);
   if(!Number.isInteger(offset)||offset<0||offset>20000)return json({error:'Página inválida.'},400);
-  const rows=await sql.unsafe(`select id,category,title,code,version,filename,byte_size,created_at from qx_institutional_document
-   where ($1='' or category=$1) and ($2='' or strpos(lower(concat_ws(' ', title,code,filename)),lower($2))>0)
-   order by category,created_at desc,id limit 26 offset $3`,[category,query,offset]);
-  return json({site:c.site?.name||'',canManage:manager,rows:rows.slice(0,25),hasMore:rows.length>25});
+  const rows=await sql.unsafe(`select id,category,title,code,version,filename,byte_size,created_at,program_status from qx_institutional_document
+   where ($1='' or category=$1) and ($2='' or strpos(lower(concat_ws(' ', title,code,filename)),lower($2))>0) and program=$4 and (program_status<>'BORRADOR' or $5::boolean)
+   order by category,created_at desc,id limit 26 offset $3`,[category,query,offset,program,manager]);
+  return json({site:c.site?.name||'',canManage:manager,canPublish:editor,rows:rows.slice(0,25),hasMore:rows.length>25});
  }
  if(req.method!=='POST')return json({error:'Acción no disponible.'},405);
  if(!manager)return json({error:'Solo administración puede cargar documentos.'},403);
@@ -66,6 +81,10 @@ export async function handleDocumentManagement(req:Request,url:URL,c:Ctx){
   const body=Buffer.concat(chunks);
   form=await new Response(new Uint8Array(body),{headers:{'content-type':req.headers.get('content-type')!}}).formData();
  }catch{return json({error:'No se pudo leer el archivo.'},400);}
+ const status=program?clean(form.get('program_status'))||'BORRADOR':'';
+ if(program&&!['BORRADOR','VIGENTE'].includes(status))return json({error:'Estado documental inválido.'},400);
+ if(status==='VIGENTE'&&!editor)return json({error:'Solo administración puede publicar documentos vigentes.'},403);
+ if(status==='VIGENTE'&&form.get('confirmed')!=='on')return json({error:'Confirma que el documento cuenta con aprobación institucional.'},400);
  const file=form.get('file'),category=clean(form.get('category')),title=clean(form.get('title')),code=clean(form.get('code'))??'',version=clean(form.get('version'))??'';
  if(!category||!documentCategories.includes(category as any)||!title||title.length>180||code.length>60||version.length>30)return json({error:'Revisa la categoría, el título, el código y la versión.'},400);
  if([title,code,version].some(v=>/[\x00-\x1f\x7f]/.test(v)))return json({error:'Los campos contienen caracteres no válidos.'},400);
@@ -74,9 +93,9 @@ export async function handleDocumentManagement(req:Request,url:URL,c:Ctx){
  const bytes=Buffer.from(await file.arrayBuffer());
  if(!/\.pdf$/i.test(file.name)||!isPdf(bytes))return json({error:'El archivo no es un PDF válido.'},415);
  const id=randomUUID(),digest=createHash('sha256').update(bytes).digest('hex');
- const inserted=await sql.unsafe(`insert into qx_institutional_document(id,category,title,code,version,filename,byte_size,digest,content_base64,created_by)
-  values($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10) on conflict do nothing returning id`,
-  [id,category,title,code,version,safeName(file.name),file.size,digest,bytes.toString('base64'),s.user]);
+ const inserted=await sql.unsafe(`insert into qx_institutional_document(id,category,title,code,version,filename,byte_size,digest,content_base64,created_by,program,program_status)
+  values($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) on conflict do nothing returning id`,
+  [id,category,title,code,version,safeName(file.name),file.size,digest,bytes.toString('base64'),s.user,program,status]);
  if(!inserted.length)return json({error:'Ya existe el documento o el código y la versión en esta sede.'},409);
  await audit(s,'CARGAR DOCUMENTO','GESTIÓN DOCUMENTAL',id,category);
  return json({ok:true,id},201);

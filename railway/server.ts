@@ -25,6 +25,7 @@ import {transferCase,crossSiteConflict,crossSiteSpecialistBusy} from './site-tra
 import {specialistRole,handleSpecialistAvailability} from './specialist-availability.ts';
 import {normalizeLogisticsSignature,requireLogisticsSignature,logisticsSignatureSchema} from './logistics-signature.ts';
 import {handlePharmacy,pharmacySchema,logisticsRoles,notifyLogisticsChange} from './pharmacy.ts';
+import {handlePatientSafety,patientSafetyRole,patientSafetySchema} from './patient-safety.ts';
 import {handleTechnicalTickets,technicalSchema,technicalRoles} from './technical-tickets.ts';
 import {handleOperationalControls,controlSchema,controlRoles} from './operational-controls.ts';
 import {GRANTABLE_PERMISSIONS,grantable,activeSuperadmins} from './access-admin.ts';
@@ -586,7 +587,7 @@ async function bootstrapStandalone(){
   const superRole={'ID ROL':'SUPERADMIN','NOMBRE':'Superadministrador','ESTADO':'ACTIVO','PERMISOS JSON':'["*"]','SISTEMA':'SI'};
   await sql.unsafe("insert into qx_roles(role_id,payload) values('SUPERADMIN',$1::jsonb) on conflict(role_id) do update set payload=excluded.payload,updated_at=now()",[JSON.stringify(superRole)]);
 
-  for(const role of [...logisticsRoles,specialistRole,administrativeCaseRole,...technicalRoles,...controlRoles])await sql.unsafe('insert into qx_roles(role_id,payload) values($1,$2::jsonb) on conflict(role_id) do nothing',[role['ID ROL'],JSON.stringify(role)]);
+  for(const role of [...logisticsRoles,specialistRole,administrativeCaseRole,...technicalRoles,...controlRoles,patientSafetyRole])await sql.unsafe('insert into qx_roles(role_id,payload) values($1,$2::jsonb) on conflict(role_id) do nothing',[role['ID ROL'],JSON.stringify(role)]);
   const userCount=await sql.unsafe('select count(*)::int as n from qx_users');
   if(userCount[0].n===0){
     const username=String(Bun.env.BOOTSTRAP_ADMIN_USER||(DATA_MODE==='SIMULATED'?'demo':'')).trim().toLowerCase();
@@ -669,13 +670,14 @@ async function rotateWeakTrackingTokensAtStartup(){
 await sql.unsafe(logisticsSignatureSchema);
 await sql.unsafe(pharmacySchema);
 await sql.unsafe(technicalSchema);
+await sql.unsafe(patientSafetySchema);
 await sql.unsafe(controlSchema);
 await bootstrapStandalone();
 async function initSiteNamespace(raw:any,site:any,rooms?:string[]){
  const ns=ident(site.namespace);
  await raw.unsafe('create schema if not exists '+ns);
  await raw.unsafe('set local search_path to '+ns);
- for(const statement of [clinicalSchema,programmingSchema,attachmentSchema,clinicalFileReviewSchema,logisticsSignatureSchema,pharmacySchema,documentManagementSchema,pdfEditorSchema,technicalSchema,controlSchema])await raw.unsafe(statement);
+ for(const statement of [clinicalSchema,programmingSchema,attachmentSchema,clinicalFileReviewSchema,logisticsSignatureSchema,pharmacySchema,documentManagementSchema,pdfEditorSchema,technicalSchema,controlSchema,patientSafetySchema])await raw.unsafe(statement);
  const adapted=adaptSiteSql(raw,site,DB_SCHEMA,simulationSchema);
  if(DATA_MODE==='SIMULATED')await initPasp(adapted);
  await initApplicationSettings(adapted);
@@ -854,7 +856,7 @@ async function handleAccountSecurity(req,url,session=null){
 
 Bun.serve({port:PORT,async fetch(req,server){try{
  const url=new URL(req.url);if(url.pathname==='/api/programming/identity-public'&&req.method==='GET')return json({identity:normalizeProgrammingIdentity(await readSystemConfig('IDENTIDAD PROGRAMACION',identityDefaults))||identityDefaults});if(url.pathname==="/health"){await sql.unsafe('select 1');const count=await sql.unsafe('select count(*)::int as n from qx_pasp_care_catalog');return json({ok:true,version:'6.0.0-standalone',dataMode:DATA_MODE,schema:DB_SCHEMA,push:false,educationalCards:count[0].n});}if(url.pathname==="/")return html(PAGE);
- if(['/operational-controls.js','/operational-controls.css','/operational-controls-pdf.js','/technical-tickets.js','/technical-tickets.css','/administrative-cases.js','/demo-seed.js','/pdf-template-editor.js','/admin-railway.js','/admin-railway.css','/cancellation-module.js','/analytics-tabs.js','/document-management.js','/prophylaxis-import.js','/cups-catalog.js','/cups-catalog.css','/operational-search.js','/user-profile-fields.js','/first-access.js','/account-security.js','/pdf-identity.js','/pasp-pdf-template.js','/pasp-pdf.js','/approved-formats.js','/approved-formats.css','/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/report-packages.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
+ if(['/patient-safety.js','/patient-safety-program.js','/operational-controls.js','/operational-controls.css','/operational-controls-pdf.js','/technical-tickets.js','/technical-tickets.css','/administrative-cases.js','/demo-seed.js','/pdf-template-editor.js','/admin-railway.js','/admin-railway.css','/cancellation-module.js','/analytics-tabs.js','/document-management.js','/prophylaxis-import.js','/cups-catalog.js','/cups-catalog.css','/operational-search.js','/user-profile-fields.js','/first-access.js','/account-security.js','/pdf-identity.js','/pasp-pdf-template.js','/pasp-pdf.js','/approved-formats.js','/approved-formats.css','/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/report-packages.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
  if(url.pathname==='/api/care-guides-public'&&req.method==='GET'){const catalog=await sql.unsafe('select payload from qx_pasp_care_catalog'),dictionary=await sql.unsafe('select payload from qx_pasp_dictionary');return json(searchCare(catalog.map(r=>r.payload),dictionary.map(r=>r.payload),Object.fromEntries(url.searchParams),true));}
  if(url.pathname==='/api/application-settings/public'){const response=await handleApplicationSettings(req,url,{sql,session:null,json});if(response)return response;}
  if(url.pathname.startsWith("/vendor/")&&(req.method==="GET"||req.method==="HEAD"))return await serveReaderAsset(url.pathname,withSecurity);
@@ -1002,7 +1004,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  if(institutionOnly)return await dispatch();
  const {site,all}=await siteSelection(account,url);
  if(!site)return json({error:'No tiene acceso a la sede solicitada.'},403);
- const write=req.method==='POST'&&(/^\/api\/(?:administrative-cases$|patient(?:\/|$)|case\/|programming\/|specialists\/|pharmacy\/|technical\/|operational-controls\/|prophylaxis-rules$|documents$|attachment$)/.test(url.pathname));
+ const write=req.method==='POST'&&(/^\/api\/(?:administrative-cases$|patient(?:\/|$)|case\/|programming\/|specialists\/|pharmacy\/|technical\/|patient-safety\/|operational-controls\/|prophylaxis-rules$|documents(?:\/status)?$|attachment$)/.test(url.pathname));
  const traceDownload=req.method==='GET'&&s.role==='ESPECIALISTA'&&url.pathname==='/api/specialists/case-attachment';
  if(site.id===PRIMARY_SITE&&!write&&!traceDownload)return await localSite.run({db:institutionDb,site,all},dispatch);
  return await inSite(institutionDb,site,DB_SCHEMA,simulationSchema,async(db,raw)=>{
@@ -1025,7 +1027,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   return json({rows:await listTurnChiefs(sql,undefined,DB_SCHEMA)});
  }
  if(url.pathname==='/api/cancellations/summary')return await handleCancellationModule(req,url,{sql,permissions,hasPermission,permissionDenied,json,today:safeDate(''),site:activeSite()});
- if(url.pathname==='/api/documents'||url.pathname==='/api/documents/download'){
+ if(url.pathname==='/api/documents'||url.pathname==='/api/documents/download'||url.pathname==='/api/documents/status'){
   if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
   return await handleDocumentManagement(req,url,{sql,s,site:activeSite(),permissions,hasPermission,json,withSecurity,audit});
  }
@@ -1075,6 +1077,10 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   if(url.pathname==='/api/specialists/case-review'&&req.method==='POST'&&!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
   if(s.role==='ESPECIALISTA'&&!permissions.includes('ESPECIALISTA_POSTULAR'))return permissionDenied('ESPECIALISTA_POSTULAR');
   return await handleSpecialistAvailability(req,url,{sql,s,account,permissions,hasPermission,json,body,audit,operationalConfig,mapCase,nowBog,withSecurity,userTable:ident(DB_SCHEMA)+'.qx_users',across:crossConflict,otherBusy:(prefix,name)=>{const ctx=localSite.getStore();return crossSiteSpecialistBusy(ctx.raw||institutionDb,ctx.all,ctx.site,prefix,name,mapCase)}});
+ }
+ if(url.pathname.startsWith('/api/patient-safety/')){
+  if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
+  return await handlePatientSafety(req,url,{sql,s,site:activeSite(),permissions,hasPermission,json,body,audit});
  }
  if(url.pathname.startsWith('/api/operational-controls/')){
   if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);

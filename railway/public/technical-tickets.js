@@ -59,16 +59,27 @@ async function enter(api,session){
  const current=()=>epoch===turn&&root.isConnected;
  const live=create('p','Cargando…');live.dataset.qxtLive='1';live.setAttribute('role','status');
  root.replaceChildren(live);
- const data=await api(endpoint+'meta');if(!current())return;identity=data;say(live,'');
+ const data=await api(endpoint+'meta');if(!current())return;identity=data;say(live,'');root.classList.add('qxoc-surface');
  const tabs=create('div');tabs.className='qxt-actions';
  const content=create('div');content.className='qxt-content';root.append(tabs,content);
  let drawSeq=0;
  const pick=async(fn)=>{const n=++drawSeq;content.replaceChildren();try{await fn(n)}catch(e){if(current()&&n===drawSeq)say(live,e.message,true)}};
  const withButton=(b,fn)=>async()=>{b.disabled=true;try{await fn()}catch(e){if(current())say(live,e.message,true)}finally{b.disabled=false}};
  const redrawList=()=>pick(inbox);
- async function report(){
-  const p=panel('Reportar una novedad'),f=create('form');const clientKey=crypto.randomUUID();
-  const to=select('Selecciona el destino',Object.entries(data.departments)),by=create('input');by.value=data.name;by.readOnly=true;
+ function destinations(){
+  const p=panel('¿A quién va dirigido el reporte?');
+  const cards=grid(...Object.entries(data.departments).map(([key,title])=>{
+   const card=action(title,()=>pick(()=>report(key)));
+   card.className='card qxoc-module';
+   card.replaceChildren(create('strong',title),create('span','Crear reporte'));
+   return card;
+  }));
+  p.append(cards);content.append(p);
+ }
+ async function report(department){
+  if(!data.canReport||!Object.hasOwn(data.departments,department))return;
+  const p=panel('Reportar a '+data.departments[department]),f=create('form');const clientKey=crypto.randomUUID();
+  const to=select('Selecciona el destino',Object.entries(data.departments)),by=create('input');by.value=data.name;by.readOnly=true;to.value=department;to.disabled=true;
   const area=select('Selecciona el área',data.areas.map(a=>[a.id,a.label])),asset=select('Selecciona el área primero',[]);asset.disabled=true;
   const other=create('input');other.maxLength=140;const otherLabel=field('Nombre del elemento',other);otherLabel.hidden=true;
   const detail=create('textarea');detail.maxLength=1200;detail.required=true;detail.rows=3;detail.placeholder='Describe la novedad sin incluir datos de pacientes.';
@@ -83,7 +94,7 @@ async function enter(api,session){
   f.onsubmit=e=>{e.preventDefault();void withButton(b,async()=>{
    const r=await post('tickets',{department:to.value,area:area.value,asset:asset.value,other:other.value,description:detail.value,clientKey});
    if(!current())return;say(live,'Ticket '+r.ticket.folio+' generado.');await pick(n=>open(r.ticket.id,n));
-  })()};f.append(grid(field('1. Dirigido a',to),field('2. Quién reporta',by),field('3. Área o ubicación',area),field('4. Elemento reportado',asset),otherLabel),field('Novedad',detail),b);p.append(f);content.append(p);
+  })()};f.append(grid(field('1. Dirigido a',to),field('2. Quién reporta',by),field('3. Área o ubicación',area),field('4. Elemento reportado',asset),otherLabel),field('Novedad',detail),b);p.append(action('Volver a destinos',()=>pick(destinations)),f);content.append(p);
  }
  async function inbox(n){
   if(!data.canRead)return;
@@ -153,7 +164,7 @@ async function enter(api,session){
   const add=action('Agregar elemento',()=>withButton(add,async()=>{await post('assets',{area:area.value,label:label.value,code:tag.value,kind:kind.value});label.value='';tag.value='';await load()})(),true);
   p.append(grid(field('Nombre de nueva área',newArea),createArea),grid(field('Área',area),field('Tipo',kind),field('Elemento',label),field('Código o placa (opcional)',tag),add),items);content.append(p);
  }
- if(data.canReport)tabs.append(action('Nuevo reporte',()=>pick(report),true));
+ if(data.canReport)tabs.append(action('Nuevo reporte',()=>pick(destinations),true));
  if(data.canRead)tabs.append(action('Ver bandeja',redrawList));
  if(data.canIndicators)tabs.append(action('Indicador',()=>pick(metrics)));
  if(data.canConfig)tabs.append(action('Catálogo de áreas y elementos',()=>pick(catalog)));
@@ -163,7 +174,7 @@ async function enter(api,session){
    catch{say(live,'Este navegador no permite el sonido; la alerta visual sigue disponible.')}
   });tabs.append(audio);
  }
- await pick(data.canRead?inbox:data.canIndicators?metrics:catalog);
+ await pick(data.canReport?destinations:data.canRead?inbox:data.canIndicators?metrics:catalog);
 }
 window.QxTechnical={enter,sync,reset,leave:()=>{active=false}};
 })();

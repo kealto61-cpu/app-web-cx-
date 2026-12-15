@@ -90,9 +90,13 @@ try{
  await api('export','aux',403,{kind:'ENV_AREA',month});
  for(const kind of ['ENV_AREA','CLEAN_AREA','CLEAN_CART','CART_CHECK','CART_COUNT','ENV_CART','SERVICE_COUNT'])assert.equal((await api('export','aud',200,{kind,month})).records.length,['ENV_AREA','CART_CHECK'].includes(kind)?2:1);
  const overview=await api('records?month='+month,'aux');assert.equal(overview.records.length,4);assert(!('signature' in overview.records[0]));
+ const {key:emptyCart}=await api('places','demo',200,{type:'CART',name:'Carro sin criterios',location:'Simulación'});
+ await api('schedules','demo',400,{place:emptyCart,kind:'CART_CHECK',at:'00:00',window:20,days:[0,1,2,3,4,5,6],blocking:true,shift:'C'});
  const {id:rule}=await api('schedules','demo',200,{place:'RECUPERACION',kind:'ENV_AREA',at:'00:00',window:20,days:[0,1,2,3,4,5,6],blocking:true,shift:'C'});
  assert((await api('meta?alerts=1','demo')).alerts.some(a=>a.id===rule&&a.blocking&&!a.bypassed));
- assert((await api('meta?alerts=1','aux')).alerts.some(a=>a.id===rule&&!a.blocking));
+ assert((await api('meta?alerts=1','aux')).alerts.some(a=>a.id===rule&&a.blocking&&!a.bypassed));
+ assert(!(await api('meta?alerts=1','aud')).alerts.some(a=>a.id===rule));
+ await api('bypass','aux',400,{id:rule,note:'No autorizado'});
  await api('bypass','demo',200,{id:rule,note:'Aplazamiento ficticio; flujo asistencial continúa.'});
  assert((await api('meta?alerts=1','demo')).alerts.some(a=>a.id===rule&&a.bypassed));
  await api('records','aux',201,check('ENV_AREA','RECUPERACION',{temp:20,humidity:50,slot:rule}));
