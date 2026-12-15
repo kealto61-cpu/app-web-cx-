@@ -26,19 +26,11 @@
   const modal=document.createElement('dialog');modal.id='qxProfilaxisDialog';modal.setAttribute('aria-labelledby','qxProfilaxisTitle');
   modal.innerHTML='<div class="qx-catalog-heading"><h3 id="qxProfilaxisTitle">Catálogo de profilaxis</h3><button type="button" id="qxProfClose" class="btn soft sm">Cerrar</button></div><p id="qxProfState" role="status" aria-live="polite"></p><div id="qxProfContent"></div>';
   document.body.append(modal);
-  const read=q('qxProfReadPanel');if(read)modal.append(read);
-  read?.querySelector('.toolbar')?.classList.add('qx-catalog-tools');
-  let timer;
-  q('profSearch')?.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>{if(modal.open&&read&&!read.hidden)searchProfilaxisCatalog()},180)});
-  q('profSpecialty')?.addEventListener('change',()=>searchProfilaxisCatalog());
   q('qxProfClose').onclick=()=>modal.close();
-  modal.addEventListener('close',()=>{catalogRequest++;clearTimeout(timer);prophylaxis=null;q('qxProfContent').replaceChildren();if(read)read.hidden=true;trigger.focus()});
+  modal.addEventListener('close',()=>{catalogRequest++;prophylaxis=null;q('qxProfContent').replaceChildren();trigger.focus()});
   trigger.onclick=()=>{
-   if(trigger.hidden||modal.open)return;
-   const admin=typeof isSuperAdmin==='function'&&isSuperAdmin();
-   if(read)read.hidden=admin;
-   q('qxProfContent').hidden=!admin;modal.showModal();
-   if(admin)renderProphylaxis();else{q('qxProfState').textContent='';searchProfilaxisCatalog();q('profSearch')?.focus();}
+   if(trigger.hidden||modal.open||typeof isSuperAdmin!=='function'||!isSuperAdmin())return;
+   modal.showModal();renderProphylaxis();
   };
  }
  const foldProf=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase().replace(/\s+/g,' ');

@@ -59,9 +59,11 @@ test('resalta únicamente la sección seleccionada y mantiene el contenido corre
   assert.match(h.ids.get('applicationSettingsContent').html,new RegExp(match));
  }
 });
-test('el catálogo abre para consulta; administración también puede cargar Excel con vista previa',async()=>{
+test('la consulta no se mueve a la ventana administrativa; administración puede cargar Excel',async()=>{
  const operator=harness(false);await operator.events.get('DOMContentLoaded')();operator.ids.get('profEditCatalog').onclick();
  assert.equal(operator.ids.get('qxProfReadPanel').hidden,false);
+ assert.equal(operator.ids.get('qxProfilaxisDialog').open,false);
+ assert.equal(operator.ids.get('qxProfilaxisDialog').children.includes(operator.ids.get('qxProfReadPanel')),false);
  assert.equal(operator.calls.includes('/api/prophylaxis-rules'),false);
  const h=harness(true);await h.events.get('DOMContentLoaded')();h.ids.get('profEditCatalog').onclick();await new Promise(r=>setImmediate(r));
  assert.ok(h.ids.get('qxProfTemplate'));h.ids.get('qxProfImport').onclick();
