@@ -1,0 +1,26 @@
+.qxoc-panel{padding:1rem;margin:.75rem 0}
+.qxoc-panel h3{margin:0 0 .75rem}
+.qxoc-tabs,.qxoc-actions{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin:.75rem 0}
+.qxoc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.75rem;align-items:end;margin:.75rem 0}
+.qxoc-panel label{display:grid;gap:.3rem;min-width:0}
+.qxoc-panel input:not([type=checkbox]),.qxoc-panel select,.qxoc-panel textarea{width:100%;min-width:0;box-sizing:border-box}
+.qxoc-panel fieldset{border:1px solid var(--line,#d8e1e8);border-radius:.5rem;padding:.75rem;margin:.8rem 0;min-width:0}
+.qxoc-panel fieldset legend{font-weight:600}
+.qxoc-panel .qxoc-inline{display:flex;align-items:center;gap:.55rem}
+.qxoc-panel [hidden],.qxoc-badge[hidden]{display:none!important}
+.qxoc-signature{display:block;width:min(100%,30rem);height:8rem;background:#fff;border:1px solid #8295a6;border-radius:.35rem;touch-action:none;cursor:crosshair}
+.qxoc-note{color:var(--muted,#4a6071);font-size:.92rem;margin:.4em 0;overflow-wrap:anywhere}
+.qxoc-error,.qxoc-warning{color:var(--danger,#a02636)}
+.qxoc-warning{padding:.7rem;border:1px solid currentColor;border-radius:.4rem}
+.qxoc-scroll{overflow:auto;max-width:100%}
+.qxoc-scroll table{border-collapse:collapse;width:100%;min-width:38rem}
+.qxoc-scroll th,.qxoc-scroll td{text-align:left;padding:.55rem;border-bottom:1px solid var(--line,#d8e1e8);vertical-align:middle;white-space:normal;overflow-wrap:anywhere}
+.qxoc-badge{background:var(--danger,#a02636);color:#fff;border-radius:1rem;font-size:.8rem;font-weight:700;padding:.1rem .45rem;margin-left:auto}
+.qxoc-evidence{display:block;max-width:min(100%,30rem);max-height:22rem;object-fit:contain;background:#fff}
+.qxoc-items .qxoc-grid{margin:.25rem 0 .75rem}
+.qxoc-fields{display:grid;gap:.65rem;margin:.75rem 0}
+.qxoc-fields>label{max-width:38rem}
+.qxoc-dialog{width:min(32rem,calc(100% - 2rem));color:var(--text,#172d40);background:var(--card,#fff);border:1px solid var(--line,#d8e1e8);border-radius:.6rem;padding:1rem}
+.qxoc-dialog::backdrop{background:rgba(16,42,67,.42)}
+
+#qxOperationalBadge:not([hidden]){background:var(--danger,#a02636);color:#fff;border-radius:1rem;font-size:.8rem;font-weight:700;padding:.1rem .45rem;margin-left:auto}
