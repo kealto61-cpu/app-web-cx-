@@ -25,6 +25,7 @@ import {transferCase,crossSiteConflict,crossSiteSpecialistBusy} from './site-tra
 import {specialistRole,handleSpecialistAvailability} from './specialist-availability.ts';
 import {normalizeLogisticsSignature,requireLogisticsSignature,logisticsSignatureSchema} from './logistics-signature.ts';
 import {handlePharmacy,pharmacySchema,logisticsRoles,notifyLogisticsChange} from './pharmacy.ts';
+import {handleTechnicalTickets,technicalSchema,technicalRoles} from './technical-tickets.ts';
 import {GRANTABLE_PERMISSIONS,grantable,activeSuperadmins} from './access-admin.ts';
 import {normalizeIntraoperativeCard,intraoperativePatch,requiredIntraoperativeError,prophylaxisInterval} from './intraoperative.ts';
 import {resolveReportRange} from './report-range.ts';
@@ -584,7 +585,7 @@ async function bootstrapStandalone(){
   const superRole={'ID ROL':'SUPERADMIN','NOMBRE':'Superadministrador','ESTADO':'ACTIVO','PERMISOS JSON':'["*"]','SISTEMA':'SI'};
   await sql.unsafe("insert into qx_roles(role_id,payload) values('SUPERADMIN',$1::jsonb) on conflict(role_id) do update set payload=excluded.payload,updated_at=now()",[JSON.stringify(superRole)]);
 
-  for(const role of [...logisticsRoles,specialistRole,administrativeCaseRole])await sql.unsafe('insert into qx_roles(role_id,payload) values($1,$2::jsonb) on conflict(role_id) do nothing',[role['ID ROL'],JSON.stringify(role)]);
+  for(const role of [...logisticsRoles,specialistRole,administrativeCaseRole,...technicalRoles])await sql.unsafe('insert into qx_roles(role_id,payload) values($1,$2::jsonb) on conflict(role_id) do nothing',[role['ID ROL'],JSON.stringify(role)]);
   const userCount=await sql.unsafe('select count(*)::int as n from qx_users');
   if(userCount[0].n===0){
     const username=String(Bun.env.BOOTSTRAP_ADMIN_USER||(DATA_MODE==='SIMULATED'?'demo':'')).trim().toLowerCase();
@@ -666,12 +667,13 @@ async function rotateWeakTrackingTokensAtStartup(){
 }
 await sql.unsafe(logisticsSignatureSchema);
 await sql.unsafe(pharmacySchema);
+await sql.unsafe(technicalSchema);
 await bootstrapStandalone();
 async function initSiteNamespace(raw:any,site:any,rooms?:string[]){
  const ns=ident(site.namespace);
  await raw.unsafe('create schema if not exists '+ns);
  await raw.unsafe('set local search_path to '+ns);
- for(const statement of [clinicalSchema,programmingSchema,attachmentSchema,clinicalFileReviewSchema,logisticsSignatureSchema,pharmacySchema,documentManagementSchema,pdfEditorSchema])await raw.unsafe(statement);
+ for(const statement of [clinicalSchema,programmingSchema,attachmentSchema,clinicalFileReviewSchema,logisticsSignatureSchema,pharmacySchema,documentManagementSchema,pdfEditorSchema,technicalSchema])await raw.unsafe(statement);
  const adapted=adaptSiteSql(raw,site,DB_SCHEMA,simulationSchema);
  if(DATA_MODE==='SIMULATED')await initPasp(adapted);
  await initApplicationSettings(adapted);
@@ -850,7 +852,7 @@ async function handleAccountSecurity(req,url,session=null){
 
 Bun.serve({port:PORT,async fetch(req,server){try{
  const url=new URL(req.url);if(url.pathname==='/api/programming/identity-public'&&req.method==='GET')return json({identity:normalizeProgrammingIdentity(await readSystemConfig('IDENTIDAD PROGRAMACION',identityDefaults))||identityDefaults});if(url.pathname==="/health"){await sql.unsafe('select 1');const count=await sql.unsafe('select count(*)::int as n from qx_pasp_care_catalog');return json({ok:true,version:'6.0.0-standalone',dataMode:DATA_MODE,schema:DB_SCHEMA,push:false,educationalCards:count[0].n});}if(url.pathname==="/")return html(PAGE);
- if(['/administrative-cases.js','/demo-seed.js','/pdf-template-editor.js','/admin-railway.js','/admin-railway.css','/cancellation-module.js','/analytics-tabs.js','/document-management.js','/prophylaxis-import.js','/cups-catalog.js','/cups-catalog.css','/operational-search.js','/user-profile-fields.js','/first-access.js','/account-security.js','/pdf-identity.js','/pasp-pdf-template.js','/pasp-pdf.js','/approved-formats.js','/approved-formats.css','/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/report-packages.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
+ if(['/technical-tickets.js','/technical-tickets.css','/administrative-cases.js','/demo-seed.js','/pdf-template-editor.js','/admin-railway.js','/admin-railway.css','/cancellation-module.js','/analytics-tabs.js','/document-management.js','/prophylaxis-import.js','/cups-catalog.js','/cups-catalog.css','/operational-search.js','/user-profile-fields.js','/first-access.js','/account-security.js','/pdf-identity.js','/pasp-pdf-template.js','/pasp-pdf.js','/approved-formats.js','/approved-formats.css','/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/report-packages.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
  if(url.pathname==='/api/care-guides-public'&&req.method==='GET'){const catalog=await sql.unsafe('select payload from qx_pasp_care_catalog'),dictionary=await sql.unsafe('select payload from qx_pasp_dictionary');return json(searchCare(catalog.map(r=>r.payload),dictionary.map(r=>r.payload),Object.fromEntries(url.searchParams),true));}
  if(url.pathname==='/api/application-settings/public'){const response=await handleApplicationSettings(req,url,{sql,session:null,json});if(response)return response;}
  if(url.pathname.startsWith("/vendor/")&&(req.method==="GET"||req.method==="HEAD"))return await serveReaderAsset(url.pathname,withSecurity);
@@ -998,7 +1000,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  if(institutionOnly)return await dispatch();
  const {site,all}=await siteSelection(account,url);
  if(!site)return json({error:'No tiene acceso a la sede solicitada.'},403);
- const write=req.method==='POST'&&(/^\/api\/(?:administrative-cases$|patient(?:\/|$)|case\/|programming\/|specialists\/|pharmacy\/|prophylaxis-rules$|documents$|attachment$)/.test(url.pathname));
+ const write=req.method==='POST'&&(/^\/api\/(?:administrative-cases$|patient(?:\/|$)|case\/|programming\/|specialists\/|pharmacy\/|technical\/|prophylaxis-rules$|documents$|attachment$)/.test(url.pathname));
  const traceDownload=req.method==='GET'&&s.role==='ESPECIALISTA'&&url.pathname==='/api/specialists/case-attachment';
  if(site.id===PRIMARY_SITE&&!write&&!traceDownload)return await localSite.run({db:institutionDb,site,all},dispatch);
  return await inSite(institutionDb,site,DB_SCHEMA,simulationSchema,async(db,raw)=>{
@@ -1093,6 +1095,10 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   if(!['FARMACIA','COMPRAS','CENTRAL_ESTERILIZACION'].includes(s.role)&&!hasPermission(permissions,'PROGRAMACION_EDITAR'))return permissionDenied('PROGRAMACION_EDITAR');
   const f=await readSystemConfig('FORMATO PROGRAMA QUIRURGICO',programDefaults);
   return json({format:{institution:f.institution,materialsPublishedDate:f.materialsPublishedDate||''}});
+ }
+ if(url.pathname.startsWith('/api/technical/')){
+  if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
+  return handleTechnicalTickets(req,url,{sql,s,permissions,hasPermission,json,operationalConfig,site:activeSite(),reporterName:account.payload['NOMBRE']});
  }
  if(url.pathname.startsWith('/api/pharmacy/'))return await handlePharmacy(req,url,{sql,s,permissions,hasPermission,json,body,audit,signatureResolver:resolveProfileSignature});
  if(url.pathname.startsWith('/api/programming/'))return await handleProgrammingWorkspace(req,url,{sql,s,permissions,hasPermission,permissionDenied,json,body,readSystemConfig,writeSystemConfig,operationalConfig,mapCase,outbox,audit,nowBog,randomUUID,notifyLogisticsChange,registrySql:localSite.getStore()?.raw||institutionDb,registryTable:ident(DB_SCHEMA)+'.qx_program_patient',userTable:ident(DB_SCHEMA)+'.qx_users',site:activeSite(),across:crossConflict,duplicate:patientConflict});

@@ -1,0 +1,12 @@
+.qxt-panel{padding:1rem;margin:.75rem 0}
+.qxt-actions,.qxt-tabs{display:flex;flex-wrap:wrap;gap:.65rem;align-items:center;margin:.65rem 0}
+.qxt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));align-items:end;gap:.75rem;margin:.65rem 0 1rem}
+.qxt-grid label,.qxt-panel form>label{display:grid;gap:.35rem;min-width:0}
+.qxt-grid input,.qxt-grid select,.qxt-grid textarea,.qxt-panel form>label textarea{width:100%;min-width:0;box-sizing:border-box}
+.qxt-scroll{overflow:auto;max-width:100%}
+.qxt-scroll table{width:100%;min-width:38rem}
+.qxt-scroll td{white-space:normal;overflow-wrap:anywhere}
+.qxt-note{white-space:pre-wrap;overflow-wrap:anywhere}
+.qxt-error{color:var(--danger,#a02636)}
+.qxt-count{border-radius:1rem;padding:.15rem .48rem;background:var(--danger,#a02636);color:white;font-weight:700;margin-left:auto}
+.qxt-panel [hidden],.qxt-count[hidden]{display:none!important}
