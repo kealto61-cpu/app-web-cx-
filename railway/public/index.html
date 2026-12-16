@@ -794,7 +794,9 @@ header .logo{
 <dialog id="qxNursingDialog" class="panel qx-nursing-dialog" aria-labelledby="qxNursingTitle" aria-describedby="qxNursingGuide">
   <div class="qx-nursing-head"><h3 id="qxNursingTitle">Notas de enfermería</h3><form method="dialog"><button class="btn soft sm" aria-label="Cerrar notas de enfermería">Cerrar</button></form></div>
   <p id="qxNursingGuide">Copia la plantilla y complétala en la historia clínica. Registra solo lo observado, referido o realizado; elimina los campos que no apliquen.</p>
-  <label class="field" for="qxNursingTemplate">Plantilla de nota asistencial</label>
+  <label class="field" for="qxNursingSelect">Plantilla</label>
+  <select id="qxNursingSelect"><option value="">Nota asistencial general</option></select>
+  <label class="qx-visually-hidden" for="qxNursingTemplate">Texto de la plantilla</label>
   <textarea id="qxNursingTemplate" rows="11" readonly spellcheck="false">Fecha: [DD/MM/AAAA] · Hora: [HH:mm, 24 h] · Servicio y etapa de atención: [ ]
 Motivo de la atención o contexto: [ ]
 Información referida por el paciente o acompañante: [ ]
@@ -804,6 +806,18 @@ Respuesta del paciente o reevaluación: [ ]
 Comunicación, educación y pendientes para la continuidad del cuidado, si aplica: [ ]
 Nombre y cargo de quien registra: [ ]</textarea>
   <div class="qx-nursing-actions"><button type="button" class="btn" id="qxNursingCopy">Copiar plantilla</button><span id="qxNursingStatus" role="status"></span></div>
+  <details id="qxNursingManage" hidden>
+    <summary>Agregar plantilla</summary>
+    <form id="qxNursingForm">
+      <p>Usa campos genéricos. No incluyas datos ni identificadores de pacientes.</p>
+      <label class="field" for="qxNursingTitleInput">Título de la nota</label>
+      <input id="qxNursingTitleInput" maxlength="100" autocomplete="off" required>
+      <label class="field" for="qxNursingTextInput">Texto de la nota</label>
+      <textarea id="qxNursingTextInput" rows="6" maxlength="6000" autocomplete="off" required></textarea>
+      <button type="submit" class="btn" id="qxNursingSave">Guardar plantilla</button>
+      <span id="qxNursingSaveStatus" role="status"></span>
+    </form>
+  </details>
 </dialog>
 <section class="view" id="view-gestor">
  <div class="hero"><h2>Base de pacientes</h2><button class="btn" type="button" id="qxGestNew">Registrar orden</button></div>

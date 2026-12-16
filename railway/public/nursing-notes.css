@@ -30,3 +30,17 @@
   line-height: 1.45;
   margin: .4rem 0 .85rem;
 }
+.qx-nursing-dialog select, #qxNursingTitleInput {
+  box-sizing: border-box;
+  width: 100%;
+}
+#qxNursingManage {
+  margin-top: 1rem;
+  border-top: 1px solid var(--border, #d8e1e8);
+  padding-top: .75rem;
+}
+#qxNursingManage[hidden] { display: none; }
+#qxNursingManage summary { font-weight: 650; cursor: pointer; }
+#qxNursingManage p { font-size: .9rem; }
+#qxNursingTitleInput { margin: .35rem 0 .7rem; }
+#qxNursingSaveStatus { display: inline-block; margin-top: .45rem; }

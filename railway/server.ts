@@ -1,3 +1,4 @@
+import {handleNursingNoteTemplates} from './nursing-note-templates';
 import {patientProcedureConflict,patientDuplicateIndex} from './patient-duplicate.ts';
 import {administrativeCaseRole,administrativeOrderInput,handleAdministrativeCases} from './administrative-cases.ts';
 import {demoDocumentStatus,demoNursingAccount,seedQxDemo} from './demo-seed.ts';
@@ -1012,7 +1013,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  if(institutionOnly)return await dispatch();
  const {site,all}=await siteSelection(account,url);
  if(!site)return json({error:'No tiene acceso a la sede solicitada.'},403);
- const write=req.method==='POST'&&(/^\/api\/(?:administrative-cases$|patient(?:\/|$)|case\/|programming\/|specialists\/|pharmacy\/|technical\/|baskets\/|patient-safety\/|operational-controls\/|prophylaxis-rules$|documents(?:\/status)?$|attachment$)/.test(url.pathname));
+ const write=req.method==='POST'&&(/^\/api\/(?:administrative-cases$|patient(?:\/|$)|case\/|programming\/|specialists\/|pharmacy\/|technical\/|baskets\/|patient-safety\/|operational-controls\/|nursing-note-templates$|prophylaxis-rules$|documents(?:\/status)?$|attachment$)/.test(url.pathname));
  const traceDownload=req.method==='GET'&&s.role==='ESPECIALISTA'&&url.pathname==='/api/specialists/case-attachment';
  if(site.id===PRIMARY_SITE&&!write&&!traceDownload)return await localSite.run({db:institutionDb,site,all},dispatch);
  return await inSite(institutionDb,site,DB_SCHEMA,simulationSchema,async(db,raw)=>{
@@ -1020,6 +1021,10 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   return localSite.run({db,raw,site,all},dispatch);
  });
  async function dispatch(){
+ if(url.pathname==='/api/nursing-note-templates'){
+  if(!sameAuthOrigin(req,url))return json({error:'Origen no autorizado.'},403);
+  return handleNursingNoteTemplates(req,{sql,s,permissions,hasPermission,json,body,audit,norm});
+ }
  if(url.pathname==='/api/administrative-cases'){
   if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
   return handleAdministrativeCases(req,url,{sql,s,permissions,hasPermission,json,permissionDenied,audit,body,mapCase,saveCasePayload,outbox,nowBog,patientConflict});
