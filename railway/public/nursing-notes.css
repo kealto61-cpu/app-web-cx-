@@ -1,0 +1,32 @@
+.qx-nursing-open {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  min-width: 44px;
+  min-height: 44px;
+}
+.qx-nursing-dialog {
+  box-sizing: border-box;
+  width: min(38rem, calc(100% - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  overflow: auto;
+  padding: 1rem;
+}
+.qx-nursing-dialog::backdrop { background: rgb(0 0 0 / .48); }
+.qx-nursing-head, .qx-nursing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem;
+}
+.qx-nursing-head h3 { margin: 0; }
+.qx-nursing-dialog textarea {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+  min-height: 7rem;
+  font: inherit;
+  line-height: 1.45;
+  margin: .4rem 0 .85rem;
+}

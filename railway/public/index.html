@@ -723,6 +723,8 @@ header .logo{
 <script defer src="/geo-personnel-import.js"></script>
 <script defer src="/basket-expense-pdf.js"></script>
 <script defer src="/surgical-baskets.js"></script>
+<link rel="stylesheet" href="/nursing-notes.css">
+<script defer src="/nursing-notes.js"></script>
 </head>
 <body>
 <div id="login">
@@ -779,7 +781,7 @@ header .logo{
 <main>
 <div class="notice hidden" id="appStatus" role="status" aria-live="polite"></div>
 <section class="view active" id="view-operativo">
-  <div class="hero ops-header"><div><span class="kicker">OPERATIVO</span><h2>Flujo operativo</h2><p>Programación, preparación, quirófanos y recuperación.</p></div><div class="ops-header-actions"><div class="ops-chief-field"><label for="turnChief">Jefe responsable del turno</label><select id="turnChief" disabled><option value="">Selecciona un enfermero</option></select></div><button class="btn soft" id="refreshOp">Actualizar</button></div></div>
+  <div class="hero ops-header"><div><span class="kicker">OPERATIVO</span><h2>Flujo operativo</h2><p>Programación, preparación, quirófanos y recuperación.</p></div><div class="ops-header-actions"><div class="ops-chief-field"><label for="turnChief">Jefe responsable del turno</label><select id="turnChief" disabled><option value="">Selecciona un enfermero</option></select></div><button type="button" class="btn soft qx-nursing-open" id="qxNursingOpen" title="Notas de enfermería" aria-label="Notas de enfermería" aria-haspopup="dialog" aria-controls="qxNursingDialog"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5l2-2h8l2 2v4zM10 4.5v3M8.5 6h3M6 9v1a4 4 0 0 0 8 0V9M3 22v-2a4 4 0 0 1 4-4h3"/><path d="m13 21 1-4 5.8-5.8a1.4 1.4 0 0 1 2 2L16 19l-3 2Zm5.4-8.4 2 2"/></svg></button><button class="btn soft" id="refreshOp">Actualizar</button></div></div>
 
   <div class="metrics" id="opMetrics"></div>
   <div class="ops-flow-title">Programación y preparación</div><p class="op-scroll-hint">Desplaza cada columna para ver más pacientes. Usa la barra horizontal para recorrer los quirófanos.</p><div class="op-scroll-shell" tabindex="0" role="region" aria-label="Columnas de programación y preparación">
@@ -789,6 +791,20 @@ header .logo{
   <div class="ops-flow-title">Recuperación postanestésica</div>
   <div class="panel table-wrap recovery-panel" tabindex="0" role="region" aria-label="Pacientes en recuperación"><table><thead><tr><th>Hora</th><th>Paciente</th><th>Documento</th><th>Procedimiento</th><th>Especialidad</th><th>Especialista</th><th>QNO</th><th>Cama</th><th>Ingreso</th><th>Acciones</th></tr></thead><tbody id="recoveryBody"></tbody></table></div>
 </section>
+<dialog id="qxNursingDialog" class="panel qx-nursing-dialog" aria-labelledby="qxNursingTitle" aria-describedby="qxNursingGuide">
+  <div class="qx-nursing-head"><h3 id="qxNursingTitle">Notas de enfermería</h3><form method="dialog"><button class="btn soft sm" aria-label="Cerrar notas de enfermería">Cerrar</button></form></div>
+  <p id="qxNursingGuide">Copia la plantilla y complétala en la historia clínica. Registra solo lo observado, referido o realizado; elimina los campos que no apliquen.</p>
+  <label class="field" for="qxNursingTemplate">Plantilla de nota asistencial</label>
+  <textarea id="qxNursingTemplate" rows="11" readonly spellcheck="false">Fecha: [DD/MM/AAAA] · Hora: [HH:mm, 24 h] · Servicio y etapa de atención: [ ]
+Motivo de la atención o contexto: [ ]
+Información referida por el paciente o acompañante: [ ]
+Valoración de enfermería y datos objetivos pertinentes: [ ]
+Cuidados o intervenciones realizadas y hora: [ ]
+Respuesta del paciente o reevaluación: [ ]
+Comunicación, educación y pendientes para la continuidad del cuidado, si aplica: [ ]
+Nombre y cargo de quien registra: [ ]</textarea>
+  <div class="qx-nursing-actions"><button type="button" class="btn" id="qxNursingCopy">Copiar plantilla</button><span id="qxNursingStatus" role="status"></span></div>
+</dialog>
 <section class="view" id="view-gestor">
  <div class="hero"><h2>Base de pacientes</h2><button class="btn" type="button" id="qxGestNew">Registrar orden</button></div>
  <form class="panel qx-gest-search" id="qxGestSearchForm" role="search"><label for="qxGestSearch" class="qx-visually-hidden">Buscar pacientes</label><input id="qxGestSearch" placeholder="Nombre, documento, procedimiento o CUPS" maxlength="120"><button class="btn qx-query-icon" type="submit" title="Buscar pacientes" aria-label="Buscar pacientes"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></svg></button></form>
@@ -3016,7 +3032,7 @@ for(const kind of ['pointerdown','keydown','wheel'])document.addEventListener(ki
 },{passive:true});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void keepSessionActive();});
 setInterval(keepSessionActive,60*1000);
-function returnToLogin(message){window.QxBaskets?.close();window.QxGeoPersonnel?.open(false);window.QxPatientSafety?.reset();
+function returnToLogin(message){if(document.getElementById("qxNursingDialog")?.open)document.getElementById("qxNursingDialog").close();window.QxBaskets?.close();window.QxGeoPersonnel?.open(false);window.QxPatientSafety?.reset();
   window.QxTechnical?.reset();
   window.QxOperationalControls?.reset();
   clearSessionRenewal();
