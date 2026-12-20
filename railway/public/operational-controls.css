@@ -72,3 +72,38 @@
 .qxoc-choice-card strong{color:var(--navy,#162e45);font-size:1rem}
 .qxoc-choice-card span{font-size:.875rem}
 .qxoc-choice-card:is(:hover,:focus-visible){background:var(--qx-active,var(--soft,#f3f8fa))}
+
+/* Compact capture for cleaning records; other operational forms keep their layout. */
+.qxoc-dialog:has(select[aria-label="Tipo de aseo"]){width:min(43rem,calc(100% - 1rem));padding:clamp(.65rem,2vw,.9rem)}
+.qxoc-dialog:has(select[aria-label="Tipo de aseo"]) .qxoc-dialog-head{margin:0 0 .35rem}
+.qxoc-dialog:has(select[aria-label="Tipo de aseo"]) :is(.qxoc-tabs:empty,[role=status]:empty){display:none}
+.qxoc-panel:has(> form > .qxoc-fields > .qxoc-grid > label > select[aria-label="Tipo de aseo"]){margin:0;padding:0;min-width:0}
+.qxoc-panel:has(> form > .qxoc-fields > .qxoc-grid > label > select[aria-label="Tipo de aseo"]) h3{margin:0 0 .25rem}
+.qxoc-panel:has(> form > .qxoc-fields > .qxoc-grid > label > select[aria-label="Tipo de aseo"]) > form{margin:.3rem 0 0}
+.qxoc-panel:has(> form > .qxoc-fields > .qxoc-grid > label > select[aria-label="Tipo de aseo"]) .qxoc-note{margin:.15rem 0}
+.qxoc-panel:has(> form > .qxoc-fields > .qxoc-grid > label > select[aria-label="Tipo de aseo"]) .qxoc-fields{gap:.45rem;margin:.45rem 0 0}
+.qxoc-panel:has(> form > .qxoc-fields > .qxoc-grid > label > select[aria-label="Tipo de aseo"]) .qxoc-fields > .qxoc-note:empty{display:none}
+.qxoc-panel:has(> form > .qxoc-fields > .qxoc-grid > label > select[aria-label="Tipo de aseo"]) .qxoc-fields > .qxoc-grid{grid-template-columns:minmax(9rem,.9fr) minmax(0,1.4fr);gap:.55rem;align-items:end;margin:0}
+.qxoc-panel:has(> form > .qxoc-fields > .qxoc-grid > label > select[aria-label="Tipo de aseo"]) .qxoc-fields > .qxoc-grid > label:only-child{grid-column:1/-1}
+.qxoc-panel:has(> form > .qxoc-fields > .qxoc-grid > label > select[aria-label="Tipo de aseo"]) fieldset{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;column-gap:.6rem;row-gap:.3rem;margin:0;padding:.4rem .55rem .55rem}
+.qxoc-panel:has(> form > .qxoc-fields > .qxoc-grid > label > select[aria-label="Tipo de aseo"]) fieldset > .qxoc-note{grid-column:1/-1}
+.qxoc-panel:has(> form > .qxoc-fields > .qxoc-grid > label > select[aria-label="Tipo de aseo"]) .qxoc-signature{width:100%;height:auto;aspect-ratio:18/5;min-height:5.5rem;max-height:7rem}
+.qxoc-panel:has(> form > .qxoc-fields > .qxoc-grid > label > select[aria-label="Tipo de aseo"]) .qxoc-actions{margin:0;gap:.35rem}
+.qxoc-panel:has(> form > .qxoc-fields > .qxoc-grid > label > select[aria-label="Tipo de aseo"]) fieldset .btn{background:var(--soft);color:var(--navy)}
+.qxoc-panel:has(> form > .qxoc-fields > .qxoc-grid > label > select[aria-label="Tipo de aseo"]) .qxoc-fields > .qxoc-actions{justify-content:flex-end}
+@media(max-width:540px){
+ .qxoc-panel:has(> form > .qxoc-fields > .qxoc-grid > label > select[aria-label="Tipo de aseo"]) .qxoc-fields > .qxoc-grid{grid-template-columns:minmax(0,1fr)}
+ .qxoc-panel:has(> form > .qxoc-fields > .qxoc-grid > label > select[aria-label="Tipo de aseo"]) fieldset{grid-template-columns:minmax(0,1fr)}
+ .qxoc-panel:has(> form > .qxoc-fields > .qxoc-grid > label > select[aria-label="Tipo de aseo"]) fieldset .qxoc-actions{justify-content:flex-end}
+}
+
+/* The selected service already appears in this dialog's title. */
+.qxoc-dialog:has(#qxocServiceHeading):has(select[aria-label="Tipo de aseo"]) .qxoc-panel:has(> form > .qxoc-fields > .qxoc-grid > label > select[aria-label="Tipo de aseo"]) > h3,
+.qxoc-dialog:has(#qxocServiceHeading):has(select[aria-label="Tipo de aseo"]) .qxoc-panel:has(> form > .qxoc-fields > .qxoc-grid > label > select[aria-label="Tipo de aseo"]) > form > .qxoc-note:first-child{display:none}
+@media(max-width:540px){
+ .qxoc-dialog:has(select[aria-label="Tipo de aseo"]) .qxoc-dialog-head h2{font-size:1rem;line-height:1.22;min-width:0;overflow-wrap:anywhere}
+ .qxoc-dialog:has(select[aria-label="Tipo de aseo"]) .qxoc-dialog-head{gap:.4rem}
+ .qxoc-dialog:has(select[aria-label="Tipo de aseo"]) .qxoc-dialog-head > .btn:last-child{padding-inline:.55rem}
+}
+
+.qxoc-panel:has(> form > .qxoc-fields > .qxoc-grid > label > select[aria-label="Tipo de aseo"]) .qxoc-fields > .qxoc-grid :is(select,input){height:2.3rem}
