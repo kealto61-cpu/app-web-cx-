@@ -3215,5 +3215,95 @@ QxSpecialistAvailability.mount({api,esc,alert:appAlert,refreshGrid:()=>QxProgram
     returnToLogin("");
   }
 })();
-</script><span class="app-version-corner" aria-label="Versión CX 5.9 PASP">CX 5.9 · PASP</span>
+</script>
+<style>
+
+/* QX360: compact configuration sections; use the institutional color variables. */
+#configSubnav.qx-config-sections{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.55rem;overflow:visible;margin:0 0 .7rem}
+#configSubnav.qx-config-sections [hidden]{display:none!important}
+#configSubnav .qx-config-trigger{display:flex;align-items:center;justify-content:space-between;gap:.55rem;width:100%;min-height:2.7rem;font-size:.9rem;line-height:1.25;text-align:left;color:var(--navy);background:var(--qx-surface,#fff)}
+#configSubnav .qx-config-trigger[data-current]{background:var(--qx-active,var(--soft));border-color:var(--navy)}
+#configSubnav .qx-config-trigger span[aria-hidden]{font-size:1.2rem;line-height:1}
+#configSubnav .qx-config-popover{box-sizing:border-box;width:min(30rem,calc(100% - 1.5rem));max-height:calc(100dvh - 1.5rem);overflow:auto;padding:.85rem;border:1px solid var(--line);border-radius:.7rem;background:var(--qx-surface,#fff);color:var(--text);overscroll-behavior:contain}
+#configSubnav .qx-config-popover::backdrop{background:rgba(16,42,67,.42)}
+#configSubnav .qx-config-popover-head{display:flex;align-items:center;justify-content:space-between;gap:.55rem;margin:0 0 .7rem;min-width:0}
+#configSubnav .qx-config-popover-head h3{margin:0;font-size:1.05rem}
+#configSubnav .qx-config-options{display:grid;gap:.35rem}
+#configSubnav .qx-config-options button,#configSubnav .qx-config-dismiss{min-height:2.5rem;font-size:.9rem;line-height:1.25}
+#configSubnav .qx-config-options button{text-align:left;width:100%;margin:0}
+#configSubnav .qx-config-options button:is(:hover,:focus-visible):not(.active){background:var(--qx-active,var(--soft))}
+#configSubnav :is(.qx-config-trigger,.qx-config-dismiss,.qx-config-options button):focus-visible{outline:2px solid var(--navy);outline-offset:2px}
+</style>
+<script>
+(()=>{
+ const nav=document.getElementById('configSubnav');
+ const view=document.getElementById('view-configuracion');
+ if(!nav||!view||typeof HTMLDialogElement==='undefined'||typeof HTMLDialogElement.prototype.showModal!=='function')return;
+ const groups=[
+  ['clinica','Operación clínica',['operacion','pasp','control-operativo']],
+  ['recursos','Recursos y soporte',['canastas','soporte-tecnico']],
+  ['accesos','Usuarios y accesos',['usuarios','roles','acompanantes','acceso']],
+  ['institucion','Institución y formatos',['qxSiteOpen','programIdentityBtn','formatos','qxPdfEditorOpen','general-page']]
+ ];
+ const node=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text)el.textContent=text;return el;};
+ const buttons=()=>Array.from(nav.children).filter(el=>el.tagName==='BUTTON');
+ const sections=groups.map(([key,label,order])=>{
+  const wrapper=node('div','qx-config-group'),trigger=node('button','qx-config-trigger');
+  const arrow=node('span',null,'⌄');arrow.setAttribute('aria-hidden','true');
+  trigger.append(node('span',null,label),arrow);
+  trigger.type='button';trigger.setAttribute('aria-haspopup','dialog');trigger.setAttribute('aria-expanded','false');
+  const dialog=node('dialog','qx-config-popover'),header=node('div','qx-config-popover-head'),title=node('h3',null,label);
+  const close=node('button','qx-config-dismiss','Cerrar'),list=node('div','qx-config-options');
+  close.type='button';
+  dialog.id='qx-config-group-'+key;title.id=dialog.id+'-title';
+  trigger.setAttribute('aria-controls',dialog.id);dialog.setAttribute('aria-labelledby',title.id);
+  header.append(title,close);dialog.append(header,list);wrapper.append(trigger,dialog);nav.append(wrapper);
+  trigger.addEventListener('click',()=>{
+   if(wrapper.hidden||dialog.open)return;
+   dialog.showModal();trigger.setAttribute('aria-expanded','true');
+   (list.querySelector('button.active:not([hidden]):not(:disabled),button[aria-current="page"]:not([hidden]):not(:disabled)')||
+    list.querySelector('button:not([hidden]):not(.hidden):not(:disabled)')||close).focus();
+  });
+  close.addEventListener('click',()=>dialog.close());
+  dialog.addEventListener('close',()=>{if(!dialog.open)trigger.setAttribute('aria-expanded','false');});
+  dialog.addEventListener('click',e=>{
+   if(e.target!==dialog)return;
+   const r=dialog.getBoundingClientRect();
+   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();
+  });
+  list.addEventListener('click',e=>{
+   const choice=e.target.closest('button');
+   if(dialog.open&&choice?.parentElement===list&&!choice.hidden&&!choice.disabled)dialog.close();
+  },true);
+  return {wrapper,trigger,dialog,list,order};
+ });
+ const identifier=b=>b.dataset.config||b.id;
+ const available=b=>!b.hidden&&!b.classList.contains('hidden');
+ function refresh(){
+  for(const button of buttons()){
+   const group=sections.find(section=>section.order.includes(identifier(button)))||sections[sections.length-1];
+   const rank=group.order.indexOf(identifier(button));
+   const next=rank<0?null:Array.from(group.list.children).find(b=>{const i=group.order.indexOf(identifier(b));return i<0||i>rank;});
+   group.list.insertBefore(button,next||null);
+  }
+  for(const {wrapper,trigger,dialog,list} of sections){
+   const options=Array.from(list.children).filter(available);
+   for(const button of list.children){
+    if(options.includes(button)&&button.classList.contains('active'))button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
+   }
+   if(wrapper.hidden!==!options.length)wrapper.hidden=!options.length;
+   trigger.toggleAttribute('data-current',options.some(button=>button.classList.contains('active')));
+   if(dialog.open&&(!options.length||!view.classList.contains('active')))dialog.close();
+  }
+ }
+ nav.setAttribute('role','navigation');nav.setAttribute('aria-label','Secciones de configuración');
+ const sites=document.getElementById('qxSiteOpen');if(sites)nav.append(sites);
+ nav.classList.add('qx-config-sections');refresh();
+ const observer=new MutationObserver(refresh);
+ observer.observe(nav,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','class']});
+ observer.observe(view,{attributes:true,attributeFilter:['class']});
+})();
+</script>
+<span class="app-version-corner" aria-label="Versión CX 5.9 PASP">CX 5.9 · PASP</span>
 <div id="simulationNotice" class="simulation-notice">MODO DE PRUEBA · Pacientes ficticios · Sin conexión a pacientes de Drive</div></body></html>
