@@ -731,6 +731,29 @@ header .logo{
 <script defer src="/surgical-baskets.js"></script>
 <link rel="stylesheet" href="/nursing-notes.css">
 <script defer src="/nursing-notes.js"></script>
+<style>
+/* Native checkboxes retain keyboard, accessibility and checked/disabled behavior.
+   A compact mark is independent of the larger clickable label. */
+input[type="checkbox"]:not([role="switch"]){
+  appearance:auto;
+  box-sizing:border-box;
+  inline-size:17px!important;block-size:17px!important;
+  min-inline-size:17px!important;min-block-size:17px!important;
+  max-inline-size:17px!important;max-block-size:17px!important;
+  flex:0 0 auto;padding:0!important;vertical-align:middle;
+}
+input[type="checkbox"]:not([role="switch"]):focus-visible{
+  outline:2px solid var(--qx-control-accent,var(--primary,#14757a));outline-offset:3px;
+}
+label:has(>input[type="checkbox"]:not([role="switch"])){min-block-size:28px}
+label.qx-checkbox-hit{
+  display:inline-grid;place-items:center;min-inline-size:28px;min-block-size:28px;
+}
+@media(pointer:coarse){
+  label:has(>input[type="checkbox"]:not([role="switch"])){min-block-size:40px}
+  label.qx-checkbox-hit{min-inline-size:40px;min-block-size:40px}
+}
+</style>
 </head>
 <body>
 <div id="login">
@@ -3024,8 +3047,8 @@ function renderCompanionMessagesConfig(){
       '<td><input type="text" data-cm="'+i+'" data-key="name" value="'+esc(m.name||"")+'"></td>'+
       '<td><select data-cm="'+i+'" data-key="trigger">'+companionTriggerOptions(m.trigger)+'</select></td>'+
       '<td><textarea data-cm="'+i+'" data-key="text">'+esc(m.text||"")+'</textarea></td>'+
-      '<td style="text-align:center"><input type="checkbox" data-cm="'+i+'" data-key="automatic" '+(m.automatic?'checked':'')+'></td>'+
-      '<td style="text-align:center"><input type="checkbox" data-cm="'+i+'" data-key="enabled" '+(m.enabled?'checked':'')+'></td>'+
+      '<td style="text-align:center"><label class="qx-checkbox-hit"><input type="checkbox" aria-label="Transición automática" data-cm="'+i+'" data-key="automatic" '+(m.automatic?'checked':'')+'></label></td>'+
+      '<td style="text-align:center"><label class="qx-checkbox-hit"><input type="checkbox" aria-label="Habilitar transición" data-cm="'+i+'" data-key="enabled" '+(m.enabled?'checked':'')+'></label></td>'+
       '<td>'+'<button class="btn red sm" onclick="removeCompanionMessage('+i+')">Eliminar</button>'+'</td></tr>';
   }).join("");
   document.querySelectorAll("[data-cm]").forEach(el=>el.addEventListener("change",()=>syncCompanionMessageField(el)));
