@@ -17,7 +17,7 @@
  const post=(action,payload)=>hooks.api('/api/programming/'+action,{method:'POST',body:JSON.stringify(payload)});
  const status=(message,kind)=>hooks.alert(message,kind||'success');
  const canEdit=()=>hooks.can('PROGRAMACION_EDITAR');
- const confirmWorking=(id,fn)=>async()=>{let b=$(id);if(b.disabled)return;b.disabled=true;try{await fn()}catch(e){if(e.cases?.length)window.QxSpecialistAvailability.showBlockCases(e.cases);else status(e.message,'error')}finally{b.disabled=false}};
+ const confirmWorking=(id,fn)=>async()=>{let b=$(id);if(b.disabled)return;b.disabled=true;try{await fn()}catch(e){if(e.cases?.length)window.QxSpecialistAvailability.showBlockCases(e.cases);else status(e,'error')}finally{b.disabled=false}};
  function permissions(){
   document.querySelectorAll('[data-program-edit]').forEach(x=>x.hidden=!canEdit());
   $('programRegistryBtn').hidden=!canEdit();
@@ -30,7 +30,7 @@
  }
  function dateMonth(){return $('date').value.slice(0,7)}
  async function readFormat(){
-  try{const r=await hooks.api('/api/programming/format');format=r.format??{};refresh()}catch(e){status(e.message,'error')}
+  try{const r=await hooks.api('/api/programming/format');format=r.format??{};refresh()}catch(e){status(e,'error')}
  }
  let print;
  async function loadGrid(){
@@ -43,7 +43,7 @@
    s.replaceChildren(new Option('Consolidado',''),...[...new Set(grid.map(x=>x.specialty||'Sin especialidad'))].sort().map(x=>new Option(x,x)));
    if([...s.options].some(x=>x.value===selected))s.value=selected;
    renderGrid();$('programGridStatus').textContent=grid.length+' bloques en el mes';
-  }catch(e){if(current===sequence){grid=[];renderGrid();$('programGridStatus').textContent=e.message}}
+  }catch(e){if(current===sequence){grid=[];renderGrid();status(e,'error')}}
  }
  function gridVisible(){
   const specialty=$('programGridSpecialty').value,room=$('programGridRoom').value,sp=$('programGridSpecialist').value.toLocaleUpperCase('es-CO').trim();
@@ -97,7 +97,7 @@
    const data=await hooks.api('/api/programming/publication?format=FR-CE-002&date='+encodeURIComponent(date)+(revision?'&revision='+encodeURIComponent(revision):''));
    if(k!==revisionSeq||date!==$('date').value||mode!=='published')return;
    published=data;renderPublished();
-  }catch(e){if(k===revisionSeq)$('publishedMeta').textContent=e.message}
+  }catch(e){if(k===revisionSeq)status(e,'error')}
  }
  function renderPublished(){
   const pub=published?.publication,e=hooks.esc;
@@ -140,7 +140,7 @@
     '</td><td>'+pair(c.procedimiento,c.cups)+'</td><td>'+pair(c.telefono,c.edad!==null&&c.edad!==undefined&&c.edad!==''?c.edad+' años':'')+
     '</td><td>'+pair([c.fecha,c.hora].filter(Boolean).join(' '),c.qno||[c.priorDate,c.priorTime,c.priorRoom].filter(Boolean).join(' · '))+
     '</td><td>'+pair(c.published&&c.estado==='PROGRAMADO'?'Publicado':c.estado,c.reason)+'</td></tr>').join('');
-  }catch(e){if(n===pendingSeq)$('pendingStatus').textContent=e.message}
+  }catch(e){if(n===pendingSeq)status(e,'error')}
  }
  function switchPanel(panel){
   mode=panel;
@@ -162,7 +162,7 @@
   const request=++accountRequest,site=window.QxSites?.siteId();
   if(r){
    try{if(await window.QxSpecialistAvailability.checkBlock('manual',r.id))return;}
-   catch(e){status(e.message,'error');return;}
+   catch(e){status(e,'error');return;}
    if(request!==accountRequest||site!==window.QxSites?.siteId())return;
   }
   const accounts=$('blockSpecialistAccount');
@@ -180,7 +180,7 @@
    accounts.replaceChildren(new Option('Ingresar nombre manualmente',''),...rows.map(r=>{const o=new Option(r.name+' · '+(r.specialty||'Sin especialidad')+' ('+r.username+')',r.id);o.dataset.name=r.name;o.dataset.specialty=r.specialty||'';return o;}));
    if(r?.specialistUid&&!rows.some(x=>x.id===r.specialistUid))accounts.append(new Option(r.specialist+' · Cuenta no disponible',r.specialistUid));
    accounts.value=r?.specialistUid||'';accounts.disabled=false;accounts.dispatchEvent(new Event('change'));
-  }catch(e){if(request===accountRequest)status(e.message,'error');}
+  }catch(e){if(request===accountRequest)status(e,'error');}
  }
  function openRegistry(){
   if(!canEdit())return;
@@ -214,7 +214,7 @@
   try{
    const r=await hooks.api('/api/sites/rooms?id='+encodeURIComponent(dest));
    if(k===moveRead)$('moveRoom').innerHTML=select('Seleccione quirófano',r.qnos||[]);
-  }catch(e){if(k===moveRead){$('moveRoom').innerHTML=select('Sin quirófanos',[]);status(e.message,'error')}}
+  }catch(e){if(k===moveRead){$('moveRoom').innerHTML=select('Sin quirófanos',[]);status(e,'error')}}
  }
  async function viewRegistry(button,id){
   if(!canEdit()||button.disabled||recordDialog.open)return;
@@ -242,7 +242,7 @@
     files);
    recordDialog.showModal();
    void window.QxProgramMaterials.loadCaseFiles(id,fileList,()=>current()&&recordDialog.open&&content.contains(fileList));
-  }catch(error){if(current())status(error.message,'error');}
+  }catch(error){if(current())status(error,'error');}
   finally{button.disabled=false;}
  }
  async function editRegistry(button,id){
@@ -252,7 +252,7 @@
   try{
    const r=await hooks.api('/api/programming/registry-case?id='+encodeURIComponent(id));
    if(currentSession===session&&mode==='registry'&&pendingSeq===n&&site===window.QxSites?.siteId()&&r.case?.id===id)hooks.editPatient(id,r.case);
-  }catch(error){if(currentSession===session&&mode==='registry'&&pendingSeq===n)status(error.message,'error');}
+  }catch(error){if(currentSession===session&&mode==='registry'&&pendingSeq===n)status(error,'error');}
   finally{button.disabled=false;}
  }
  function openMove(id,fromRegistry=false){
@@ -314,9 +314,9 @@
     window.QxProgramPrint.editFormat(result.format,async cfg=>{
      if(!valid())throw Error('Inicia sesión para editar los formatos.');
      const saved=await post('format',cfg);
-     if(valid()){format=saved.format;refresh();note.textContent='Formatos guardados.';}
+     if(valid()){format=saved.format;refresh();if(hooks.alert)hooks.alert('Formatos guardados.','success');else note.textContent='Formatos guardados.';}
     });
-   }catch(error){if(valid())note.textContent=error.message||'No se pudieron cargar los formatos.';}
+   }catch(error){if(valid()){if(hooks.alert)hooks.alert(error,'error');else note.textContent=error.message||'No se pudieron cargar los formatos.';}}
    finally{edit.disabled=false;}
   };
  }
@@ -454,7 +454,7 @@
     field.hidden=!modal._requiresReason;
     $('programWithdrawStatus').textContent=modal._requiresReason?'Este caso figura en el programa publicado.':'';
     button.disabled=false;
-   }catch(error){if(modal._record===p)$('programWithdrawStatus').textContent=error.message;}
+   }catch(error){if(modal._record===p)status(error,'error');}
   });
   $('programWithdrawConfirm').onclick=confirmWorking('programWithdrawConfirm',async()=>{
    const modal=$('programWithdrawModal'),p=modal._record;if(!p)return;

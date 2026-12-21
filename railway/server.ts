@@ -1,3 +1,4 @@
+import {getErrorGuide} from './error-guide.ts';
 import {caseClinicalFields,clinicalAge,clinicalFields,stripClinicalFields} from './patient-clinical.ts';
 import {handleNursingNoteTemplates} from './nursing-note-templates';
 import {patientProcedureConflict,patientDuplicateIndex} from './patient-duplicate.ts';
@@ -867,6 +868,7 @@ async function handleAccountSecurity(req,url,session=null){
 
 Bun.serve({port:PORT,async fetch(req,server){try{
  const url=new URL(req.url);if(url.pathname==='/api/programming/identity-public'&&req.method==='GET')return json({identity:normalizeProgrammingIdentity(await readSystemConfig('IDENTIDAD PROGRAMACION',identityDefaults))||identityDefaults});if(url.pathname==="/health"){await sql.unsafe('select 1');const count=await sql.unsafe('select count(*)::int as n from qx_pasp_care_catalog');return json({ok:true,version:'6.0.0-standalone',dataMode:DATA_MODE,schema:DB_SCHEMA,push:false,educationalCards:count[0].n});}if(url.pathname==="/")return html(PAGE);
+ if(url.pathname==='/error-notices.js'&&req.method==='GET')return textResponse(await Bun.file(new URL('./public/error-notices.js',import.meta.url)).text(),'application/javascript; charset=utf-8');
  if(['/nursing-notes.js','/nursing-notes.css','/surgical-baskets.js','/basket-expense-pdf.js','/geo-personnel-import.js','/patient-safety.js','/patient-safety-program.js','/operational-controls.js','/operational-controls.css','/operational-controls-pdf.js','/technical-tickets.js','/technical-tickets.css','/administrative-cases.js','/demo-seed.js','/pdf-template-editor.js','/admin-railway.js','/admin-railway.css','/cancellation-module.js','/analytics-tabs.js','/document-management.js','/prophylaxis-import.js','/cups-catalog.js','/cups-catalog.css','/operational-search.js','/user-profile-fields.js','/first-access.js','/account-security.js','/pdf-identity.js','/pasp-pdf-template.js','/pasp-pdf.js','/approved-formats.js','/approved-formats.css','/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/report-packages.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
  if(url.pathname==='/api/care-guides-public'&&req.method==='GET'){const catalog=await sql.unsafe('select payload from qx_pasp_care_catalog'),dictionary=await sql.unsafe('select payload from qx_pasp_dictionary');return json(searchCare(catalog.map(r=>r.payload),dictionary.map(r=>r.payload),Object.fromEntries(url.searchParams),true));}
  if(url.pathname==='/api/application-settings/public'){const response=await handleApplicationSettings(req,url,{sql,session:null,json});if(response)return response;}
@@ -975,6 +977,11 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  const permissions=await getRolePermissions(account.payload['ROL']);s.role=account.payload['ROL'];const mustChangePin=norm(account.payload['CAMBIO PIN REQUERIDO'])==='SI';
  if(url.pathname==='/api/me')return json({valid:true,user:s.user,name:account.payload['NOMBRE']||s.name,role:s.role,permissions,mustChangePin,token:sha(cookies(req).qx_session)});
  if(mustChangePin&&url.pathname!=='/api/change-pin')return json({error:'Debe cambiar el PIN temporal antes de continuar.'},403);
+ if(url.pathname==='/api/support/error-guide'){
+  if(req.method!=='GET')return json({error:'Método no permitido.'},405);
+  const entries=getErrorGuide(s.role,permissions);
+  return entries?json({entries}):json({error:'La consulta del manual no está autorizada.'},403);
+ }
  if(url.pathname==='/api/session/renew'){
   if(req.method!=='POST')return json({error:'Método no permitido.'},405);
   if(!sameAuthOrigin(req,url))return json({error:'Origen no autorizado.'},403);

@@ -12,7 +12,7 @@ const select=(blank,entries)=>{const n=create('select');if(blank)n.append(option
 const panel=(title)=>{const e=create('section');e.className='card qxt-panel';e.append(create('h3',title));return e};
 const grid=(...fields)=>{const d=create('div');d.className='qxt-grid';d.append(...fields);return d};
 const table=(headers,rows)=>{const wrap=create('div');wrap.className='qxt-scroll';const t=create('table'),th=create('thead'),body=create('tbody'),h=create('tr');headers.forEach(x=>h.append(create('th',x)));th.append(h);for(const r of rows){const tr=create('tr');for(const v of r){const td=create('td');if(v instanceof Node)td.append(v);else td.textContent=v??'';tr.append(td)}body.append(tr)}t.append(th,body);wrap.append(t);return wrap};
-const say=(region,text,error=false)=>{region.textContent=text;region.classList.toggle('qxt-error',error)};
+const say=(region,text,error=false)=>{if(error&&text&&globalThis.appAlert){region.textContent='';globalThis.appAlert(text,'error');return;}region.textContent=text?.message||text;region.classList.toggle('qxt-error',error)};
 const stamp=x=>x?new Intl.DateTimeFormat('es-CO',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(x)):'—';
 let get,identity,root,epoch=0,renderSeq=0,timer=null,key='',alertState=null,sound=null,active=false,reportDialog=null;
 function reset(){if(reportDialog?.open)reportDialog.close();epoch++;clearTimeout(timer);timer=null;key='';alertState=null;active=false;identity=null;get=null;if(root)root.replaceChildren();for(const badge of document.querySelectorAll('[data-qxt-badge]')){badge.hidden=true;badge.textContent=''}if(sound)sound.close().catch(()=>{});sound=null}
@@ -67,8 +67,8 @@ async function enter(api,session,mode='report'){
  identity=data;say(live,'');target.classList.add('qxoc-surface');
  const content=create('div');content.className='qxt-content';target.append(content);
  let drawSeq=0;
- const pick=async(fn)=>{const n=++drawSeq;content.replaceChildren();try{await fn(n)}catch(e){if(current()&&n===drawSeq)say(live,e.message,true)}};
- const withButton=(b,fn)=>async()=>{b.disabled=true;try{await fn()}catch(e){if(current())say(live,e.message,true)}finally{b.disabled=false}};
+ const pick=async(fn)=>{const n=++drawSeq;content.replaceChildren();try{await fn(n)}catch(e){if(current()&&n===drawSeq)say(live,e,true)}};
+ const withButton=(b,fn)=>async()=>{b.disabled=true;try{await fn()}catch(e){if(current())say(live,e,true)}finally{b.disabled=false}};
  const redrawList=()=>pick(inbox);
  function destinations(){
   const p=panel('¿A quién va dirigido el reporte?');
@@ -97,7 +97,7 @@ async function enter(api,session,mode='report'){
     const r=area.value?await api(endpoint+'assets?area='+encodeURIComponent(area.value)):{rows:[]};if(!current()||gen!==rev||!asset.isConnected)return;
     tmp.append(option('','Selecciona el elemento'),...r.rows.map(a=>option(a.id,a.label+(a.code?' · '+a.code:'')+' ('+kindNames[a.kind]+')')),option('OTHER','Otro elemento no catalogado'));
     asset.replaceChildren(...tmp.options);asset.disabled=!area.value;
-   }catch(e){if(current()&&gen===rev)say(live,e.message,true)}};
+   }catch(e){if(current()&&gen===rev)say(live,e,true)}};
   asset.onchange=()=>{otherLabel.hidden=asset.value!=='OTHER';other.required=!otherLabel.hidden};
   const b=create('button','Generar ticket');b.type='submit';b.className='btn primary';
   f.onsubmit=async e=>{
@@ -109,8 +109,8 @@ async function enter(api,session,mode='report'){
      const ticket=await api(endpoint+'tickets?id='+encodeURIComponent(r.ticket.id));
      const brand=await api('/api/programming/identity-public').catch(()=>({}));
      if(current())pdf(ticket,brand.identity);
-    }catch(e){if(current())say(live,e.message,true)}}));
-   }catch(error){if(current()&&d.open)say(notice,error.message,true);}
+    }catch(e){if(current())say(live,e,true)}}));
+   }catch(error){if(current()&&d.open)say(notice,error,true);}
    finally{b.disabled=false;}
   };
   const fields=create('fieldset');fields.className='qxoc-form-list';fields.append(create('legend','Datos del reporte'),field('1. Dirigido a',to),field('2. Quién reporta',by),field('3. Área o ubicación',area),field('4. Elemento reportado',asset),otherLabel,field('Novedad',detail));
@@ -132,14 +132,14 @@ async function enter(api,session,mode='report'){
     action(t.folio,()=>pick(k=>open(t.id,k))),data.departments[t.department],t.area_label+' · '+t.asset_label,t.reporter,statusNames[t.status]+(t.referred?' · Compras '+(t.purchase_ack?'recibido':'pendiente'):'')
    ])));
    const pages=create('div');pages.className='qxt-actions';if(page)pages.append(action('Anterior',()=>load(page-1)));if(r.next!==null)pages.append(action('Siguiente',()=>load(r.next)));results.append(pages);
-  }catch(e){if(current()&&gen===serial)say(live,e.message,true)}}
+  }catch(e){if(current()&&gen===serial)say(live,e,true)}}
   filter.onchange=()=>load(0);await load(0);
  }
  async function open(id,n){
   const r=await api(endpoint+'tickets?id='+encodeURIComponent(id));if(!current()||n!==drawSeq)return;
   const t=r.ticket,p=panel(t.folio+' · '+statusNames[t.status]);
   const top=create('div');top.className='qxt-actions';const dl=action('Descargar PDF',async()=>{
-   try{const brand=await api('/api/programming/identity-public').catch(()=>({}));if(current()&&n===drawSeq)pdf(r,brand.identity)}catch(e){if(current())say(live,e.message,true)}
+   try{const brand=await api('/api/programming/identity-public').catch(()=>({}));if(current()&&n===drawSeq)pdf(r,brand.identity)}catch(e){if(current())say(live,e,true)}
   });top.append(action('Volver a la bandeja',redrawList),dl);p.append(top);
   p.append(create('p',data.departments[t.department]+' · '+t.area_label+' · '+t.asset_label+(t.asset_code?' · '+t.asset_code:'')),create('p','Reportado por '+t.reporter+' · '+stamp(t.created_at)));
   const note=create('p',t.description);note.className='qxt-note';p.append(note);
@@ -169,7 +169,7 @@ async function enter(api,session,mode='report'){
     const r=await api(endpoint+'indicators?'+new URLSearchParams({start:start.value,end:end.value}));if(!current()||n!==drawSeq)return;
     const rows=Object.entries(data.departments).map(([id,label])=>{const own=r.rows.filter(x=>x.department===id);return [label,...Object.keys(statusNames).map(k=>own.find(x=>x.status===k)?.n??0),own.reduce((sum,x)=>sum+x.referred,0),own.reduce((sum,x)=>sum+x.awaiting_purchase,0)]});
     box.replaceChildren(table(['Destino','Abiertos','En gestión','Gestionados','Remitidos a Compras','Pendientes de recibido'],rows));
-   }catch(e){if(current()&&n===drawSeq)say(live,e.message,true)}}
+   }catch(e){if(current()&&n===drawSeq)say(live,e,true)}}
   p.append(grid(field('Desde',start),field('Hasta',end),action('Consultar',load)),box);content.append(p);await load();
  }
  async function catalog(n){
@@ -182,7 +182,7 @@ async function enter(api,session,mode='report'){
   async function load(){const areaId=area.value,seq=++reqNo;items.replaceChildren();if(!areaId)return;
    try{const r=await api(endpoint+'assets?area='+encodeURIComponent(areaId));if(!current()||n!==drawSeq||seq!==reqNo)return;
     items.replaceChildren(r.rows.length?table(['Elemento','Tipo','Código','Acción'],r.rows.map(a=>{const b=action('Archivar',()=>withButton(b,async()=>{if(!confirm('¿Archivar este elemento? Se conserva en los tickets anteriores.'))return;await post('assets',{action:'archive',area:areaId,id:a.id});await load()})());return [a.label,kindNames[a.kind],a.code||'—',b]})):create('p','Esta área aún no tiene elementos.'));
-   }catch(e){if(current()&&seq===reqNo)say(live,e.message,true)}}
+   }catch(e){if(current()&&seq===reqNo)say(live,e,true)}}
   area.onchange=load;
   const add=action('Agregar elemento',()=>withButton(add,async()=>{await post('assets',{area:area.value,label:label.value,code:tag.value,kind:kind.value});label.value='';tag.value='';await load()})(),true);
   p.append(grid(field('Nombre de nueva área',newArea),createArea),grid(field('Área',area),field('Tipo',kind),field('Elemento',label),field('Código o placa (opcional)',tag),add),items);content.append(p);

@@ -51,7 +51,7 @@ function newKey(){
  const h=Array.from(a,n=>n.toString(16).padStart(2,'0')).join('');
  return h.replace(/^(.{8})(.{4})(.{4})(.{4})/,'$1-$2-$3-$4-');
 }
-function say(region,text='',error=false){region.textContent=text;region.classList.toggle('qxoc-error',error);if(error)region.setAttribute('role','alert');else region.setAttribute('role','status');}
+function say(region,text='',error=false){if(error&&text&&globalThis.appAlert){region.textContent='';globalThis.appAlert(text,'error');return;}region.textContent=text?.message||text;region.classList.toggle('qxoc-error',error);if(error)region.setAttribute('role','alert');else region.setAttribute('role','status');}
 function table(headers,rows){const wrap=el('div',null,'qxoc-scroll');wrap.tabIndex=0;wrap.setAttribute('aria-label','Tabla desplazable');const table=el('table'),head=el('thead'),hr=el('tr'),body=el('tbody');for(const h of headers){const th=el('th',h);th.scope='col';hr.append(th);}head.append(hr);for(const row of rows){const tr=el('tr');for(const value of row){const td=el('td');if(value instanceof Node)td.append(value);else td.textContent=value??'—';tr.append(td);}body.append(tr);}table.append(head,body);wrap.append(table);return wrap;}
 function signature(title='Firma manual'){
  const box=legend(title),c=el('canvas',null,'qxoc-signature');c.width=720;c.height=200;c.setAttribute('aria-label',title+'; dibuja con el dedo o el mouse');const ctx=c.getContext('2d');ctx.strokeStyle='#132433';ctx.lineWidth=4;ctx.lineCap='round';ctx.lineJoin='round';let started=null,first=null,previous=null,hasInk=false;
@@ -146,7 +146,7 @@ async function enter(api,session,options={}){
  const canAt=(p,k)=>allowsKind(p,k)&&!!(p.access||meta.access)[isCart(k)?'cart':'record'];
  const has=k=>meta.places.some(p=>p.active!==false&&(p.type==='CART')===isCart(k)&&canAt(p,k));
  const visible=(k)=>k==='CLEAN_AREA'&&!!meta.access.review||has(k)||!!meta.access.export||!!meta.access.config;
- const safe=async(b,fn)=>{if(b)b.disabled=true;say(live);try{await fn();}catch(e){if(current())say(live,e.message||'No se completó la operación.',true);}finally{if(b)b.disabled=false;}};
+ const safe=async(b,fn)=>{if(b)b.disabled=true;say(live);try{await fn();}catch(e){if(current())say(live,e,true);}finally{if(b)b.disabled=false;}};
  const page=(fn,arg)=>{const id=++view;content.replaceChildren();const main=el('div');content.append(main);void safe(null,()=>fn(main,arg,()=>current()&&id===view));};
  const findPlace=key=>meta.places.find(x=>x.key===key);
  const kindOptions=(f)=>Object.keys(KINDS).filter(f).map(k=>[k,KINDS[k][1]]);
@@ -242,7 +242,7 @@ async function enter(api,session,options={}){
     const loading=note('Cargando inventario de Coordinación…');dynamic.append(loading);
     let inventory;
     try{inventory=await api(query('inventory-catalog',{place:site.key}));}
-    catch(e){if(current()&&fieldSequence===seq)loading.textContent=e.message;return;}
+    catch(e){if(current()&&fieldSequence===seq){loading.textContent='';say(live,e,true);}return;}
     if(!current()||fieldSequence!==seq||!dynamic.isConnected)return;
     if(!inventory.items?.length){loading.textContent='Coordinación aún no ha definido el inventario para esta área.';return;}
     loading.textContent='Revisa cada insumo y digita la cantidad que encontraste.';
@@ -646,7 +646,7 @@ async function enter(api,session,options={}){
    }
    drawAlerts();
    page(home);
- }catch(e){if(current())say(live,e.message||'No se pudieron cargar los controles operativos.',true);}
+ }catch(e){if(current())say(live,e,true);}
 }
 window.QxOperationalControls=Object.freeze({enter,sync,reset,viewChanged,metrics:(api,s)=>enter(api,s,{metrics:true,host:document.getElementById('qxOperationalMetrics')}),reports:(api,s)=>enter(api,s,{reports:true,host:document.getElementById('qxOperationalReports')}),settings:(api,session)=>enter(api,session,{settings:true,host:document.getElementById('qxOperationalSettings')}),leave:()=>{closeManual();const host=document.getElementById('qxOperationalContent');if(host)host.replaceChildren();}});
 })();

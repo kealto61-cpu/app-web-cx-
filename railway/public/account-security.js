@@ -71,7 +71,7 @@
  }
  function button(parent,label,fn,notice,stamp){
   const b=document.createElement('button');b.type='button';b.className='btn sm';b.textContent=label;parent.append(b);
-  b.onclick=async()=>{if(b.disabled||view!==stamp)return;b.disabled=true;if(notice)notice.textContent='';try{await fn();}catch(error){if(view===stamp&&notice)notice.textContent=error.message;}finally{if(view===stamp)b.disabled=false;}};
+  b.onclick=async()=>{if(b.disabled||view!==stamp)return;b.disabled=true;if(notice)notice.textContent='';try{await fn();}catch(error){if(view===stamp){if(globalThis.appAlert)globalThis.appAlert(error,'error');else if(notice)notice.textContent=error.message};}finally{if(view===stamp)b.disabled=false;}};
   return b;
  }
  async function profileHome(focusSignature=false){
@@ -149,7 +149,7 @@
     },mfaResult,stamp);
    },mfaResult,stamp);
    if(focusSignature)signature.scrollIntoView({block:'start'});
-  }catch(error){if(view===stamp)message(error.message);}
+  }catch(error){if(view===stamp){if(globalThis.appAlert)globalThis.appAlert(error,'error');else message(error.message);};}
  }
  function openProfile(focusSignature=false){signed=true;if(!panel.open)panel.showModal();void profileHome(focusSignature);}
  q('qxOpenRecovery').addEventListener('click',()=>{signed=false;recovery();panel.showModal();});
@@ -169,7 +169,7 @@
  q('qxAccountClose').addEventListener('click',()=>panel.close());
  form.addEventListener('submit',async e=>{
   e.preventDefault();if(!action||send.disabled)return;send.disabled=true;message('');
-  try{await action(Object.fromEntries(new FormData(form)))}catch(error){if(panel.open)message(error.message)}finally{send.disabled=false;}
+  try{await action(Object.fromEntries(new FormData(form)))}catch(error){if(panel.open){if(globalThis.appAlert)globalThis.appAlert(error,'error');else message(error.message);}}finally{send.disabled=false;}
  });
  panel.addEventListener('cancel',e=>{if(send.disabled)e.preventDefault();});
  panel.addEventListener('close',()=>{resetView('Seguridad');if(mustReenter){mustReenter=false;reenter?.('La seguridad cambió. Ingresa nuevamente.')}signed=false;});

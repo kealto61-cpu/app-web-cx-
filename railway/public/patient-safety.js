@@ -30,7 +30,7 @@ async function enter(api,mode='report'){
  const current=()=>turn===epoch&&box.isConnected;
  const call=(p,data)=>api(apiPath+p,data===undefined?{}:{method:'POST',body:JSON.stringify(data)});
  let meta,seq=0,activeFilter='open';
- const safe=async(fn,keep=current)=>{try{if(keep())live.textContent='';await fn();}catch(e){if(keep()){live.setAttribute('role','alert');live.textContent=e.message||'No se completó la solicitud.';}}};
+ const safe=async(fn,keep=current)=>{try{if(keep())live.textContent='';await fn();}catch(e){if(keep()){if(globalThis.appAlert)globalThis.appAlert(e,'error');else{live.setAttribute('role','alert');live.textContent=e.message||'No se completó la solicitud.';}}}};
  const open=fn=>{const n=++seq;view.replaceChildren();const active=()=>current()&&seq===n;return safe(()=>fn(active),active);};
  const submit=(form,text,fn,active)=>{
   const b=el('button',text);b.className='btn primary';b.type='submit';form.append(b);
@@ -73,7 +73,7 @@ async function enter(api,mode='report'){
   form.onsubmit=async(e)=>{
    e.preventDefault();if(!active()||send.disabled)return;send.disabled=true;error.textContent='';
    try{const r=await call('reports',{...values(fields),requestKey:key});if(active()){d.close();view.replaceChildren(el('h3','Reporte recibido'),el('p','Folio: '+r.id),btn('Hacer otro reporte',create));}}
-   catch(e){if(active())error.textContent=e.message||'No se pudo enviar el reporte.';}
+   catch(e){if(active()){if(globalThis.appAlert)globalThis.appAlert(e,'error');else error.textContent=e.message||'No se pudo enviar el reporte.';}}
    finally{send.disabled=false;}
   };
   d.append(top,el('p','Atiende primero y avisa por la ruta institucional. El reporte no reemplaza la historia clínica ni es un canal de urgencias. Evita datos personales innecesarios.'),form);d.showModal();
