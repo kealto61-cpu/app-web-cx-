@@ -1,3 +1,4 @@
+import {caseClinicalFields} from './patient-clinical.ts';
 import {createHash} from 'node:crypto';
 import {casePreviewMime,casePreviewMimes} from './case-attachment-preview.ts';
 import {specialistSchema} from './specialist-availability-schema.ts';
@@ -536,6 +537,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   if(!view&&(record.operado||![pendingState,gridState].includes(record.estado)))return json({error:'Solo se pueden editar los casos pendientes o programados.'},409);
   const keys=['id','fecha','hora','documento','paciente','telefono','edad','sexo','cups','procedimiento','especialidad','especialista','qno','estado','tipoAtencion','cama','fechaCitaPop','horaCitaPop','tiempoQx','observaciones','ayudante','lateralidad','procedimientosAdicionales','anestesia','asegurador','horaIngreso','insumos','equipos','instrumental','casaComercial','ordenante'];
   const result=Object.fromEntries(keys.map(k=>[k,record[k]??'']));
+  Object.assign(result,caseClinicalFields(row.payload,nowBog().slice(0,10)));
   if(undatedCase(record))result.estado=pendingState;
   if(record.tipoDocumento)result.tipoDocumento=record.tipoDocumento;
   else {

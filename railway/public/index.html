@@ -673,6 +673,12 @@ header .logo{
 .qx-patient-file-labels input{width:100%;box-sizing:border-box;margin:.16rem 0 0}
 @media(max-width:480px){.qx-patient-file-labels>div{grid-template-columns:1fr;gap:.15rem}}
 #view-operativo .qx-op-patient{padding:8px 10px;margin-bottom:6px;min-width:0;border:1px solid var(--line);border-radius:9px;background:var(--surface,#fff)}
+
+#fDetalleAlergiasField[hidden]{display:none!important}
+#view-operativo .qx-op-vitals{display:flex;flex-wrap:wrap;gap:.15rem .55rem;font-size:.75rem;margin-top:.25rem}
+#view-operativo .qx-op-allergies{font-size:.76rem;line-height:1.3;margin-top:.2rem;overflow-wrap:anywhere}
+#view-operativo .qx-op-patient.qx-op-allergy-alert{background:#fff0dd;border:1px solid #d47a22;border-inline-start:4px solid #b75b10}
+#view-operativo .qx-op-allergy-alert .qx-op-allergies{color:#743400}
 .qx-op-patient .ptop{display:flex;align-items:start;justify-content:space-between;gap:8px}
 .qx-op-patient .ptop>div{min-width:0}
 .qx-op-patient .pname{margin:0;font-size:.9rem;line-height:1.22;overflow-wrap:anywhere}
@@ -1196,7 +1202,13 @@ Nombre y cargo de quien registra: [ ]</textarea>
 <details><summary>Formatos internos</summary><div class="program-tabbar"><button id="materialFormA" type="button" class="btn soft">FR-CE-001 · Insumos</button><button id="materialFormB" type="button" class="btn soft">FR-CE-002 · Equipos y soportes</button></div></details></div></div></div>
 <div class="modal" id="programMaterialReportModal"><div class="modal-card"><div class="modal-head"><div><span class="kicker">PROGRAMACIÓN</span><h3>Reportes de insumos</h3></div><button class="btn soft sm" data-close="programMaterialReportModal">Cerrar</button></div><div class="program-fields"><label class="field">Fecha de cirugía<input id="materialReportDate" type="date"></label><label class="field">Destino del reporte<select id="materialReportDestination"><option>Farmacia</option><option>Compras</option><option>Central de Esterilización</option></select></label></div><div id="materialReportState" role="status"></div><div id="materialReportPreview"></div><div class="program-tabbar"><button class="btn soft" id="materialReportPrint">Reporte de requerimientos</button><button class="btn" id="materialPurchasePrint">Solicitud de compra</button></div></div></div><div class="modal" id="programWithdrawModal"><div class="modal-card"><div class="modal-head"><div><span class="kicker">PROGRAMACIÓN</span><h3>Enviar a base de datos</h3></div><button class="btn soft sm" data-close="programWithdrawModal">Cerrar</button></div><p id="programWithdrawLabel"></p><p id="programWithdrawStatus" role="status"></p><label class="field" id="withdrawReasonField" hidden><span>Motivo del retiro</span><textarea id="withdrawReason" rows="3" maxlength="300"></textarea></label><div class="program-tabbar"><button id="programWithdrawConfirm" class="btn">Confirmar envío</button></div></div></div><div class="modal" id="patientModal"><div class="modal-card"><div class="modal-head"><div><span class="kicker">PROGRAMACIÓN</span><h3 id="patientTitle">Nuevo paciente</h3></div><button class="btn soft sm" data-close="patientModal">Cerrar</button></div><div class="formgrid">
 <div class="field"><label>Fecha *</label><input id="fFecha" type="date"></div><div class="field"><label>Hora *</label><input id="fHora" type="text" data-qx-clock inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Hora de 00:00 a 23:59"></div><div class="field"><label for="fTipoDocumento">Tipo de documento *</label><select id="fTipoDocumento"><option value="">Selecciona un tipo</option><option value="CC">Cédula de ciudadanía</option><option value="CE">Cédula de extranjería</option><option value="TI">Tarjeta de identidad</option><option value="RC">Registro civil</option><option value="PA">Pasaporte</option><option value="PPT">PPT</option><option value="PEP">PEP</option><option value="CN">Certificado de nacido vivo</option><option value="AS">Adulto sin identificación</option><option value="MS">Menor sin identificación</option><option value="DE">Documento extranjero</option></select></div><div class="field"><label for="fDoc">Número de documento *</label><input id="fDoc"><button type="button" class="btn soft sm" id="programFindPatient">Buscar ficha</button></div><div class="field"><label>Teléfono</label><input id="fTel" inputmode="tel"></div><div class="field"><label>Paciente *</label><input id="fPaciente"></div>
-<div class="field"><label>Edad</label><input id="fEdad" type="number"></div><div class="field"><label>Sexo</label><select id="fSexo"><option value=""></option><option>F</option><option>M</option></select></div><div class="field"><label>CUPS</label><input id="fCups"></div><div class="field"><label>QNO</label><select id="fQno"><option value=""></option></select></div>
+<div class="field"><label for="fNacimiento">Fecha de nacimiento</label><input id="fNacimiento" type="date"></div>
+<div class="field"><label for="fEdad">Edad (años)</label><input id="fEdad" type="number" min="0" step="1"></div>
+<div class="field"><label for="fPeso">Peso (kg)</label><input id="fPeso" type="number" inputmode="decimal" min="0.01" max="1000" step="0.01"></div>
+<div class="field"><label for="fTalla">Talla (cm)</label><input id="fTalla" type="number" inputmode="decimal" min="0.01" max="300" step="0.01"></div>
+<div class="field"><label for="fImc">IMC (kg/m²)</label><input id="fImc" type="text" readonly placeholder="Se calcula con peso y talla"></div>
+<div class="field"><label for="fEstadoAlergias">Alergias</label><select id="fEstadoAlergias"><option value="">Sin registrar</option><option value="SI">Sí, confirmadas</option><option value="NO">No refiere alergias</option><option value="DESCONOCIDAS">Se desconoce</option></select></div>
+<div class="field span2" id="fDetalleAlergiasField" hidden><label for="fDetalleAlergias">¿A qué es alérgico?</label><input id="fDetalleAlergias" maxlength="240" placeholder="Ej.: látex o penicilina"></div><div class="field"><label>Sexo</label><select id="fSexo"><option value=""></option><option>F</option><option>M</option></select></div><div class="field"><label>CUPS</label><input id="fCups"></div><div class="field"><label>QNO</label><select id="fQno"><option value=""></option></select></div>
 <div class="field span2"><label>Procedimiento *</label><input id="fProc"></div><div class="field"><label for="fHoraIngreso">Hora de ingreso</label><input id="fHoraIngreso" type="text" data-qx-clock inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Hora de 00:00 a 23:59"></div>
 <div class="field"><label for="fAnestesia">Tipo de anestesia</label><select id="fAnestesia"><option value="">Sin registrar</option><option value="G">G · General</option><option value="R">R · Regional</option><option value="L">L · Local</option></select></div>
 
@@ -2049,15 +2061,51 @@ function setPatientFormBusy(busy,expectedLock,modalId='patientModal'){
   if(expectedLock&&modal._lockedControls!==expectedLock)return false;
   for(const item of modal._lockedControls||[])item.control.disabled=item.disabled;modal._lockedControls=null;return true;
 }
+function clinicalToday(){return new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Bogota",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())}
+function clinicalReferenceDate(){
+ return (state.editPending||!state.editPatientId&&window.QxCups?.intakeActive())?clinicalToday():$("fFecha").value||clinicalToday();
+}
+function clinicalYearsPreview(birth,day){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(birth)||birth<"1900-01-01"||birth>day||birth>clinicalToday())return "";
+ return Number(day.slice(0,4))-Number(birth.slice(0,4))-Number(day.slice(5)<birth.slice(5));
+}
+const clinicalNumber=new Intl.NumberFormat("es-CO",{maximumFractionDigits:2});
+const clinicalImc=new Intl.NumberFormat("es-CO",{minimumFractionDigits:1,maximumFractionDigits:1});
+function syncClinicalFields(resetAge=false){
+ const birth=$("fNacimiento"),age=$("fEdad"),today=clinicalToday(),day=clinicalReferenceDate();
+ birth.min="1900-01-01";birth.max=day<today?day:today;
+ age.readOnly=Boolean(birth.value);
+ if(birth.value)age.value=clinicalYearsPreview(birth.value,day);else if(resetAge)age.value="";
+ const weight=$("fPeso"),height=$("fTalla");
+ $("fImc").value=weight.value&&height.value&&weight.validity.valid&&height.validity.valid
+  ?clinicalImc.format(Math.round(weight.valueAsNumber/(height.valueAsNumber/100)**2*10)/10):"";
+ const has=$("fEstadoAlergias").value==="SI";$("fDetalleAlergiasField").hidden=!has;$("fDetalleAlergias").required=has;
+}
+function fillClinicalFields(p={}){
+ $("fNacimiento").value=p.fechaNacimiento||"";$("fPeso").value=p.pesoKg??"";$("fTalla").value=p.tallaCm??"";
+ $("fEstadoAlergias").value=p.estadoAlergias||"";$("fDetalleAlergias").value=p.alergias||"";
+ syncClinicalFields();
+}
+function readClinicalFields(){
+ syncClinicalFields();
+ for(const [id,label] of [["fNacimiento","la fecha de nacimiento"],["fPeso","el peso en kg"],["fTalla","la talla en cm"]]){
+  const field=$(id);if(!field.validity.valid){field.focus();throw new Error("Revisa "+label+".");}
+ }
+ const status=$("fEstadoAlergias").value,detail=$("fDetalleAlergias").value.trim();
+ if(status==="SI"&&!detail){$("fDetalleAlergias").focus();throw new Error("Indica a qué es alérgico el paciente.");}
+ return {fechaNacimiento:$("fNacimiento").value,pesoKg:$("fPeso").value,tallaCm:$("fTalla").value,estadoAlergias:status,alergias:status==="SI"?detail:""};
+}
+$("fNacimiento").addEventListener("input",()=>syncClinicalFields(true));
+for(const id of ["fFecha","fPeso","fTalla","fEstadoAlergias"])$(id).addEventListener("input",()=>syncClinicalFields());
 function setTextPatient(msg){$('fRequirementStatus').textContent=msg;}
 async function savePatient(){
   const editingId=state.editPatientId,key=editingId||'new-patient';if(isPatientBusy(key))return;
-  let requirementFields,minutes;
+  let requirementFields,minutes,clinical;
   const pendingEntry=!editingId&&Boolean(window.QxCups?.intakeActive());
   const pendingCase=pendingEntry||Boolean(editingId&&state.editPending);
-  try{requirementFields=QxApprovedFormats.patientRequirements();minutes=QxApprovedFormats.duration(!pendingCase);}
+  try{clinical=readClinicalFields();requirementFields=QxApprovedFormats.patientRequirements();minutes=QxApprovedFormats.duration(!pendingCase);}
   catch(error){setTextPatient(error.message);return;}
-  const payload={...QxApprovedFormats.readFields(),...requirementFields,fecha:$('fFecha').value,hora:$('fHora').value,documento:$('fDoc').value,telefono:$('fTel').value,paciente:$('fPaciente').value,edad:$('fEdad').value,sexo:$('fSexo').value,cups:$('fCups').value,procedimiento:$('fProc').value,especialidad:$('fEsp').value,especialista:$('fMed').value,qno:$('fQno').value,tipoAtencion:$('fTipo').value,cama:$('fCama').value,fechaCitaPop:$('fFechaCitaPop').value,horaCitaPop:$('fHoraCitaPop').value,tiempoQx:minutes,observaciones:$('fObs').value};
+  const payload={...QxApprovedFormats.readFields(),...requirementFields,...clinical,fecha:$('fFecha').value,hora:$('fHora').value,documento:$('fDoc').value,telefono:$('fTel').value,paciente:$('fPaciente').value,edad:$('fEdad').value,sexo:$('fSexo').value,cups:$('fCups').value,procedimiento:$('fProc').value,especialidad:$('fEsp').value,especialista:$('fMed').value,qno:$('fQno').value,tipoAtencion:$('fTipo').value,cama:$('fCama').value,fechaCitaPop:$('fFechaCitaPop').value,horaCitaPop:$('fHoraCitaPop').value,tiempoQx:minutes,observaciones:$('fObs').value};
   const documentType=$('fTipoDocumento').value;
   if(!editingId&&!documentType){appAlert('Selecciona el tipo de documento.','error');$('fTipoDocumento').focus();return;}
   if(documentType)payload.tipoDocumento=documentType;
@@ -2183,6 +2231,13 @@ function clinicalFileReviewMarkup(p){
     return '<small class="qx-clinical-file-review" style="display:block;margin:.2rem 0;overflow-wrap:anywhere">'+esc(line)+'</small>';
   }).join('');
 }
+function clinicalCardMarkup(p){
+ const unit=(label,value,suffix,number=clinicalNumber)=>label+": "+(value==null||value===""||!Number.isFinite(Number(value))?"—":number.format(value)+suffix);
+ const vitals=[unit("Edad",p.edad," años"),unit("Peso",p.pesoKg," kg"),unit("Talla",p.tallaCm," cm"),unit("IMC",p.imc,"",clinicalImc)];
+ const allergy=p.estadoAlergias==="SI"?(p.alergias||"Confirmadas, sin detalle"):p.estadoAlergias==="NO"?"No refiere":p.estadoAlergias==="DESCONOCIDAS"?"Se desconoce":"Sin registrar";
+ return '<div class="qx-op-vitals">'+vitals.map(v=>'<span>'+esc(v)+'</span>').join('')+'</div>'+
+  '<div class="qx-op-allergies"><strong>Alergias:</strong> '+esc(allergy)+'</div>';
+}
 function pcard(p){
  const manage=canMoveUi(),qnos=state.config?.qnos||[];
  const shown=value=>String(value??"").trim(),bed=shown(p.cama);
@@ -2191,10 +2246,10 @@ function pcard(p){
  const qno=p.estado==="PROGRAMADO"?
    '<span class="qx-op-card-room">'+esc(shown(p.qno)||"Sin quirófano")+'</span>':
    '<label class="qx-op-card-room"><select aria-label="Quirófano" '+(manage&&!isPatientBusy(p.id)?'':'disabled')+' onchange="'+esc('changeQno('+JSON.stringify(p.id)+',this.value)')+'">'+qsel+'</select></label>';
- return '<article data-case-id="'+esc(p.id)+'" class="patient qx-op-patient '+cls(p.estado)+'">'+
+ return '<article data-case-id="'+esc(p.id)+'" class="patient qx-op-patient '+cls(p.estado)+(p.estadoAlergias==="SI"?' qx-op-allergy-alert':'')+'">'+
   '<header class="ptop"><div><h3 class="pname">'+esc(p.paciente)+'</h3><div class="pdoc">'+esc(p.documento)+'</div></div>'+
   (shown(p.hora)?'<time class="ptime" datetime="'+esc(p.hora)+'">'+esc(p.hora)+'</time>':'')+'</header>'+
-  '<div class="proc">'+esc(p.procedimiento)+'</div>'+(meta?'<small class="qx-op-card-meta">'+esc(meta)+'</small>':'')+clinicalFileReviewMarkup(p)+
+  '<div class="proc">'+esc(p.procedimiento)+'</div>'+(meta?'<small class="qx-op-card-meta">'+esc(meta)+'</small>':'')+clinicalCardMarkup(p)+clinicalFileReviewMarkup(p)+
   '<div class="actions qx-op-card-actions">'+qno+operationActions(p)+'</div></article>';
 }
 function renderLane(id,rows){$(id).innerHTML=rows.length?rows.map(pcard).join(""):'<div class="empty">Sin pacientes</div>';}
@@ -2273,7 +2328,7 @@ function renderProgram(){
     return '<tr role="row" data-case-id="'+esc(p.id)+'"><td role="cell">'+esc(p.hora)+'</td><td role="cell">'+esc(p.paciente)+'</td><td role="cell">'+esc(p.documento)+'</td><td role="cell">'+esc(p.procedimiento)+'</td><td role="cell">'+esc(p.especialidad)+'</td><td role="cell">'+esc(p.especialista)+'</td><td role="cell">'+esc(p.qno)+'</td><td role="cell">'+esc(p.estado)+'</td><td role="cell">'+esc(p.tipoAtencion)+'</td><td role="cell">'+esc(patientBed(p))+'</td><td role="cell">'+esc(p.fechaCitaPop||'—')+'</td><td role="cell">'+esc(p.horaCitaPop||'—')+'</td>'+agendaSupport(p)+'<td role="cell"><div class="qx-agenda-actions">'+(a||"—")+'</div></td></tr>'}).join("")||'<tr role="row"><td role="cell" colspan="14">Sin registros</td></tr>';
 }
 function editPatient(id,record=null){
-  const p=record?.id===id?record:state.patients.find(x=>x.id===id);if(!p)return;state.editPatientId=id;state.editPending=p.estado==="PENDIENTE PROGRAMACIÓN";$("patientModal").classList.toggle("qx-pending-case-edit",state.editPending);$("fFecha").readOnly=true;$("fHora").readOnly=true;$("fQno").disabled=true;$("programFindPatient").hidden=true;$("patientTitle").textContent="Editar paciente";$("fFecha").value=p.fecha||$("date").value;$("fHora").value=String(p.hora||"").slice(0,5);$("fTipoDocumento").value=p.tipoDocumento||"";$("fDoc").value=p.documento||"";$("fTel").value=p.telefono||"";$("fPaciente").value=p.paciente||"";$("fEdad").value=p.edad||"";$("fSexo").value=p.sexo||"";$("fCups").value=p.cups||"";$("fProc").value=p.procedimiento||"";$("fEsp").value=p.especialidad||"";$("fMed").value=p.especialista||"";$("fQno").value=qnoNorm(p.qno)||"";$("fTipo").value=p.tipoAtencion||"";$("fCama").value=p.cama||"";$("fFechaCitaPop").value=p.fechaCitaPop||"";$("fHoraCitaPop").value=p.horaCitaPop||"";$("fTiempo").value=p.tiempoQx||"";$("fObs").value=p.observaciones||"";const ayuda=norm(p.ayudante);state.originalAssistantChoice=ayuda==="si"?"Sí":ayuda==="no"?"No":p.ayudante?"Sí":"";$("fAyudante").value=state.originalAssistantChoice;QxApprovedFormats.fillFields(p);QxApprovedFormats.loadPatientRequirements(id,api);state.patientFiles=[];resetPatientAttachmentNames();$("patientFiles").value="";$("patientFilesStatus").textContent="Puede adjuntar archivos adicionales al actualizar el paciente.";openModal("patientModal");
+  const p=record?.id===id?record:state.patients.find(x=>x.id===id);if(!p)return;state.editPatientId=id;state.editPending=p.estado==="PENDIENTE PROGRAMACIÓN";$("patientModal").classList.toggle("qx-pending-case-edit",state.editPending);$("fFecha").readOnly=true;$("fHora").readOnly=true;$("fQno").disabled=true;$("programFindPatient").hidden=true;$("patientTitle").textContent="Editar paciente";$("fFecha").value=p.fecha||$("date").value;$("fHora").value=String(p.hora||"").slice(0,5);$("fTipoDocumento").value=p.tipoDocumento||"";$("fDoc").value=p.documento||"";$("fTel").value=p.telefono||"";$("fPaciente").value=p.paciente||"";$("fEdad").value=p.edad??"";fillClinicalFields(p);$("fSexo").value=p.sexo||"";$("fCups").value=p.cups||"";$("fProc").value=p.procedimiento||"";$("fEsp").value=p.especialidad||"";$("fMed").value=p.especialista||"";$("fQno").value=qnoNorm(p.qno)||"";$("fTipo").value=p.tipoAtencion||"";$("fCama").value=p.cama||"";$("fFechaCitaPop").value=p.fechaCitaPop||"";$("fHoraCitaPop").value=p.horaCitaPop||"";$("fTiempo").value=p.tiempoQx||"";$("fObs").value=p.observaciones||"";const ayuda=norm(p.ayudante);state.originalAssistantChoice=ayuda==="si"?"Sí":ayuda==="no"?"No":p.ayudante?"Sí":"";$("fAyudante").value=state.originalAssistantChoice;QxApprovedFormats.fillFields(p);QxApprovedFormats.loadPatientRequirements(id,api);state.patientFiles=[];resetPatientAttachmentNames();$("patientFiles").value="";$("patientFilesStatus").textContent="Puede adjuntar archivos adicionales al actualizar el paciente.";openModal("patientModal");
 }
 async function directQno(id){const p=state.patients.find(x=>x.id===id);if(!p||!qnoNorm(p.qno)){appAlert("Seleccione un QNO habilitado.");return}await moveCase(id,"QUIRÓFANO")}
 function openCancel(id){
@@ -2788,7 +2843,7 @@ async function download(){
 }
 
 function openModal(id){$(id).classList.add("show")}function closeModal(id){if(id==="userModal")window.QxGeoPersonnel?.open(false);$(id).classList.remove("show")}
-function openPatient(){state.editPatientId=null;state.editPending=false;$("patientModal").classList.remove("qx-pending-case-edit");state.originalAssistantChoice="";$("fFecha").readOnly=false;$("fHora").readOnly=false;$("fQno").disabled=false;$("programFindPatient").hidden=false;$("patientTitle").textContent="Nuevo paciente";["fFechaCitaPop","fHoraCitaPop","fHora","fTipoDocumento","fDoc","fTel","fPaciente","fEdad","fCups","fProc","fEsp","fMed","fCama","fTiempo","fObs","fAyudante"].forEach(i=>$(i).value="");QxApprovedFormats.fillFields({});QxApprovedFormats.loadPatientRequirements(null,api);$("fFecha").value=$("date").value;$("fSexo").value="";$("fQno").value="";$("fTipo").value="";state.patientFiles=[];resetPatientAttachmentNames();$("patientFiles").value="";$("patientFilesStatus").textContent="Puede adjuntar cualquier tipo de archivo. Los archivos se asocian al caso y no se ejecutan dentro de la aplicación.";openModal("patientModal")}
+function openPatient(){state.editPatientId=null;state.editPending=false;$("patientModal").classList.remove("qx-pending-case-edit");state.originalAssistantChoice="";$("fFecha").readOnly=false;$("fHora").readOnly=false;$("fQno").disabled=false;$("programFindPatient").hidden=false;$("patientTitle").textContent="Nuevo paciente";["fFechaCitaPop","fHoraCitaPop","fHora","fTipoDocumento","fDoc","fTel","fPaciente","fEdad","fCups","fProc","fEsp","fMed","fCama","fTiempo","fObs","fAyudante"].forEach(i=>$(i).value="");QxApprovedFormats.fillFields({});QxApprovedFormats.loadPatientRequirements(null,api);$("fFecha").value=$("date").value;fillClinicalFields();$("fSexo").value="";$("fQno").value="";$("fTipo").value="";state.patientFiles=[];resetPatientAttachmentNames();$("patientFiles").value="";$("patientFilesStatus").textContent="Puede adjuntar cualquier tipo de archivo. Los archivos se asocian al caso y no se ejecutan dentro de la aplicación.";openModal("patientModal")}
 async function readPatientFileIntoForm(file){
   if(!file||state.editPatientId||!isPatientReadableFile(file))return;
   const modal=$("patientModal"),status=$("patientFilesStatus"),token=state.sessionToken;
