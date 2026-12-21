@@ -3360,5 +3360,203 @@ QxSpecialistAvailability.mount({api,esc,alert:appAlert,refreshGrid:()=>QxProgram
  observer.observe(view,{attributes:true,attributeFilter:['class']});
 })();
 </script>
+<style>
+/* Date and time controls preserve the original inputs and submit values. */
+.qx-picker-field{display:inline-flex;align-items:stretch;gap:.25rem;min-width:0;max-width:100%;vertical-align:middle}
+.field>.qx-picker-field,.pasp-field>.qx-picker-field,.qxoc-panel label>.qx-picker-field,.qxoc-form-list>label>.qx-picker-field{display:flex;width:100%}
+.qx-picker-field>input{min-width:0;max-width:100%;flex:1 1 auto;font-variant-numeric:tabular-nums}
+.qx-picker-field:has(>input[hidden],>input.hidden){display:none!important}
+.qx-picker-field>input::-webkit-calendar-picker-indicator{display:none}
+.qx-picker-field>input[type=date],.qx-picker-field>input[type=month]{appearance:none}
+.qx-picker-trigger,.qx-picker-dialog button{box-sizing:border-box;border:1px solid var(--line,#dce6e8);border-radius:.45rem;background:var(--qx-surface,#fff);color:var(--navy,#153947);font:inherit;font-size:.9rem;line-height:1.2;font-weight:600;cursor:pointer}
+.qx-picker-trigger{display:inline-grid;place-items:center;flex:0 0 2rem;min-height:2rem;margin:0;padding:.28rem}
+.qx-picker-trigger svg{width:1.15rem;height:1.15rem;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+.qx-picker-dialog{box-sizing:border-box;width:min(24rem,calc(100% - 1rem));max-height:calc(100dvh - 1rem);overflow:auto;overscroll-behavior:contain;padding:.9rem;border:1px solid var(--line,#dce6e8);border-radius:.8rem;background:var(--qx-surface,#fff);color:var(--text,#1a3443);font:inherit}
+.qx-picker-dialog::backdrop{background:rgba(16,42,67,.44)}
+.qx-picker-head,.qx-picker-footer,.qx-picker-time{display:flex;align-items:center;gap:.5rem}
+.qx-picker-head{justify-content:space-between;margin-bottom:.7rem}
+.qx-picker-head h3{margin:0;font-size:1.05rem}
+.qx-picker-footer{justify-content:flex-end;margin-top:.6rem}
+.qx-picker-footer:empty,.qx-picker-feedback:empty{display:none}
+.qx-picker-dialog .qx-picker-calendar-head{display:grid;grid-template-columns:2rem minmax(0,1.35fr) minmax(0,1fr) 2rem;gap:.3rem}
+.qx-picker-dialog select{min-width:0;max-width:100%;min-height:2.4rem;padding:.32rem;border:1px solid var(--line,#dce6e8);border-radius:.4rem;background:var(--qx-surface,#fff);color:inherit;font:inherit}
+.qx-picker-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.2rem;margin-top:.55rem}
+.qx-picker-week{font-size:.76rem;text-align:center;color:var(--muted)}
+.qx-picker-dialog .qx-picker-day{min-height:2rem;margin:0;padding:0;font-variant-numeric:tabular-nums}
+.qx-picker-dialog .qx-picker-day:not(:disabled):hover,.qx-picker-trigger:not(:disabled):hover{background:var(--qx-active,var(--soft))}
+.qx-picker-dialog .qx-picker-day[aria-current=date]{border-color:var(--navy)}
+.qx-picker-dialog .qx-picker-primary,.qx-picker-dialog .qx-picker-day[aria-pressed=true]{background:var(--navy,#153947);color:#fff}
+.qx-picker-dialog :is(.qx-picker-primary,.qx-picker-quiet){min-height:2.4rem;padding:.35rem .55rem}
+.qx-picker-dialog .qx-picker-calendar-head .qx-picker-quiet{padding:0;font-size:1.2rem}
+.qx-picker-dialog .qx-picker-time select{flex:1}
+.qx-picker-hint,.qx-picker-feedback{font-size:.84rem;margin:.5rem 0 .25rem}
+.qx-picker-dialog button:disabled,.qx-picker-trigger:disabled{opacity:.4;cursor:default}
+.qx-picker-trigger:focus-visible,.qx-picker-dialog :is(button,select):focus-visible{outline:2px solid var(--navy,#153947);outline-offset:2px}
+</style>
+<script>
+(()=>{
+ 'use strict';
+ const fields='input[type="date"],input[type="month"],input[type="time"],input[type="datetime-local"],input[data-qx-clock],input[data-pasp-datetime]';
+ const dialog=document.createElement('dialog');
+ if(typeof dialog.showModal!=='function')return;
+ const make=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;};
+ const button=(text,fn,cls)=>{const b=make('button',text,cls);b.type='button';b.onclick=fn;return b;};
+ const pad=n=>String(n).padStart(2,'0');
+ const clock='(?:[01][0-9]|2[0-3]):[0-5][0-9]';
+ const clockRe=new RegExp('^'+clock+'$'),dayRe=/^\d{4}-\d{2}-\d{2}$/;
+ const months=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+ const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const svg={
+  time:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  date:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h2m4 0h2m-8 3h2"/></svg>'
+ };
+ dialog.className='qx-picker-dialog';dialog.id='qxDateTimePicker';dialog.setAttribute('aria-labelledby','qxPickerTitle');document.body.append(dialog);
+ let active=null;
+ const controls=new WeakMap();
+ const editable=input=>input.isConnected&&!input.readOnly&&!input.matches(':disabled');
+ function sync(input){
+  const x=controls.get(input);if(!x)return;
+  x.button.disabled=!editable(input);
+  if(active?.input===input&&(!editable(input)||!input.getClientRects().length)&&dialog.open)dialog.close();
+ }
+ function install(input){
+  if(controls.has(input))return sync(input);
+  const native=input.type;
+  const kind=input.hasAttribute('data-pasp-datetime')||native==='datetime-local'?'datetime':native==='date'||native==='month'?native:'time';
+  const value=input.value;
+  if(native==='time'||native==='datetime-local'){
+   input.type='text';input.value=value?value.slice(0,native==='time'?5:16):'';
+   input.pattern=kind==='time'?clock:'[0-9]{4}-[0-9]{2}-[0-9]{2}T'+clock;
+   input.placeholder=kind==='time'?'HH:mm':'AAAA-MM-DDTHH:mm';
+   if(kind==='time')input.setAttribute('data-qx-clock','');
+   else input.setAttribute('data-qx-datetime','');
+  }
+  if(kind==='time'){
+   input.inputMode='numeric';input.maxLength=5;input.pattern=clock;input.placeholder='HH:mm';input.title='Hora de 00:00 a 23:59 (HH:mm)';
+  }
+  const wrap=make('span',null,'qx-picker-field'),trigger=button(null,()=>open(input,kind,trigger),'qx-picker-trigger');
+  trigger.innerHTML=kind==='time'?svg.time:svg.date;
+  const action=kind==='time'?'Elegir hora en formato de 24 horas':kind==='month'?'Elegir mes':kind==='datetime'?'Elegir fecha y hora':'Abrir calendario';
+  const fieldName=input.getAttribute('aria-label')||input.labels?.[0]?.textContent.trim();
+  trigger.setAttribute('aria-label',fieldName?action+': '+fieldName:action);trigger.title=action;
+  trigger.setAttribute('aria-haspopup','dialog');trigger.setAttribute('aria-controls',dialog.id);
+  controls.set(input,{button:trigger});
+  input.before(wrap);wrap.append(input,trigger);sync(input);
+ }
+ function validDate(input,kind,choice){
+  const probe=document.createElement('input');
+  probe.type=kind==='month'?'month':'date';
+  for(const attr of ['min','max','step']){
+   const bound=input.getAttribute(attr);if(bound&&!(kind==='datetime'&&attr==='step'))probe.setAttribute(attr,kind==='datetime'?bound.slice(0,10):bound);
+  }
+  if(kind!=='datetime'&&input.defaultValue)probe.setAttribute('value',input.defaultValue);
+  probe.value=choice;return probe.value===choice&&probe.validity.valid;
+ }
+ function open(input,kind,trigger){
+  if(!editable(input)||dialog.open)return;
+  const value=input.value;
+  const base=value.slice(0,10),local=today(),monthOnly=kind==='month',combined=kind==='datetime';
+  const selection=dayRe.test(base)?base:'';
+  const initial=selection||(monthOnly&&/^\d{4}-\d{2}$/.test(value)?value+'-01':local);
+  let year=Number(initial.slice(0,4)),month=Number(initial.slice(5,7)),day=selection;
+  const time=combined?value.slice(11,16):kind==='time'?value.slice(0,5):'';
+  const head=make('div',null,'qx-picker-head'),title=make('h3',kind==='time'?'Elegir hora':monthOnly?'Elegir mes':combined?'Elegir fecha y hora':'Elegir fecha');title.id='qxPickerTitle';
+  head.append(title,button('Cerrar',()=>dialog.close(),'qx-picker-quiet'));
+  const body=make('div',null,'qx-picker-body'),footer=make('div',null,'qx-picker-footer');
+  const feedback=make('p',null,'qx-picker-feedback');feedback.setAttribute('role','status');
+  const same=()=>active?.input===input&&editable(input);
+  function apply(v){
+   if(!same()){dialog.close();return}
+   const changed=input.value!==v;input.value=v;
+   dialog.close();
+   if(changed){input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));}
+  }
+  function select(items,name,selected,blank){
+   const s=make('select');s.setAttribute('aria-label',name);
+   if(blank)s.append(new Option(blank,''));
+   for(const [label,value] of items)s.append(new Option(label,String(value)));
+   s.value=String(selected??'');return s;
+  }
+  let accept=null;
+  if(kind!=='time'){
+   const calendar=make('div',null,'qx-picker-calendar'),bar=make('div',null,'qx-picker-calendar-head'),grid=make('div',null,'qx-picker-days');
+   const minY=Number((input.min||'').slice(0,4))||Math.min(1900,year),maxY=Number((input.max||'').slice(0,4))||Math.max(2100,year);
+   const monthSelect=select(months.map((m,i)=>[m,i+1]),'Mes',month);
+   const yearSelect=select(Array.from({length:Math.max(1,Math.min(300,maxY-minY+1))},(_,i)=>[minY+i,minY+i]),'Año',year);
+   const previous=button('‹',()=>move(-1),'qx-picker-quiet'),next=button('›',()=>move(1),'qx-picker-quiet');
+   previous.setAttribute('aria-label','Mes anterior');next.setAttribute('aria-label','Mes siguiente');
+   const dateKey=d=>String(year).padStart(4,'0')+'-'+pad(month)+(d==null?'':'-'+pad(d));
+   function move(delta){
+    const m=month+delta,y=year+(m<1?-1:m>12?1:0);
+    if(y<minY||y>maxY)return;
+    year=y;month=m<1?12:m>12?1:m;render();
+   }
+   function render(focusDay=false){
+    monthSelect.value=String(month);yearSelect.value=String(year);
+    previous.disabled=year<=minY&&month===1;next.disabled=year>=maxY&&month===12;
+    if(monthOnly){if(accept)accept.disabled=!validDate(input,kind,dateKey());return}
+    grid.replaceChildren();
+    for(const name of ['L','M','X','J','V','S','D'])grid.append(make('span',name,'qx-picker-week'));
+    const first=new Date(Date.UTC(year,month-1,1)),skip=(first.getUTCDay()+6)%7,count=new Date(Date.UTC(year,month,0)).getUTCDate();
+    for(let i=0;i<skip;i++)grid.append(make('span'));
+    for(let i=1;i<=count;i++){
+     const key=dateKey(i),b=button(String(i),()=>{
+      if(combined){day=key;render(true);feedback.textContent='Fecha elegida: '+key.split('-').reverse().join('/');}
+      else apply(key);
+     },'qx-picker-day');
+     b.disabled=!validDate(input,kind,key);
+     b.setAttribute('aria-label',i+' de '+months[month-1].toLowerCase()+' de '+year);
+     if(key===local)b.setAttribute('aria-current','date');
+     b.setAttribute('aria-pressed',String(key===day));grid.append(b);
+    }
+    if(focusDay)grid.querySelector('[aria-pressed="true"]')?.focus();
+   }
+   monthSelect.onchange=()=>{month=Number(monthSelect.value);render()};
+   yearSelect.onchange=()=>{year=Number(yearSelect.value);render()};
+   bar.append(previous,monthSelect,yearSelect,next);calendar.append(bar);
+   if(!monthOnly)calendar.append(grid);
+   body.append(calendar);
+   if(monthOnly){accept=button('Aplicar mes',()=>apply(dateKey()),'qx-picker-primary');footer.append(accept);}
+   render();
+  }
+  if(kind==='time'||combined){
+   const digits=n=>Array.from({length:n},(_,i)=>[pad(i),pad(i)]);
+   const hours=select(digits(24),'Hora',clockRe.test(time)?time.slice(0,2):'','Hora');
+   const minutes=select(digits(60),'Minutos',clockRe.test(time)?time.slice(3):'','Minutos');
+   const wrap=make('div',null,'qx-picker-time');
+   wrap.append(hours,make('span',':'),minutes);body.append(make('p','Formato de 24 horas · HH:mm','qx-picker-hint'),wrap);
+   accept=button(combined?'Aplicar fecha y hora':'Aplicar hora',()=>{
+    if(combined&&(!day||!validDate(input,kind,day))){feedback.textContent='Elige una fecha válida en el calendario.';return}
+    if(hours.value===''||minutes.value===''){feedback.textContent='Selecciona la hora y los minutos.';(hours.value===''?hours:minutes).focus();return}
+    const hhmm=hours.value+':'+minutes.value;
+    const sep=input.hasAttribute('data-pasp-datetime')?' ':'T';
+    const out=combined?day+sep+hhmm:hhmm;
+    const probe=document.createElement('input');probe.type=combined?'datetime-local':'time';
+    for(const attr of ['min','max','step'])if(input.hasAttribute(attr))probe.setAttribute(attr,input.getAttribute(attr));
+    probe.value=out.replace(' ','T');if(!probe.value||!probe.validity.valid){feedback.textContent='Elige un valor dentro del intervalo permitido.';return}
+    apply(out);
+   },'qx-picker-primary');
+   footer.append(accept);
+  }
+  if(value&&!input.required)footer.prepend(button('Borrar',()=>apply(''),'qx-picker-quiet'));
+  dialog.replaceChildren(head,body,feedback,footer);active={input,trigger};dialog.showModal();
+  const first=body.querySelector('[aria-pressed="true"]:not(:disabled)')||body.querySelector('select');
+  first?.focus();
+ }
+ dialog.addEventListener('close',()=>{if(dialog.open)return;const trigger=active?.trigger;active=null;if(trigger?.isConnected&&!trigger.disabled)trigger.focus()});
+ dialog.addEventListener('click',e=>{if(e.target!==dialog)return;const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()});
+ const scan=node=>{if(node.nodeType!==1)return;if(node.matches(fields))install(node);node.querySelectorAll(fields).forEach(install)};
+ scan(document.body);
+ new MutationObserver(records=>{
+  for(const r of records){
+   if(r.type==='attributes'){
+    if(r.target.matches(fields)||controls.has(r.target))sync(r.target);
+    else if(r.target.matches('fieldset'))r.target.querySelectorAll(fields).forEach(sync);
+   }else for(const n of r.addedNodes)scan(n);
+  }
+  if(active&&!editable(active.input)&&dialog.open)dialog.close();
+ }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['disabled','readonly']});
+})();
+</script>
 <span class="app-version-corner" aria-label="Versión CX 5.9 PASP">CX 5.9 · PASP</span>
 <div id="simulationNotice" class="simulation-notice">MODO DE PRUEBA · Pacientes ficticios · Sin conexión a pacientes de Drive</div></body></html>
