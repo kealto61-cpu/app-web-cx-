@@ -37,7 +37,7 @@
    try{
     const res=await fetch('/api/simulation/seed-multi-room',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:'{}'});
     const r=await res.json();
-    if(r.access?.length)access.textContent='Usuarios ficticios · copia sus PIN antes de cerrar\n\n'+r.access.map(x=>x.role+'\n'+x.user+'  /  '+x.pin).join('\n\n');
+    if(r.access?.length)access.textContent='Usuarios ficticios · copia sus contraseñas antes de cerrar\n\n'+r.access.map(x=>x.role+'\n'+x.user+'  /  '+x.pin).join('\n\n');
     if(!res.ok){status.textContent=r.error||'No se completó la carga.';return;}
     const x=r.summary;
     status.textContent='Agenda: '+x.published+' · '+x.rooms.join(', ')+' · '+x.patients+' pacientes. Cupos pendientes: '+x.pendingDates.join(' y ')+' ('+x.pending+'). Cancelación pendiente: '+x.cancel+'. Solicitudes en Farmacia, Central y Compras.';
