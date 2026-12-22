@@ -696,3 +696,11 @@ body{font-family:var(--qx-ui-font,system-ui,-apple-system,"Segoe UI",Arial,sans-
  #login.qx-public-identity .auth-form-pane{padding:clamp(18px,6vw,32px)}
  #login.qx-public-identity .qx360-mobile-mark{display:block;width:fit-content;font-size:26px;margin-bottom:21px}
 }
+@media screen {
+ #login.qx-public-identity .auth-form-pane > .field:not([hidden]){margin-bottom:14px}
+ #login.qx-public-identity .auth-form-pane #qxOpenRecovery{margin-top:8px;background:transparent;color:var(--qx-theme-strong,#124852);border-color:transparent;text-decoration:underline;text-underline-offset:4px}
+ #login.qx-public-identity .auth-form-pane #qxOpenRecovery:hover{background:var(--qx-theme-selected,#e8f2f4)}
+ #login.qx-public-identity .auth-form-pane .auth-secure-note b{font-size:12px}
+ #login.qx-public-identity:has(.qx360-wordmark) .auth-brand-logo:not([hidden]){width:fit-content;max-width:100%;height:auto}
+ #login.qx-public-identity:has(.qx360-wordmark) .auth-brand-logo img{display:block;max-height:54px;width:auto;max-width:min(100%,var(--qx-ui-logo,168px));object-fit:contain;height:auto}
+}
