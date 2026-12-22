@@ -19,7 +19,7 @@
  function refreshReset(){
   const allowed=allowedReset(),automatic=allowed&&rpAuto.checked;rpField.hidden=!allowed;rpField.classList.toggle('hidden',!allowed);
   rpPin.disabled=automatic;rpPin.closest('.field').classList.toggle('hidden',automatic);
-  rpForce.closest('.field').classList.toggle('hidden',automatic);rpSave.textContent=automatic?'Generar acceso':'Guardar nuevo PIN';
+  rpForce.closest('.field').classList.toggle('hidden',automatic);rpSave.textContent=automatic?'Generar acceso':'Guardar nueva contraseña';
  }
  const rpLabel=rpField.querySelector('label span');if(rpLabel)rpLabel.textContent='Generar contraseña de primer ingreso';
  const rpHint=q('rpAutoHint');if(rpHint)rpHint.textContent='Vence en 24 horas. Úsala una vez para elegir tu contraseña.';
