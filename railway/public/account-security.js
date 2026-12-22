@@ -21,7 +21,7 @@
   if(name==='newPin'||name==='currentPin')input.maxLength=64;
   wrap.append(input);fields.append(wrap);return input;
  }
- const current=()=>field('currentPin','PIN actual','password','current-password');
+ const current=()=>field('currentPin','Contraseña actual','password','current-password');
  const otp=()=>field('otp','Código del autenticador o de respaldo','text','one-time-code');
  function resetView(label){
   view++;fields.classList.remove('qx-profile-sheet');window.QxLogisticsSignature?.clear();q('qxAccountTitle').textContent=label;action=null;fields.replaceChildren();choices.replaceChildren();message('');send.hidden=true;
@@ -31,24 +31,24 @@
  function line(value){const p=document.createElement('p');p.textContent=value;fields.append(p);}
  function credentials(){current();if(context.mfa)otp();}
  function recovery(){
-  resetView('Recuperar PIN');
+  resetView('Recuperar contraseña');
   field('user','Usuario','text','username');
   next('Solicitar código',async values=>{const res=await request('recovery-request',values);recoverWithCode(values.user);message(res.message);});
   choice('Ya tengo un código',()=>recoverWithCode(q('lu')?.value||''));
  }
  function recoverWithCode(user,hasMfa=false){
-  resetView('Recuperar PIN');
+  resetView('Recuperar contraseña');
   field('user','Usuario','text','username').value=user;
   field('code','Código recibido por correo','text','one-time-code');
-  field('newPin','Nuevo PIN (6–64 caracteres; admite símbolos)','password','new-password');
-  field('confirmPin','Confirmar PIN','password','new-password');
+  field('newPin','Nueva contraseña (6 a 64 caracteres sin espacios)','password','new-password');
+  field('confirmPin','Confirmar contraseña','password','new-password');
   if(hasMfa)otp();
-  next('Actualizar PIN',async values=>{
-   if(values.newPin!==values.confirmPin)throw Error('Los PIN no coinciden.');
+  next('Actualizar contraseña',async values=>{
+   if(values.newPin!==values.confirmPin)throw Error('Las contraseñas no coinciden.');
    delete values.confirmPin;
    const result=await request('recovery-reset',values);
    if(result.requiresOtp){if(!hasMfa){otp().focus();hasMfa=true;}message('Confirma el segundo factor para continuar.');return}
-   resetView('PIN actualizado');message('Inicia sesión con el nuevo PIN. Si tienes autenticador, sigue activo.');
+   resetView('Contraseña actualizada');message('Inicia sesión con la nueva contraseña. Si tienes autenticador, sigue activo.');
   });
  }
  const labelRole=role=>({SUPERADMIN:'Superadministrador',COORDINADOR:'Coordinador',ESPECIALISTA:'Especialista',OPERATIVO:'Operativo',COMPRAS:'Compras',FARMACIA:'Farmacia'}[role]||String(role||'').replaceAll('_',' ').toLowerCase().replace(/^./,c=>c.toUpperCase()));
@@ -100,16 +100,16 @@
    if(window.QxLogisticsSignature?.embed)void window.QxLogisticsSignature.embed(signature,profile);
 
    const security=section('Acceso y recuperación'),securityFields=document.createElement('div');securityFields.className='qx-profile-fields';security.append(securityFields);
-   const pin=input(securityFields,'PIN actual','password',{autocomplete:'current-password',maxLength:64});
-   const nextPin=input(securityFields,'Nuevo PIN','password',{autocomplete:'new-password',maxLength:64});
-   const repeat=input(securityFields,'Confirmar nuevo PIN','password',{autocomplete:'new-password',maxLength:64});
+   const pin=input(securityFields,'Contraseña actual','password',{autocomplete:'current-password',maxLength:64});
+   const nextPin=input(securityFields,'Nueva contraseña','password',{autocomplete:'new-password',maxLength:64});
+   const repeat=input(securityFields,'Confirmar nueva contraseña','password',{autocomplete:'new-password',maxLength:64});
    const otpInput=input(securityFields,context.mfa?'Código del autenticador o respaldo':'Código del autenticador','text',{autocomplete:'one-time-code',maxLength:32});otpInput.parentElement.hidden=!context.mfa;
-   const credentials=()=>{if(!pin.value)throw Error('Digita el PIN actual.');return {currentPin:pin.value,otp:otpInput.value};};
+   const credentials=()=>{if(!pin.value)throw Error('Digita la contraseña actual.');return {currentPin:pin.value,otp:otpInput.value};};
    const pinResult=readout(security,'','qx-profile-status');pinResult.setAttribute('role','status');
-   button(security,'Cambiar PIN',async()=>{
-    if(!nextPin.value||nextPin.value!==repeat.value)throw Error('Confirma el nuevo PIN.');
+   button(security,'Cambiar contraseña',async()=>{
+    if(!nextPin.value||nextPin.value!==repeat.value)throw Error('Confirma la nueva contraseña.');
     const res=await fetch('/api/change-pin',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({...credentials(),newPin:nextPin.value})});
-    const result=await res.json();if(!res.ok)throw Error(result.error||'No se pudo cambiar el PIN.');
+    const result=await res.json();if(!res.ok)throw Error(result.error||'No se pudo cambiar la contraseña.');
     if(view===stamp){mustReenter=true;panel.close();}
    },pinResult,stamp);
 
