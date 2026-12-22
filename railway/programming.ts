@@ -6,6 +6,7 @@ export function validateProgrammingAppointment(row: any) {
     if(!/^\d{4}-\d{2}-\d{2}$/.test(fechaCitaPop)||isNaN(parsed.getTime())||parsed.toISOString().slice(0,10)!==fechaCitaPop)return {error:'Fecha de cita POP inválida. Use YYYY-MM-DD.'};
   }
   if(horaCitaPop&&!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(horaCitaPop))return {error:'Hora de cita POP inválida. Use HH:mm.'};
+  if(horaCitaPop&&!fechaCitaPop)return {error:'Indique la fecha de la cita POP o deje la hora vacía.'};
   return {fechaCitaPop,horaCitaPop};
 }
 
@@ -36,7 +37,10 @@ export function validateProgramPrintFields(b:any,previous:any={}){
   if(!Array.isArray(b.procedimientosAdicionales)||b.procedimientosAdicionales.length>15)return {error:'Registre máximo 15 procedimientos adicionales.'};
   const rows=[];
   for(const p of b.procedimientosAdicionales){
-   const fields=['cups','procedimiento','lateralidad'],clean=Object.fromEntries(fields.map(k=>[k,typeof p?.[k]==='string'?p[k].trim():'']));
+   const fields=['cups','procedimiento','lateralidad'];
+   if(!p||typeof p!=='object'||Array.isArray(p)||fields.some(k=>p[k]!=null&&typeof p[k]!=='string'))
+    return {error:'Revise el formato de CUPS, procedimiento y lateralidad en las filas adicionales.'};
+   const clean=Object.fromEntries(fields.map(k=>[k,typeof p?.[k]==='string'?p[k].trim():'']));
    if(!Object.values(clean).some(Boolean))continue;
    if(!clean.cups||!/^[\p{L}\p{N}][\p{L}\p{N} .-]{0,31}$/u.test(clean.cups)||!clean.procedimiento||clean.procedimiento.length>200||clean.lateralidad.length>40)return {error:'Complete CUPS y procedimiento en cada fila adicional.'};
    rows.push(clean);
