@@ -70,7 +70,7 @@ if(file)file.onchange=async()=>{
    for(const [id,val] of Object.entries(data)){const input=q(id);if(input&&!input.value.trim()&&(id!=='uDocumentType'||input.querySelector('option[value="'+val+'"]')))input.value=val;}
    preview.replaceChildren();status.textContent='Se llenaron solo los campos vacíos. Revisa el formulario y guarda cuando esté listo.';
   };
-  preview.append(list,apply);status.textContent='Verifica los datos. El PDF no se sube y no se importan anexos, roles, PIN ni firmas.';
+  preview.append(list,apply);status.textContent='Verifica los datos. El PDF no se sube y no se importan anexos, roles, contraseñas ni firmas.';
  }catch(e){if(current())status.textContent=e.name==='PasswordException'?'El PDF está protegido. Usa una copia que puedas abrir sin contraseña.':(e.message||'No se pudo leer la ficha.');}
  finally{p?.cleanup();if(load)await load.destroy().catch(()=>{});f=null;}
 };
