@@ -801,7 +801,7 @@ async function handleAccountSecurity(req,url,session=null){
    return {...tokenMessage,delivery:{email:u['RECOVERY EMAIL'],purpose:'reset' as const,code:next}};
   }
   if(!session&&path==='recovery-reset'){
-   if(!validPin(b.newPin))return fail('El nuevo PIN debe tener de 6 a 64 caracteres: letras, números o símbolos, sin espacios.');
+   if(!validPin(b.newPin))return fail('La nueva contraseña debe tener de 6 a 64 caracteres sin espacios. Puedes usar letras, números o símbolos.');
    if(!u['RECOVERY EMAIL']||!valid(u['RECOVERY REQUEST'],'reset'))return fail('Código de recuperación inválido o vencido.');
    if(u['MFA SECRET']&&!otp)return {requiresOtp:true};
    if(!consumeSecond(u,otp,AUTH_PEPPER_V2,uid))return fail('Código de autenticación incorrecto.');
@@ -813,7 +813,7 @@ async function handleAccountSecurity(req,url,session=null){
   if(path==='email-draft'){
    const email=String(b.email||'').trim().toLowerCase();
    if(!validEmail(email))return fail('Digita un correo válido.');
-   if(!await authorize())return fail('PIN o segundo factor incorrecto.',401);
+   if(!await authorize())return fail('Verifica la contraseña y el segundo factor.',401);
    u['RECOVERY EMAIL DRAFT']=email;await save();
    return {ok:true,auditUid:uid,auditAction:'REGISTRAR CORREO POR VERIFICAR'};
   }
@@ -822,7 +822,7 @@ async function handleAccountSecurity(req,url,session=null){
    const email=String(b.email||'').trim().toLowerCase();
    if(!validEmail(email))return fail('Ingrese un correo válido.');
    if(Number(u['RECOVERY ENROLL']?.issued||0)>Date.now()-60000)return fail('Espera un minuto antes de reenviar el código.',429);
-   if(!await authorize())return fail('PIN o segundo factor incorrecto.',401);
+   if(!await authorize())return fail('Verifica la contraseña y el segundo factor.',401);
    const next=newCode();u['RECOVERY ENROLL']={...challenge(next,'verify'),email,issued:Date.now()};await save();
    return {ok:true,delivery:{email,purpose:'verify' as const,code:next}};
   }
@@ -834,7 +834,7 @@ async function handleAccountSecurity(req,url,session=null){
   }
   if(path==='mfa-start'){
    if(u['MFA SECRET'])return fail('El autenticador ya está activo.');
-   if(!await authorize())return fail('PIN incorrecto.',401);
+   if(!await authorize())return fail('Contraseña incorrecta.',401);
    const secret=newTotpSecret();
    u['MFA ENROLL']={secret:sealSecret(secret,AUTH_PEPPER_V2,uid),exp:Date.now()+10*60000,version:ver};await save();
    const label=encodeURIComponent('Cirugía Institucional:'+u['USUARIO']);
@@ -842,7 +842,7 @@ async function handleAccountSecurity(req,url,session=null){
   }
   if(path==='mfa-confirm'){
    const c=u['MFA ENROLL'];if(u['MFA SECRET']||!c||c.version!==ver||c.exp<=Date.now())return fail('Inicie una nueva configuración del autenticador.');
-   if(!await verifyUserPinPayload(u,String(b.currentPin||'')))return fail('PIN incorrecto.',401);
+   if(!await verifyUserPinPayload(u,String(b.currentPin||'')))return fail('Contraseña incorrecta.',401);
    const step=totpStep(openSecret(c.secret,AUTH_PEPPER_V2,uid),otp);
    if(step===null)return fail('Código del autenticador incorrecto.');
    const recovery=generateRecoveryCodes(AUTH_PEPPER_V2,uid);u['MFA SECRET']=c.secret;u['MFA LAST']=step;u['MFA BACKUP']=recovery.hashes;
@@ -851,7 +851,7 @@ async function handleAccountSecurity(req,url,session=null){
   }
   if(path==='mfa-disable'){
    if(!u['MFA SECRET'])return fail('El autenticador no está activo.');
-   if(!await authorize())return fail('PIN o segundo factor incorrecto.',401);
+   if(!await authorize())return fail('Verifica la contraseña y el segundo factor.',401);
    for(const field of ['MFA SECRET','MFA BACKUP','MFA LAST','MFA ENROLL','RECOVERY ENROLL','RECOVERY REQUEST'])delete u[field];
    u['VERSIÓN SESIÓN']=String(Number(ver)+1);await save();return {ok:true,auditUid:uid,auditAction:'DESHABILITAR AUTENTICADOR'};
   }
@@ -917,7 +917,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
   if(!accountRateAllowed(req,server))return json({error:'Espera antes de volver a intentar.'},429);
   const b=(await body(req))||{},user=String(b.user||'').trim().toLowerCase().slice(0,40);
-  if(!validPin(b.newPin)||b.temporary===b.newPin)return json({error:'Elige un PIN distinto de 6 a 64 caracteres: letras, números o símbolos, sin espacios.'},400);
+  if(!validPin(b.newPin)||b.temporary===b.newPin)return json({error:'Elige una contraseña diferente de 6 a 64 caracteres sin espacios. Puedes usar letras, números o símbolos.'},400);
   const activated=await institutionDb.begin(async db=>{
    const hit=(await db.unsafe("select user_id,payload from qx_users where username=$1 for update",[user]))[0];
    if(!hit)return false;
@@ -935,7 +935,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  }
  if(url.pathname==="/api/login"&&req.method==="POST"){
    if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
-   if(!loginRateAllowed(req,server)){await authDelay();return json({error:"Usuario o PIN incorrectos."},429)}
+   if(!loginRateAllowed(req,server)){await authDelay();return json({error:"Usuario o contraseña incorrectos."},429)}
    const b=(await body(req))||{},u=String(b.user||"").trim().toLowerCase().slice(0,40),pin=String(b.pin||""),otp=String(b.otp||"").trim();
    const login=await institutionDb.begin(async db=>{
     const r=await db.unsafe("select user_id,payload from qx_users where username=$1 for update",[u]);
@@ -976,7 +976,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  const s=sess(req);if(!s)return json({error:"Sesión no autorizada o vencida."},401);const account=await findUserById(s.uid);if(!account||norm(account.payload['ESTADO'])!=='ACTIVO'||String(account.payload['VERSIÓN SESIÓN']||'1')!==String(s.ver||'1'))return json({error:'La sesión cambió. Inicie sesión nuevamente.'},401);
  const permissions=await getRolePermissions(account.payload['ROL']);s.role=account.payload['ROL'];const mustChangePin=norm(account.payload['CAMBIO PIN REQUERIDO'])==='SI';
  if(url.pathname==='/api/me')return json({valid:true,user:s.user,name:account.payload['NOMBRE']||s.name,role:s.role,permissions,mustChangePin,token:sha(cookies(req).qx_session)});
- if(mustChangePin&&url.pathname!=='/api/change-pin')return json({error:'Debe cambiar el PIN temporal antes de continuar.'},403);
+ if(mustChangePin&&url.pathname!=='/api/change-pin')return json({error:'Debe cambiar la contraseña temporal antes de continuar.'},403);
  if(url.pathname==='/api/support/error-guide'){
   if(req.method!=='GET')return json({error:'Método no permitido.'},405);
   const entries=getErrorGuide(s.role,permissions);
@@ -1236,8 +1236,8 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  }
  if(url.pathname==="/api/change-pin"&&req.method==="POST"){
    const b=await body(req),current=String(b.currentPin||""),next=String(b.newPin||"");
-   if(current===next)return json({error:"Elige un PIN distinto del PIN actual."},400);
-   if(!validPin(next))return json({error:"El nuevo PIN debe tener de 6 a 64 caracteres: letras, números o símbolos, sin espacios."},400);
+   if(current===next)return json({error:"Elige una contraseña diferente a la actual."},400);
+   if(!validPin(next))return json({error:"La nueva contraseña debe tener de 6 a 64 caracteres sin espacios. Puedes usar letras, números o símbolos."},400);
    const changed=await institutionDb.begin(async db=>{
     const hits=await db.unsafe("select user_id,payload from qx_users where user_id=$1 for update",[s.uid]);
     const hit=hits[0];if(!hit||norm(hit.payload['ESTADO'])!=='ACTIVO'||String(hit.payload['VERSIÓN SESIÓN']||'1')!==String(s.ver||'1'))return null;
@@ -1248,7 +1248,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
     u["PIN ACTUALIZADO EN"]=nowBog();u["CAMBIO PIN REQUERIDO"]="NO";u["VERSIÓN SESIÓN"]=String(Number(s.ver||1)+1);u["ACTUALIZADO EN"]=nowBog();
     await patchUserRow(hit.user_id,u,db);return u;
    });
-   if(!changed)return json({error:"PIN actual incorrecto o sesión no vigente."},401);
+   if(!changed)return json({error:"Contraseña actual incorrecta o sesión no vigente."},401);
    await outbox("USUARIO",String(changed["ID USUARIO"]||""),"CAMBIO_PIN",{"ID USUARIO":changed["ID USUARIO"],"USUARIO":changed["USUARIO"],"ACTUALIZADO EN":changed["ACTUALIZADO EN"]});await audit(s,"CAMBIO PIN","USUARIOS",String(changed["ID USUARIO"]||""),"Cambio de PIN propio");
    return json({ok:true});
  }
@@ -1317,7 +1317,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    const grants=b.sites===undefined?[PRIMARY_SITE]:await validSiteInput(b.sites);
    if(!grants)return json({error:"Seleccione al menos una sede autorizada."},400);
    if(!nombre||nombre.length>160)return json({error:"Ingrese un nombre válido."},400);
-   if(!firstAccess&&!validPin(pin))return json({error:"El PIN debe tener de 6 a 64 caracteres: letras, números o símbolos, sin espacios."},400);
+   if(!firstAccess&&!validPin(pin))return json({error:"La contraseña debe tener de 6 a 64 caracteres sin espacios. Puedes usar letras, números o símbolos."},400);
    const requireDocument=requiresProfessionalDocument(rol)||isScopedDemoNurse(usuario,rol);
    const document=normalizeProfessionalDocument(b.document);
    const documentType=normalizeDocumentType(b.documentType);
@@ -1328,7 +1328,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    const validRoles=await sql.unsafe("select payload from qx_roles");if(!validRoles.some(x=>{const p=objectPayload(x.payload);return String(p["ID ROL"]||"").toUpperCase()===rol&&String(p["ESTADO"]||"ACTIVO").toUpperCase()==="ACTIVO"}))return json({error:"Rol no válido."},400);
    const id="USR-"+randomUUID().slice(0,8).toUpperCase(),created=nowBog();
    const issued=firstAccess&&canIssueFirstAccess(usuario,rol)?issueTemporaryPin():null;
-   if(firstAccess&&!issued)return json({error:'Este perfil requiere un PIN manual.'},400);
+   if(firstAccess&&!issued)return json({error:'Este perfil requiere una contraseña manual.'},400);
    const u={"ID USUARIO":id,"USUARIO":usuario,"NOMBRE":nombre,"SEDES AUTORIZADAS":grants,"CARGO":String(b.cargo??(rol==="ESPECIALISTA"?specialty:"")).trim().slice(0,120),"SERVICIO":rol==="ESPECIALISTA"?specialty:"Cirugía","ROL":rol,"HASH PIN":await hashRailwayPin(issued?.temporary||pin),"ESTADO":"ACTIVO","CREADO EN":created,"CREADO POR":s.user,"ÚLTIMO INGRESO":"","ACTUALIZADO EN":created,"CAMBIO PIN REQUERIDO":issued||b.forceChange||rol==="ESPECIALISTA"?"SI":"NO","SALT PIN":"","PIN ACTUALIZADO EN":created,"INTENTOS FALLIDOS":"0","BLOQUEADO HASTA":"","VERSIÓN SESIÓN":"1","ALGORITMO PIN":PIN_ALGORITHM};
    if(issued){u[TEMPORARY_PIN_EXPIRES_FIELD]=issued.expiresAt;u[TEMPORARY_PIN_USED_FIELD]=false;}
    if(document)u["DOCUMENTO PERFIL CIFRADO"]=sealSecret(document,AUTH_PEPPER_V2,id+'|PROFILE_DOCUMENT');
@@ -1388,15 +1388,15 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  if(url.pathname==="/api/users/reset-pin"&&req.method==="POST"){if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede administrar la configuración y los accesos."},403);
    if(!sameAuthOrigin(req,url))return json({error:'Origen no autorizado.'},403);
    const b=await body(req),pin=String(b.pin||""),firstAccess=b.firstAccess===true;
-   if(!firstAccess&&!validPin(pin))return json({error:"El PIN debe tener de 6 a 64 caracteres: letras, números o símbolos, sin espacios."},400);
+   if(!firstAccess&&!validPin(pin))return json({error:"La contraseña debe tener de 6 a 64 caracteres sin espacios. Puedes usar letras, números o símbolos."},400);
    const changed=await institutionDb.begin(async db=>{
     const hits=await db.unsafe("select user_id,payload from qx_users where user_id=$1 for update",[String(b.id||"")]);
     const hit=hits[0];if(!hit)return {error:'Usuario no encontrado.',status:404};
     const u={...hit.payload},version=String(Number(u["VERSIÓN SESIÓN"]||1)+1);
     let issued=null;
     if(firstAccess){
-      if(norm(u['ESTADO'])!=='ACTIVO'||!canIssueFirstAccess(u['USUARIO'],u['ROL']))return {error:'Este perfil requiere un PIN manual.',status:400};
-      if(u['MFA SECRET'])return {error:'Esta cuenta tiene autenticador. Usa un PIN manual; el autenticador no se cambia.',status:409};
+      if(norm(u['ESTADO'])!=='ACTIVO'||!canIssueFirstAccess(u['USUARIO'],u['ROL']))return {error:'Este perfil requiere una contraseña manual.',status:400};
+      if(u['MFA SECRET'])return {error:'Esta cuenta tiene autenticador. Usa una contraseña manual. El autenticador se mantiene activo.',status:409};
       issued=issueTemporaryPin();
       await rehashPin(u,issued.temporary);
       u[TEMPORARY_PIN_EXPIRES_FIELD]=issued.expiresAt;u[TEMPORARY_PIN_USED_FIELD]=false;
