@@ -657,3 +657,42 @@ body{font-family:var(--qx-ui-font,system-ui,-apple-system,"Segoe UI",Arial,sans-
 .qx-basket-item{padding:.55rem;border-bottom:1px solid var(--line)}
 #qxBasketPharmacyPanel{margin-bottom:.7rem}
 @media(max-width:620px){.qx-institution-ui #qxAgendaTable .qx-agenda-actions .qx-agenda-icon{height:36px;width:36px}}
+
+/* Identidad de acceso y jerarquía de los espacios operativos */
+@media screen {
+ #login.qx-public-identity:has(.qx360-wordmark){overflow:auto;align-items:safe center;padding:clamp(12px,3vw,48px)!important}
+ #login.qx-public-identity:has(.qx360-wordmark) .loginbox{
+  width:min(1030px,100%)!important;min-width:0;flex-shrink:0;border:1px solid #d5e2e6!important;border-radius:20px!important;box-shadow:0 20px 68px #10283d1a!important}
+ #login.qx-public-identity:has(.qx360-wordmark) .auth-brand-pane{
+  padding:clamp(32px,4vw,64px);isolation:isolate;
+  background:radial-gradient(ellipse at 93% 97%,#086e75,transparent 60%),linear-gradient(132deg,#091d35,#113955)}
+ #login.qx-public-identity:has(.qx360-wordmark) .auth-brand-pane::after{
+  inset:auto -36% -44% auto;width:120%;height:auto;aspect-ratio:1;border-radius:50%;transform:none;
+  background:repeating-radial-gradient(circle,transparent 0 17px,#77ecdd36 18px,transparent 19px 30px);pointer-events:none}
+ #login.qx-public-identity:has(.qx360-wordmark) .auth-brand-pane::before{
+  inset:0;width:auto;height:auto;transform:none;border:0;border-radius:0;
+  background:radial-gradient(circle,#84f6e544 1px,transparent 1.4px) 0 0/24px 24px;mask-image:linear-gradient(215deg,#000,transparent 47%)}
+ #login.qx-public-identity .qx360-wordmark{border:0;padding:0;font-size:clamp(44px,4vw,64px);letter-spacing:-.055em;margin:0 0 16px}
+ #login.qx-public-identity .qx360-wordmark::after{content:"";display:inline-block;width:.16em;height:.16em;margin-left:.1em;border-radius:50%;background:#64e5cf}
+ #login.qx-public-identity:has(.qx360-wordmark) .auth-brand-pane .auth-kicker{font-size:11px;line-height:1.6;letter-spacing:.12em;color:#a5f4e7}
+ #login.qx-public-identity:has(.qx360-wordmark) .auth-brand-pane h2{margin-top:42px;font-size:clamp(27px,2.8vw,40px);font-weight:550;letter-spacing:-.035em;line-height:1.15;text-wrap:balance}
+ #login.qx-public-identity .auth-form-pane{padding:clamp(24px,3.6vw,54px);min-width:0}
+ #login.qx-public-identity .auth-form-pane h3{font-size:max(26px,var(--qx-ui-heading,19px));letter-spacing:-.03em}
+ #login.qx-public-identity .auth-form-pane .auth-kicker{font-size:11px;letter-spacing:.12em;margin-bottom:10px}
+ #login.qx-public-identity .auth-form-pane :is(.auth-help,.field label,.auth-secure-note){font-size:max(13px,var(--qx-ui-body,13px));line-height:1.5}
+ #login.qx-public-identity .auth-form-pane .field input{font-size:16px;min-height:46px;padding-inline:14px;border-radius:9px}
+ #login.qx-public-identity .auth-form-pane :is(#lb,#companionLogin,#qxOpenRecovery){min-height:44px;font-size:14px;border-radius:9px;white-space:normal}
+ #login.qx-public-identity .auth-form-pane #lb{font-weight:700;min-height:48px}
+ .qx-institution-ui #qxMainNav > button{border-radius:9px;min-height:44px;line-height:1.35}
+ .qx-institution-ui #qxMainNav > button.active{box-shadow:inset 3px 0 var(--qx-theme-strong,currentColor);font-weight:750}
+ .qx-institution-ui main .view :is(.panel,.table-wrap,.metric){border-radius:13px;box-shadow:0 3px 12px #102a4309}
+ .qx-institution-ui main .view :is(h2,h3){letter-spacing:-.018em;text-wrap:balance}
+ .qx-institution-ui main .view :is(td,.metric){font-variant-numeric:tabular-nums}
+ .qx-institution-ui main .view :is(input,select,textarea,button):focus-visible{outline:3px solid var(--qx-theme-focus,#14716e);outline-offset:2px}
+}
+@media screen and (max-width:800px){
+ #login.qx-public-identity:has(.qx360-wordmark) .loginbox{grid-template-columns:minmax(0,1fr)!important;max-width:470px}
+ #login.qx-public-identity .auth-brand-pane{display:none}
+ #login.qx-public-identity .auth-form-pane{padding:clamp(18px,6vw,32px)}
+ #login.qx-public-identity .qx360-mobile-mark{display:block;width:fit-content;font-size:26px;margin-bottom:21px}
+}
