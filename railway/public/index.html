@@ -2568,7 +2568,7 @@ function chooseCompanionPanel(panel){
 }
 
 const companionPrivateLink=new URLSearchParams(location.hash.slice(1)).get('acceso')||'';
-const liveTracking={code:'',epoch:0,timer:null,last:null,inFlight:false,sound:false,audio:null};
+const liveTracking={code:'',epoch:0,timer:null,last:null,inFlight:false,retryAt:0,sound:false,audio:null};
 function trackingDisplay(d){
   const patient=d.paciente?'<div class="statusbox"><strong>Paciente:</strong> '+esc(d.paciente)+'</div>':'';
   if(d.terminal)return patient+'<div class="companion-final-notice">'+esc(d.aviso||'El seguimiento ha finalizado.')+'</div>';
@@ -2603,11 +2603,16 @@ async function toggleTrackingSound(){
 }
 function stopLiveTracking(clear=true){
   liveTracking.epoch++;if(liveTracking.timer!==null)clearTimeout(liveTracking.timer);
-  liveTracking.timer=null;liveTracking.inFlight=false;
+  liveTracking.timer=null;liveTracking.inFlight=false;liveTracking.retryAt=0;
   if(clear){liveTracking.code='';liveTracking.last=null;liveTracking.sound=false;
     $('trackLiveControls').classList.add('hidden');$('trackLiveStatus').textContent='';$('trackAlert').textContent='';$('trackAlert').classList.add('hidden');updateTrackingSoundUi();}
 }
-function scheduleTrackingRefresh(epoch,delay=Math.max(5,Number(window.CxSettings?.refreshSeconds)||15)*1000){
+// Authenticated tracking is limited to 100 refreshes per 10 minutes per link and peer.
+function trackingRefreshSeconds(){
+  const seconds=Number(window.CxSettings?.refreshSeconds);
+  return Number.isFinite(seconds)&&seconds>0?Math.max(10,Math.min(300,Math.ceil(seconds))):15;
+}
+function scheduleTrackingRefresh(epoch,delay=trackingRefreshSeconds()*1000){
   if(epoch!==liveTracking.epoch||!liveTracking.code||!liveTracking.last?.active||liveTracking.last?.terminal)return;
   if(liveTracking.timer!==null)clearTimeout(liveTracking.timer);
   liveTracking.timer=setTimeout(()=>{liveTracking.timer=null;refreshLiveTracking(epoch)},delay);
@@ -2621,21 +2626,28 @@ function trackingUpdated(previous,data){
 }
 async function refreshLiveTracking(epoch,initial=false){
   if(epoch!==liveTracking.epoch||liveTracking.inFlight||!liveTracking.code)return;
-  const code=liveTracking.code;liveTracking.inFlight=true;
+  if(liveTracking.retryAt>Date.now()){scheduleTrackingRefresh(epoch,liveTracking.retryAt-Date.now());return;}
+  const code=liveTracking.code;liveTracking.inFlight=true;let nextDelay=trackingRefreshSeconds()*1000;
   try{
     const data=await api('/api/tracking',{method:'POST',body:JSON.stringify({pin:code,link:companionPrivateLink})});
     if(epoch!==liveTracking.epoch||code!==liveTracking.code)return;
-    const previous=liveTracking.last;
+    const previous=liveTracking.last;liveTracking.retryAt=0;
     $('trackResult').innerHTML=trackingDisplay(data);trackingUpdated(previous,data);liveTracking.last=data;
     if(data.terminal){$('trackAlert').classList.add('hidden');liveTracking.sound=false;updateTrackingSoundUi();}
     $('trackLiveControls').classList.toggle('hidden',!data.active||Boolean(data.terminal));
-    $('trackLiveStatus').textContent=data.terminal?'Seguimiento finalizado.':data.active?'Actualización automática cada 15 segundos.':'Este seguimiento no está activo.';
+    $('trackLiveStatus').textContent=data.terminal?'Seguimiento finalizado.':data.active?'Actualización automática cada '+trackingRefreshSeconds()+' segundos.':'Este seguimiento no está activo.';
   }catch(error){
     if(epoch!==liveTracking.epoch)return;
-    if(!liveTracking.last||/no se encontro|token.*(?:inval|desconocid)|codigo.*(?:inval|desconocid)/.test(norm(error.message))){stopLiveTracking();$('trackResult').innerHTML='<div class="notice">'+esc(error.message)+'</div>';}
-    else $('trackLiveStatus').textContent='No se pudo actualizar. Reintentando automáticamente...';
+    const status=Number(error?.status)||0;
+    // Expired or revoked credentials must never leave an old clinical notice visible.
+    if([400,401,403,404,410,413,415,422].includes(status)||!liveTracking.last||/no se encontro|token.*(?:inval|desconocid)|codigo.*(?:inval|desconocid)/.test(norm(error.message))){
+      stopLiveTracking();$('trackResult').innerHTML='<div class="notice">'+esc(status===401||status===403||status===404||status===410?'Código de seguimiento inválido o no disponible.':window.QxErrorNotices?.safeText(error.message,error.qxCode)||'No fue posible consultar el seguimiento.')+'</div>';
+    }else{
+      nextDelay=Math.max(nextDelay,(status===429?60:30)*1000);liveTracking.retryAt=Date.now()+nextDelay;
+      $('trackLiveStatus').textContent='Información sin actualizar. Nuevo intento automático en '+(nextDelay/1000)+' segundos.';
+    }
   }finally{
-    if(epoch===liveTracking.epoch){liveTracking.inFlight=false;scheduleTrackingRefresh(epoch);}
+    if(epoch===liveTracking.epoch){liveTracking.inFlight=false;scheduleTrackingRefresh(epoch,nextDelay);}
   }
 }
 async function track(){
