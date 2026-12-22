@@ -6,8 +6,9 @@ export function adminRailwayPage(source:string){
   page=page.slice(0,at)+revised+page.slice(at+old.length);
  }
  replace('<p id="qxSecurityMailStatus" role="status"></p>','<p id="qxSecurityMailStatus" role="status"></p><p class="muted" id="qxRailwayRecoveryHint"></p>');
- replace('<button type="button" class="btn soft" id="qxConfigOpenUsers">Gestionar usuarios y PIN</button>',
-  '<button type="button" class="btn soft" id="qxConfigOpenUsers">Gestionar usuarios y PIN</button><a id="qxRailwayRecovery" class="btn soft" target="_blank" rel="noopener noreferrer" hidden>Configurar remitente en Railway</a>');
+ const usersButton=page.match(/<button\b[^>]*\bid="qxConfigOpenUsers"[^>]*>[^<]*<\/button>/g);
+ if(usersButton?.length!==1)throw Error('No se encontró un botón único de gestión de usuarios.');
+ replace(usersButton[0],usersButton[0]+'<a id="qxRailwayRecovery" class="btn soft" target="_blank" rel="noopener noreferrer" hidden>Configurar remitente en Railway</a>');
  replace('<p>Copias diarias: se administran en el servicio de base de datos.</p>',
   '<p id="qxRailwayBackupsHint">Este panel no confirma si hay respaldos activos. Revisa su estado en la pestaña Backups del servicio de base de datos.</p><div class="program-tabbar"><a id="qxRailwayBackups" class="btn soft" target="_blank" rel="noopener noreferrer" hidden>Abrir Postgres en Railway</a></div>');
  replace('<fieldset class="field"><legend>Sedes autorizadas</legend><div id="qxUserSites"></div></fieldset>',
