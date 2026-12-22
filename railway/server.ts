@@ -1,4 +1,5 @@
 import {getErrorGuide} from './error-guide.ts';
+import {companionPushNotice} from './companion-push.ts';
 import {caseClinicalFields,clinicalAge,clinicalFields,stripClinicalFields} from './patient-clinical.ts';
 import {handleNursingNoteTemplates} from './nursing-note-templates';
 import {patientProcedureConflict,patientDuplicateIndex} from './patient-duplicate.ts';
@@ -509,16 +510,13 @@ function companionCardToken(link:unknown,pin:unknown){
  const expected=String(createHmac('sha256',AUTH_PEPPER_V2).update('QX acompañante PIN v1:'+token).digest().readUIntBE(0,6)%1000000).padStart(6,'0');
  return timingSafeEqual(Buffer.from(pin),Buffer.from(expected))?token:'';
 }
-async function sendCompanionPush(caseId,payload,message,messageId){
+async function sendCompanionPush(caseId){
   if(!PUSH_READY)return {sent:0,disabled:true};
   const rows=await sql.unsafe("select id,subscription from companion_push_subscriptions where case_id=$1 and active=true",[String(caseId||"")]);
   let sent=0;
-  const notice=JSON.stringify({
-    title:"Clínica AMA · Seguimiento quirúrgico",
-    body:String(message||"Hay una actualización en el seguimiento quirúrgico."),
-    tag:"cx-"+String(caseId||""),
-    data:{url:"/?follow=1",caseId:String(caseId||""),messageId:String(messageId||"")}
-  });
+  let name='';
+  try{name=(normalizeProgrammingIdentity(await readSystemConfig('IDENTIDAD PROGRAMACION',identityDefaults))||identityDefaults).name;}catch{}
+  const notice=JSON.stringify(companionPushNotice(name,caseId,AUTH_PEPPER_V2));
   for(const row of rows){
     try{
       const sub=objectPayload(row.subscription);
@@ -528,7 +526,7 @@ async function sendCompanionPush(caseId,payload,message,messageId){
     }catch(e){
       const status=Number(e?.statusCode||0);
       if(status===404||status===410)await sql.unsafe("update companion_push_subscriptions set active=false where id=$1",[row.id]);
-      else console.error("PUSH_SEND_ERROR",String(e?.message||e));
+      else console.error("PUSH_SEND_ERROR",status||'unknown');
     }
   }
   return {sent};
@@ -547,7 +545,7 @@ async function setCompanionNotice(session,id,messageId,origin="MANUAL"){
   };
   const c=await updateCase(session,id,patch,"AVISO ACOMPAÑANTE");
   await audit(session,"NOTIFICAR ACOMPAÑANTE","ACOMPAÑANTES",id,msg.id+" · "+patch["ORIGEN AVISO ACOMPAÑANTE"]);
-  await sendCompanionPush(id,hit.payload,text,msg.id);
+  await sendCompanionPush(id);
   return {...c,aviso:text,avisoFecha:patch["FECHA/HORA AVISO ACOMPAÑANTE"],avisoId:msg.id};
 }
 async function autoNotifyCompanion(session,id,stateName){
