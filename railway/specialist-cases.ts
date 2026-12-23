@@ -1,3 +1,4 @@
+import {decodeFile} from './record-vault.ts';
 import {auditFileAccess,confirmFileReview,visibleFileReview} from './clinical-file-review.ts';
 import {isProgramDay,programMinute} from './programming-workspace.ts';
 
@@ -44,7 +45,7 @@ export async function handleSpecialistCases(url:URL,d:any,req?:Request){
    if(result.fresh)await audit(s,'CONFIRMAR REVISIÓN DE SOPORTE','ESPECIALISTAS',item.c.id,key);
    return json({ok:true,review:result.review});
   }
-  const bytes=Buffer.from(item.row.content_base64,'base64');
+  const bytes=decodeFile(key,item.row.content_base64,item.c.id);
   const previewMime=preview?specialistPreviewMime(item.row.mime_type,bytes):'';
   if(preview&&!previewMime)return json({error:'Vista previa no disponible. Descargue el archivo si reconoce el formato.'},415);
   const reviewerName=String(d.account?.payload?.['NOMBRE']||s.name||'Especialista').trim().slice(0,150);
