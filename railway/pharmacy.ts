@@ -1,3 +1,4 @@
+import {encodeCase,decodeFile} from './record-vault.ts';
 import {createHash,randomUUID} from 'node:crypto';
 import {isProgramDay} from './programming-workspace.ts';
 import {requireLogisticsSignature} from './logistics-signature.ts';
@@ -275,7 +276,7 @@ export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasP
   if(!row)return json({error:'Soporte no disponible.'},404);
   const name=row.original_name.replace(/[^a-zA-Z0-9._ -]/g,'_').slice(0,140)||'soporte';
   await audit(s,'DESCARGAR SOPORTE','LOGÍSTICA',row.case_id,request);
-  return new Response(new Uint8Array(Buffer.from(row.content_base64,'base64')),{headers:{'content-type':row.mime_type,'content-disposition':'attachment; filename="'+name+'"','cache-control':'private, no-store','x-content-type-options':'nosniff'}});
+  return new Response(new Uint8Array(decodeFile(file,row.content_base64,row.case_id)),{headers:{'content-type':row.mime_type,'content-disposition':'attachment; filename="'+name+'"','cache-control':'private, no-store','x-content-type-options':'nosniff'}});
  }
  if(path==='document'&&method==='GET'&&(categories.length||sender)){
   const id=labelText(url.searchParams.get('id'),18);if(!/^\d{1,18}$/.test(id))return json({error:'Solicitud no válida.'},400);
@@ -351,7 +352,7 @@ export async function handlePharmacy(req:Request,url:URL,{sql,s,permissions,hasP
     if(!patient)return {error:'No se encuentra la ficha del paciente en esta sede.',status:409};
     const fields={...patient.payload,[supportColumns.casaComercial]:supplier};
     if(!labelText(fields[supportColumns.instrumental],300))fields[supportColumns.instrumental]=[...new Set(tools)].join(' · ').slice(0,300);
-    await tx.unsafe('update qx_cases set payload=$2::jsonb,updated_at=now() where case_id=$1',[row.case_id,JSON.stringify(fields)]);
+    await tx.unsafe('update qx_cases set payload=$2::jsonb,updated_at=now() where case_id=$1',[row.case_id,encodeCase(fields)]);
    }
    await tx.unsafe(`update qx_pharmacy_request set status=$1,handled_by=$2,handled_at=now(),
     receipt_signature=coalesce($3,receipt_signature),received_at=case when $3::text is null then received_at else now() end,
