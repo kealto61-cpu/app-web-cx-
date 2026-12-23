@@ -51,11 +51,15 @@ test('Same-origin policy distinguishes public hosts and local development',()=>{
 })
 test('Session renewal is bounded by idle and absolute deadlines',()=>{
  const now=1800000000000
- assert.equal(context.sessionWindow(now,now).maxAge,1800)
+ assert.equal(context.sessionWindow(now,now).maxAge,3600)
+ assert(page.includes('now-last>=3600000'))
+ assert(page.includes('now-last>=3300000'))
  assert.equal(context.sessionWindow(now+14*3600000-12000,now).maxAge,12)
  assert.equal(context.sessionWindow(now+14*3600000,now).maxAge,0)
 })
 test('Existing credentials stay readable and new credentials follow the new policy',()=>{
+ for(const bad of ['Ab3!x','Abc!xy','123!45','Ab3 xy','Abb1! y','Abcde9'])assert(!context.newPasswordAllowed(bad))
+ for(const good of ['Ab3!xy','abc1_d','5Jk9#b'])assert(context.newPasswordAllowed(good))
  assert(context.validPin('Corta47'))
  assert(!context.newPasswordAllowed('Corta47'))
  assert(!context.newPasswordAllowed('12345678901234567890'))
