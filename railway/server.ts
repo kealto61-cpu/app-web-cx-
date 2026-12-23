@@ -61,7 +61,7 @@ const localSite=new AsyncLocalStorage<any>();
 const database=()=>localSite.getStore()?.db||institutionDb;
 const sql={unsafe:(query:string,args:any[]=[])=>database().unsafe(query,args),begin:(f:any)=>database().begin(f)};
 const activeSite=()=>localSite.getStore()?.site;
-const PORT=Number(Bun.env.PORT||3000),SESSION_TTL=30*60_000,SESSION_RENEW_BEFORE=28*60_000,SESSION_ABSOLUTE=14*60*60_000;
+const PORT=Number(Bun.env.PORT||3000),SESSION_TTL=60*60_000,SESSION_RENEW_BEFORE=SESSION_TTL-2*60_000,SESSION_ABSOLUTE=14*60*60_000;
 const SESSION_SECRET=String(Bun.env.SESSION_SECRET||"");
 const AUTH_PEPPER_V2=String(Bun.env.AUTH_PEPPER||Bun.env.RAILWAY_AUTH_PEPPER_V2||"");
 if(SESSION_SECRET.length<32)throw new Error("SESSION_SECRET missing or too short");
@@ -348,7 +348,7 @@ function validPin(pin){
   return true;
 }
 function newPasswordAllowed(pin:unknown){
- return typeof pin==='string' && pin.length>=15 && validPin(pin) && !/^\d+$/.test(pin)
+ return typeof pin==='string' && validPin(pin) && /[a-z]/i.test(pin) && /[0-9]/.test(pin) && /[^a-z0-9]/i.test(pin)
    && new Set(pin.toLowerCase()).size>=3 && !['password1234567','administrador123','qwertyuiopasdfgh','123456789abcdef'].includes(pin.toLowerCase());
 }
 function hashRailwayPin(pin){return hashPin(pin,AUTH_PEPPER_V2)}
@@ -831,7 +831,7 @@ async function handleAccountSecurity(req,url,session=null){
    return {...tokenMessage,delivery:{email:u['RECOVERY EMAIL'],purpose:'reset' as const,code:next}};
   }
   if(!session&&path==='recovery-reset'){
-   if(!newPasswordAllowed(b.newPin))return fail('La nueva contraseña debe tener de 15 a 64 caracteres sin espacios. Evita secuencias comunes y claves solo numéricas.');
+   if(!newPasswordAllowed(b.newPin))return fail('La nueva contraseña debe tener de 6 a 64 caracteres sin espacios, con una letra, un número y un símbolo.');
    if(!u['RECOVERY EMAIL']||!valid(u['RECOVERY REQUEST'],'reset'))return fail('Código de recuperación inválido o vencido.');
    if(u['MFA SECRET']&&!otp)return {requiresOtp:true};
    if(!consumeSecond(u,otp,AUTH_PEPPER_V2,uid))return fail('Código de autenticación incorrecto.');
@@ -950,7 +950,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
   if(!accountRateAllowed(req,server))return json({error:'Espera antes de volver a intentar.'},429);
   const b=(await body(req))||{},user=String(b.user||'').trim().toLowerCase().slice(0,40);
-  if(!newPasswordAllowed(b.newPin)||b.temporary===b.newPin)return json({error:'Elige una contraseña diferente de 15 a 64 caracteres sin espacios. Evita secuencias comunes y claves solo numéricas.'},400);
+  if(!newPasswordAllowed(b.newPin)||b.temporary===b.newPin)return json({error:'Elige una contraseña diferente de 6 a 64 caracteres sin espacios, con una letra, un número y un símbolo.'},400);
   const activated=await institutionDb.begin(async db=>{
    const hit=(await db.unsafe("select user_id,payload from qx_users where username=$1 for update",[user]))[0];
    if(!hit)return false;
@@ -1273,7 +1273,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  if(url.pathname==="/api/change-pin"&&req.method==="POST"){
    const b=await body(req),current=String(b.currentPin||""),next=String(b.newPin||"");
    if(current===next)return json({error:"Elige una contraseña diferente a la actual."},400);
-   if(!newPasswordAllowed(next))return json({error:"La nueva contraseña debe tener de 15 a 64 caracteres sin espacios. Evita secuencias comunes y claves solo numéricas."},400);
+   if(!newPasswordAllowed(next))return json({error:"La nueva contraseña debe tener de 6 a 64 caracteres sin espacios, con una letra, un número y un símbolo."},400);
    const changed=await institutionDb.begin(async db=>{
     const hits=await db.unsafe("select user_id,payload from qx_users where user_id=$1 for update",[s.uid]);
     const hit=hits[0];if(!hit||norm(hit.payload['ESTADO'])!=='ACTIVO'||String(hit.payload['VERSIÓN SESIÓN']||'1')!==String(s.ver||'1'))return null;
@@ -1353,7 +1353,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    const grants=b.sites===undefined?[PRIMARY_SITE]:await validSiteInput(b.sites);
    if(!grants)return json({error:"Seleccione al menos una sede autorizada."},400);
    if(!nombre||nombre.length>160)return json({error:"Ingrese un nombre válido."},400);
-   if(!firstAccess&&!newPasswordAllowed(pin))return json({error:"La contraseña debe tener de 15 a 64 caracteres sin espacios. Evita secuencias comunes y claves solo numéricas."},400);
+   if(!firstAccess&&!newPasswordAllowed(pin))return json({error:"La contraseña debe tener de 6 a 64 caracteres sin espacios, con una letra, un número y un símbolo."},400);
    const requireDocument=requiresProfessionalDocument(rol)||isScopedDemoNurse(usuario,rol);
    const document=normalizeProfessionalDocument(b.document);
    const documentType=normalizeDocumentType(b.documentType);
@@ -1424,7 +1424,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  if(url.pathname==="/api/users/reset-pin"&&req.method==="POST"){if(String(s.role||"").toUpperCase()!=="SUPERADMIN")return json({error:"Solo SUPERADMIN puede administrar la configuración y los accesos."},403);
    if(!sameAuthOrigin(req,url))return json({error:'Origen no autorizado.'},403);
    const b=await body(req),pin=String(b.pin||""),firstAccess=b.firstAccess===true;
-   if(!firstAccess&&!newPasswordAllowed(pin))return json({error:"La contraseña debe tener de 15 a 64 caracteres sin espacios. Evita secuencias comunes y claves solo numéricas."},400);
+   if(!firstAccess&&!newPasswordAllowed(pin))return json({error:"La contraseña debe tener de 6 a 64 caracteres sin espacios, con una letra, un número y un símbolo."},400);
    const changed=await institutionDb.begin(async db=>{
     const hits=await db.unsafe("select user_id,payload from qx_users where user_id=$1 for update",[String(b.id||"")]);
     const hit=hits[0];if(!hit)return {error:'Usuario no encontrado.',status:404};
