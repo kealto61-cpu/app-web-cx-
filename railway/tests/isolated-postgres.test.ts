@@ -44,9 +44,16 @@ const native=bin&&existsSync(join(bin,'initdb'))&&process.getuid?.()!==0;
     try{const r=await fetch(base+'/health',{signal:AbortSignal.timeout(800)});if(r.ok){ready=true;break}}catch{}
     await Bun.sleep(120);
    }
-   if(!ready)throw Error('No inició el servicio de prueba. Estado '+svc.exitCode);
+   if(!ready){
+    if(svc.exitCode===null)svc.kill();
+    const diagnostic=(await new Response(svc.stderr).text()).split('\n').filter(l=>/^(PostgresError|error|Error|TypeError|SyntaxError):|at .*server.ts:/.test(l)).map(l=>l.replace(/postgres(ql)?:[^ ]+|[a-f0-9]{28,}/gi,'[redacted]').slice(0,135)).slice(-4);
+    throw Error('No inició el servicio de prueba. Estado '+svc.exitCode+' '+diagnostic.join(' '));
+   }
    const login=await fetch(base+'/api/login',{method:'POST',headers:{origin:base,'Content-Type':'application/json'},body:JSON.stringify({user:'qa.user',pin:admin})});
    expect(login.status).toBe(200);
+   const cookie=login.headers.get('set-cookie')!.split(';')[0];
+   const pasp=await fetch(base+'/api/pasp/episodes',{headers:{cookie,origin:base}});
+   expect(pasp.status).toBe(503);
    expect(login.headers.get('set-cookie')).toMatch(/HttpOnly; Secure; SameSite=Strict/);
   }finally{if(svc.exitCode===null)svc.kill();await svc.exited}
  }
@@ -61,6 +68,8 @@ const native=bin&&existsSync(join(bin,'initdb'))&&process.getuid?.()!==0;
   const bytes=randomBytes(1000);
   const a=postgres(url('qa_source'),{max:1,types:DATABASE_JSON_TYPES,connection:{search_path:'qx_app'}});
   try{
+   expect((await a.unsafe("select count(*)::int as n from qx_cases"))[0].n).toBe(0);
+   expect((await a.unsafe("select to_regnamespace('qx_simulation')::text as name"))[0].name).toBeNull();
    await a.unsafe("insert into qx_cases(case_id,tracking_token,payload) values('QA-1','AA00AA00BB11BB11CC22',$1::jsonb)",[encodeCase(obj)]);
    await a.unsafe('create table qa_file(data text)');
    await a.unsafe('insert into qa_file values($1)',[encodeFile('doc',bytes,'QA-1')]);
