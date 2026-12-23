@@ -4,7 +4,7 @@ import {mock} from 'bun:test';
 import {PGlite} from '@electric-sql/pglite';
 import {pgliteAdapter} from './pglite-adapter';
 const engine=new PGlite();
-const schema='qx_simulation',port='18934',root='http://127.0.0.1:'+port,pin='SoloSimulacro37';
+const schema='qx_simulation',port='18934',root='http://127.0.0.1:'+port,pin='SoloSimulacro37!';
 mock.module('postgres',()=>({default:(_url,options)=>{
  const adapter=pgliteAdapter(engine),ready=options?.connection?.search_path?engine.exec('set search_path=qx_simulation'):Promise.resolve();
  return {...adapter, async unsafe(sql,args=[]){await ready;return adapter.unsafe(sql,args)}, async begin(cb){await ready;return adapter.begin(cb)}};
@@ -30,8 +30,8 @@ try{
  await send('/api/roles','demo',200,{id:'JEFE_QX_FICTICIO',nombre:'Enfermero profesional',permisos:['CONTROL_CARROS','CONTROL_VALIDAR']});
  await send('/api/roles','demo',200,{id:'EXPORT_QX_FICTICIO',nombre:'Auditor sin registro',permisos:['CONTROL_EXPORTAR']});
  for(const [user,r,c] of [['aux','AUXILIAR_CONTROL_QX','Auxiliar de enfermería'],['enf','JEFE_QX_FICTICIO','Enfermero profesional'],['aud','EXPORT_QX_FICTICIO','Auditor'],['no','COMPRAS','Compras']]){
-  await send('/api/users','demo',200,{rol:r,usuario:user+'.ficticio',nombre:'Prueba '+user,cargo:c,pin:'Ficticia987',forceChange:false,document:'TEST-2000',documentType:'OT',sites:['principal']});
-  await send('/api/login',user,200,{user:user+'.ficticio',pin:'Ficticia987'});
+  await send('/api/users','demo',200,{rol:r,usuario:user+'.ficticio',nombre:'Prueba '+user,cargo:c,pin:'Ficticia987!',forceChange:false,document:'TEST-2000',documentType:'OT',sites:['principal']});
+  await send('/api/login',user,200,{user:user+'.ficticio',pin:'Ficticia987!'});
  }
  await api('meta','no',403);
  const settings=await api('meta','demo');const month=settings.day.slice(0,7),area='QNO:QNO 1';
