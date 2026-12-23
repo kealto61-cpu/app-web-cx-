@@ -1,3 +1,4 @@
+import {encodeCase,decodeFile} from './record-vault.ts';
 import {caseClinicalFields} from './patient-clinical.ts';
 import {createHash} from 'node:crypto';
 import {casePreviewMime,casePreviewMimes} from './case-attachment-preview.ts';
@@ -514,7 +515,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   const [file]=await sql.unsafe(`select a.original_name,a.mime_type,a.content_base64 from case_attachments a
     join qx_cases q on q.case_id=a.case_id where q.case_id=$1 and ${fileType} and a.id=$3::uuid`,[id,contexts,key]);
   if(!file)return json({error:'Archivo no disponible.'},404);
-  const bytes=Buffer.from(file.content_base64,'base64'),preview=url.searchParams.get('preview')==='1';
+  const bytes=decodeFile(key,file.content_base64,id),preview=url.searchParams.get('preview')==='1';
   const mime=preview?casePreviewMime(file.mime_type,bytes):'';
   if(preview&&!mime)return json({error:'Vista previa no disponible. Descargue el archivo si reconoce el formato.'},415);
   await audit(s,preview?'ABRIR SOPORTE':'DESCARGAR SOPORTE','PROGRAMACIÓN',id,key);
@@ -653,7 +654,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
    if(!reason&&await withdrawalNeedsReason(tx,id))return {status:400,error:'El caso figura en el programa publicado. Indique el motivo para retirarlo.'};
    const stamp=nowBog(),next={...payload,'FECHA CIRUGÍA':'','HORA PROGRAMADA':'','SALA / QNO':'','HORA INGRESO PROGRAMADO':'','FECHA INGRESO PROGRAMADO':'','ESTADO ACTUAL':pendingState,'ÚLTIMA ACTUALIZACIÓN WEB':stamp,'USUARIO ÚLTIMO MOVIMIENTO':s.user};
    await tx.unsafe('insert into qx_program_pending(case_id,prior_day,prior_time,prior_room,reason,pending_at) values($1,$2,$3,$4,$5,$6)',[id,c.fecha,c.hora,c.qno,reason,stamp]);
-   await tx.unsafe("update qx_cases set surgery_date='',surgery_time='',payload=$2::jsonb,updated_at=now() where case_id=$1",[id,JSON.stringify(next)]);
+   await tx.unsafe("update qx_cases set surgery_date='',surgery_time='',payload=$2::jsonb,updated_at=now() where case_id=$1",[id,encodeCase(next)]);
    await d.notifyLogisticsChange?.(tx,id,payload,next,'SIN_FECHA');
    return {next,c};
   });
@@ -695,7 +696,7 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
     if(conflict)return {status:409,error:conflict};
     const next={...payload,...admissionFields(day,time),'FECHA CIRUGÍA':day,'HORA PROGRAMADA':time,'SALA / QNO':room,'TIEMPO QX ESTIMADO (MIN)':changed.tiempoQx||'','ESPECIALISTA':changed.especialista,'ESPECIALIDAD':changed.especialidad,'ESTADO ACTUAL':gridState,'ÚLTIMA ACTUALIZACIÓN WEB':nowBog(),'USUARIO ÚLTIMO MOVIMIENTO':s.user};
     if(rescheduling)Object.assign(next,{'ID REPROGRAMACIÓN':randomUUID(),'ESTADO ANTERIOR':cancelledState,'CANCELAR':'FALSE','MOTIVO SELECCIONADO CANCELACIÓN':'','MOTIVO ESPECÍFICO CANCELACIÓN':'','FECHA/HORA ÚLTIMO MOVIMIENTO':nowBog()});
-    await tx.unsafe('update qx_cases set surgery_date=$2,surgery_time=$3,payload=$4::jsonb,updated_at=now() where case_id=$1',[id,day,time,JSON.stringify(next)]);
+    await tx.unsafe('update qx_cases set surgery_date=$2,surgery_time=$3,payload=$4::jsonb,updated_at=now() where case_id=$1',[id,day,time,encodeCase(next)]);
     if(restoring)await tx.unsafe('delete from qx_program_pending where case_id=$1',[id]);
    await d.notifyLogisticsChange?.(tx,id,payload,next,'REPROGRAMADA');
     return {next,current};
