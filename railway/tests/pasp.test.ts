@@ -154,6 +154,9 @@ describe('PASP migration and isolation', () => {
     const second = await episode({ surgeryDate: '2026-10-02', procedure: 'Procedimiento SIMULADO diferente' });
     expect(first.id).not.toBe(second.id);
     expect(first.paspCode).not.toBe(second.paspCode);
+    const raw=await db.query<any>('select payload from qx_simulation.qx_pasp_episodes where id=$1',[first.id]);
+    expect(raw.rows[0].payload._qxPaspV1.startsWith('qx.v1:')).toBe(true);
+    expect(JSON.stringify(raw.rows[0])).not.toContain(first.documentNumber);
     expect(first.documentNumber).toBe(second.documentNumber);
     expect(await count('qx_pasp_episodes')).toBe(2);
     expect(Object.keys(first.matrix)).toHaveLength(70);
