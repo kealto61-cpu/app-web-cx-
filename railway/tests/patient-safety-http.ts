@@ -4,7 +4,7 @@ import {mock} from 'bun:test';
 import {PGlite} from '@electric-sql/pglite';
 import {pgliteAdapter} from './pglite-adapter';
 const engine=new PGlite();
-const schema='qx_simulation',port='18938',root='http://127.0.0.1:'+port,pin='SoloSimulacro37';
+const schema='qx_simulation',port='18938',root='http://127.0.0.1:'+port,pin='SoloSimulacro37!';
 mock.module('postgres',()=>({default:(_url,options)=>{
  const adapter=pgliteAdapter(engine),ready=options?.connection?.search_path?engine.exec('set search_path=qx_simulation'):Promise.resolve();
  return {...adapter, async unsafe(sql,args=[]){await ready;return adapter.unsafe(sql,args)}, async begin(cb){await ready;return adapter.begin(cb)}};
@@ -37,8 +37,8 @@ try{
   ['manager','SEGURIDAD_PACIENTE',['principal']],
   ['other','SEGURIDAD_PACIENTE',[site.id]]
  ] as any[]){
-  await run('/api/users','demo',200,{rol,usuario:name+'.ficticia',nombre:'Prueba '+name,cargo:'Pruebas',pin:'Ficticia987',forceChange:false,document:'DEMO-3000',documentType:'OT',sites});
-  await run('/api/login',name,200,{user:name+'.ficticia',pin:'Ficticia987'});
+  await run('/api/users','demo',200,{rol,usuario:name+'.ficticia',nombre:'Prueba '+name,cargo:'Pruebas',pin:'Ficticia987!',forceChange:false,document:'DEMO-3000',documentType:'OT',sites});
+  await run('/api/login',name,200,{user:name+'.ficticia',pin:'Ficticia987!'});
  }
  const prophylaxisIndicators='/api/profilaxis/indicadores?date=2025-04-01';
  await run(prophylaxisIndicators,null,401);
@@ -61,6 +61,9 @@ try{
  await run(ps+'reports?id='+id,'other',404);
  await run(ps+'reports?id='+id+'&site='+site.id,'manager',403);
  await run(ps+'status','reporter1',403,{id,status:'En análisis',note:'No autorizada',revision:0});
+ const raw=await engine.query<any>('select detail from qx_patient_safety where id=$1::uuid',[id]);
+ assert(raw.rows[0].detail._qxSafetyV1.startsWith('qx.v1:'));
+ assert(!JSON.stringify(raw.rows[0]).includes(identity.patientName));
  const original=await run(ps+'reports?id='+id,'reporter1',200);
  assert.equal(original.record.status,'Recibido');assert(!('history' in original.record));
  assert.equal(original.record.detail.patientName,identity.patientName);
