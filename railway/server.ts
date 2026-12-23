@@ -1,3 +1,4 @@
+import {checkVault,encodeCase,encodeFile} from './record-vault.ts';
 import {getErrorGuide} from './error-guide.ts';
 import {caseClinicalFields,clinicalAge,clinicalFields,stripClinicalFields} from './patient-clinical.ts';
 import {handleNursingNoteTemplates} from './nursing-note-templates';
@@ -57,6 +58,7 @@ const setupSql=postgres(dbUrl,{ssl:sslOption,max:1});
 await setupSql.unsafe('create schema if not exists "'+DB_SCHEMA.replace(/"/g,'')+'"');
 await setupSql.end();
 const institutionDb=postgres(dbUrl,{ssl:sslOption,max:8,types:DATABASE_JSON_TYPES,connection:{search_path:DB_SCHEMA}});
+await checkVault(institutionDb);
 const localSite=new AsyncLocalStorage<any>();
 const database=()=>localSite.getStore()?.db||institutionDb;
 const sql={unsafe:(query:string,args:any[]=[])=>database().unsafe(query,args),begin:(f:any)=>database().begin(f)};
@@ -216,7 +218,7 @@ async function saveCasePayload(p,db=sql){
   await db.unsafe(`insert into qx_cases(case_id,surgery_date,surgery_time,document,procedure_name,tracking_token,payload,updated_at)
     values($1,$2,$3,$4,$5,nullif($6,''),$7::jsonb,now())
     on conflict(case_id) do update set surgery_date=excluded.surgery_date,surgery_time=excluded.surgery_time,document=excluded.document,procedure_name=excluded.procedure_name,tracking_token=excluded.tracking_token,payload=excluded.payload,updated_at=now()`,
-    [c.id,c.fecha,c.hora,c.documento,c.procedimiento,c.token,JSON.stringify(p)]);
+    [c.id,c.fecha,c.hora,c.documento,c.procedimiento,c.token,encodeCase(p)]);
   return p;
 }
 function mapClinicalCase(p){return {...mapCase(p),...caseClinicalFields(p,nowBog().slice(0,10))}}
@@ -1137,7 +1139,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
     metadata={category};
    }
    const digest=createHash("sha256").update(buf).digest("hex"),id=randomUUID();
-   await sql.unsafe("insert into case_attachments(id,case_id,upload_context,original_name,mime_type,size_bytes,sha256,content_base64,metadata,uploaded_by) values($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10)",[id,caseId,context,String(f.name||"archivo").slice(0,255),mime,f.size,digest,buf.toString("base64"),JSON.stringify(metadata||{}),s.user||""]);
+   await sql.unsafe("insert into case_attachments(id,case_id,upload_context,original_name,mime_type,size_bytes,sha256,content_base64,metadata,uploaded_by) values($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10)",[id,caseId,context,String(f.name||"archivo").slice(0,255),mime,f.size,digest,encodeFile(id,buf,caseId),JSON.stringify(metadata||{}),s.user||""]);
    await audit(s,"CARGA ARCHIVO","ARCHIVOS",caseId,String(f.name||"archivo")+" · "+f.size+" bytes");
    return json({ok:true,id,caseId,context,name:f.name,...(metadata.displayName?{displayName:metadata.displayName}:{}),type:mime,size:f.size,sha256:digest});
  }
