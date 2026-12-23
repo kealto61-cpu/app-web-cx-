@@ -1,3 +1,4 @@
+import {encodeCase} from './record-vault.ts';
 import {randomUUID} from 'node:crypto';
 import {allowedSites,ident} from './sites.ts';
 import {admissionFields,isProgramDay,programMinute,resolveScheduledSurgeon,schedulingConflict} from './programming-workspace.ts';
@@ -71,7 +72,7 @@ export async function transferCase(req:Request,url:URL,d:any){
  const notices=await raw.unsafe(`select distinct on(category,route_key) category,route_key,referral_note,items,schedule_day,schedule_hour,schedule_room,before_day,before_hour,before_room from ${source}.qx_pharmacy_request
   where case_id=$1 and superseded_at is null and event_type<>'CANCELADA' order by category,route_key,id desc`,[id]);
  const next={...p,...admissionFields(date,time),'ESPECIALISTA':proposed.especialista,'ESPECIALIDAD':proposed.especialidad,'FECHA CIRUGÍA':date,'HORA PROGRAMADA':time,'SALA / QNO':room,'ESTADO ACTUAL':'PROGRAMADO','CAMA / UBICACIÓN PROGRAMADA':'','ÚLTIMA ACTUALIZACIÓN WEB':nowBog(),'USUARIO ÚLTIMO MOVIMIENTO':s.user,'AVISO ACOMPAÑANTE':'','AVISO ACOMPAÑANTE ID':'','FECHA/HORA AVISO ACOMPAÑANTE':''};
- await raw.unsafe('insert into '+to+'.qx_cases(case_id,surgery_date,surgery_time,document,procedure_name,tracking_token,payload,created_at,updated_at) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8,now())',[id,date,time,row.document,row.procedure_name,row.tracking_token,JSON.stringify(next),row.created_at]);
+ await raw.unsafe('insert into '+to+'.qx_cases(case_id,surgery_date,surgery_time,document,procedure_name,tracking_token,payload,created_at,updated_at) values($1,$2,$3,$4,$5,$6,$7::jsonb,$8,now())',[id,date,time,row.document,row.procedure_name,row.tracking_token,encodeCase(next),row.created_at]);
  await raw.unsafe('insert into '+to+'.qx_program_material_request select * from '+source+'.qx_program_material_request where case_id=$1',[id]);
  await raw.unsafe('delete from '+source+'.qx_program_material_request where case_id=$1',[id]);
  await raw.unsafe('insert into '+to+'.case_attachments select * from '+source+".case_attachments where case_id=$1 and upload_context<>'LOGISTICS_SUPPORT'",[id]);
