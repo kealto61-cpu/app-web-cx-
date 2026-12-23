@@ -40,7 +40,7 @@
   resetView('Recuperar contraseña');
   field('user','Usuario','text','username').value=user;
   field('code','Código recibido por correo','text','one-time-code');
-  field('newPin','Nueva contraseña (15 a 64 caracteres sin espacios)','password','new-password');
+  field('newPin','Nueva contraseña (6 a 64 sin espacios, con letra, número y símbolo)','password','new-password');
   field('confirmPin','Confirmar contraseña','password','new-password');
   if(hasMfa)otp();
   next('Actualizar contraseña',async values=>{
@@ -101,7 +101,7 @@
 
    const security=section('Acceso y recuperación'),securityFields=document.createElement('div');securityFields.className='qx-profile-fields';security.append(securityFields);
    const pin=input(securityFields,'Contraseña actual','password',{autocomplete:'current-password',maxLength:64});
-   const nextPin=input(securityFields,'Nueva contraseña','password',{autocomplete:'new-password',maxLength:64});
+   const nextPin=input(securityFields,'Nueva contraseña (6 a 64 sin espacios, con letra, número y símbolo)','password',{autocomplete:'new-password',maxLength:64});
    const repeat=input(securityFields,'Confirmar nueva contraseña','password',{autocomplete:'new-password',maxLength:64});
    const otpInput=input(securityFields,context.mfa?'Código del autenticador o respaldo':'Código del autenticador','text',{autocomplete:'one-time-code',maxLength:32});otpInput.parentElement.hidden=!context.mfa;
    const credentials=()=>{if(!pin.value)throw Error('Digita la contraseña actual.');return {currentPin:pin.value,otp:otpInput.value};};
