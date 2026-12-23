@@ -43,6 +43,9 @@ test('archivos institucionales: permisos, filtro, aislamiento de sedes, descarga
   const up=await invoke(site,'/documents','ADMIN',[],payload());
   expect(up.status).toBe(201);
   const {id}=await up.json();
+  const raw=await engine.query<any>('select content_base64 from qx_doc_synthetic_a.qx_institutional_document where id=$1::uuid',[id]);
+  expect(raw.rows[0].content_base64.startsWith('qx.v1:')).toBe(true);
+  expect(raw.rows[0].content_base64).not.toContain(Buffer.from(pdf).toString('base64'));
   expect((await invoke(site,'/documents','ADMIN',[],payload())).status).toBe(409);
   expect((await invoke(site,'/documents','ADMIN',[],payload('FORMATO','Formato ficticio','FR-FIC-001'))).status).toBe(201);
   expect((await invoke(site,'/documents','ADMIN',[],payload('CONTINGENCIA','Contingencia ficticia','CO-FIC-001'))).status).toBe(201);
