@@ -30,5 +30,5 @@ test('el panel mantiene usuarios y seguridad personal y agrega acciones de infra
  expect(content).toContain('Este panel no confirma si hay respaldos activos.');
  expect(content).toContain('if(tab==="acceso")await window.QxRailwayAccess?.load();');
  expect(content).toContain('Mi correo y autenticador');
- expect(content).toContain('Gestionar usuarios y PIN');
+ expect(content).toContain('Gestionar usuarios y contraseñas');
 });
