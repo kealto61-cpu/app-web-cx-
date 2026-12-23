@@ -1,3 +1,4 @@
+import {encodeSafety,openSafety} from './record-vault.ts';
 import {randomUUID} from 'node:crypto';
 import {normalizeDocumentType,normalizeProfessionalDocument} from './user-profile-fields.ts';
 export const safetyManage='SEGURIDAD_PACIENTE_GESTIONAR';
@@ -53,6 +54,7 @@ export async function handlePatientSafety(req:Request,url:URL,c:any){
   if(id){if(!uuid(id))return err('Reporte no encontrado.',404);
    const [r]=await sql.unsafe('select id,created,status,kind,category,detail,history,revision from qx_patient_safety where id=$1::uuid and site=$2 and (actor=$3 or $4::boolean)',[id,site.id,s.uid,!own]);
    if(!r)return err('Reporte no encontrado.',404);
+  openSafety(site.id,id,r);
    const record=manage?r:{id:r.id,created:r.created,status:r.status,kind:r.kind,category:r.category,detail:r.detail};
    await audit(s,'CONSULTAR REPORTE','SEGURIDAD DEL PACIENTE',id,'');
    return json({record,next:manage?(transitions[r.status]||[]):[]});
@@ -69,7 +71,7 @@ export async function handlePatientSafety(req:Request,url:URL,c:any){
   const detail={...patient,reporter,service:clean(b?.service,160),occurred:clean(b?.occurred,16),description:clean(b?.description,2500),immediate:clean(b?.immediate,1200),clinicalNotice:clean(b?.clinicalNotice,550),coordinationNotice:clean(b?.coordinationNotice,550),risk:clean(b?.risk),urgent:clean(b?.urgent,450),evidence:clean(b?.evidence,650)};
   const t=civil(detail.occurred);
   if(!uuid(key)||!['Sí','No','Indeterminado'].includes(detail.risk)||!detail.service||!detail.description||!Number.isFinite(t)||t>Date.now()+60_000)return err('Verifica el servicio, la fecha y hora, la descripción y el riesgo activo.');
-  const id=randomUUID();const inserted=await sql.unsafe('insert into qx_patient_safety(id,site,actor,request_key,category,kind,detail) values($1::uuid,$2,$3,$4::uuid,$5,$6,$7::jsonb) on conflict(site,actor,request_key) do nothing returning id',[id,site.id,s.uid,key,category,kind,JSON.stringify(detail)]);
+  const id=randomUUID();const inserted=await sql.unsafe('insert into qx_patient_safety(id,site,actor,request_key,category,kind,detail) values($1::uuid,$2,$3,$4::uuid,$5,$6,$7::jsonb) on conflict(site,actor,request_key) do nothing returning id',[id,site.id,s.uid,key,category,kind,encodeSafety(site.id,id,detail)]);
   if(!inserted.length){const [r]=await sql.unsafe('select id,status from qx_patient_safety where site=$1 and actor=$2 and request_key=$3::uuid',[site.id,s.uid,key]);return r?json(r):err('Vuelve a intentar.',409);}
   await audit(s,'CREAR REPORTE','SEGURIDAD DEL PACIENTE',id,'');return json({id,status:'Recibido'},201);
  }
@@ -79,11 +81,12 @@ export async function handlePatientSafety(req:Request,url:URL,c:any){
   if(!uuid(id)||!Number.isSafeInteger(b?.revision)||!patient)return err(patientError);
   const [r]=await sql.unsafe('select status,revision,detail from qx_patient_safety where id=$1::uuid and site=$2',[id,site.id]);
   if(!r)return err('Reporte no encontrado.',404);
+  openSafety(site.id,id,r);
   if(r.status==='Cerrado'||r.revision!==b.revision||(r.detail.patientState&&r.detail.patientState!==patientStates[1]))
    return err('No se puede completar la identificación en este estado. Abre de nuevo el reporte.',409);
   const {patientReason,...detail}=r.detail;
   const log=[{from:r.status,to:r.status,note:'Identificación completada para seguimiento.',actor:clean(s.name||s.user),at:new Date().toISOString()}];
-  const rows=await sql.unsafe('update qx_patient_safety set detail=$3::jsonb,history=history||$4::jsonb,revision=revision+1 where id=$1::uuid and site=$2 and revision=$5 returning id',[id,site.id,JSON.stringify({...detail,...patient}),JSON.stringify(log),b.revision]);
+  const rows=await sql.unsafe('update qx_patient_safety set detail=$3::jsonb,history=history||$4::jsonb,revision=revision+1 where id=$1::uuid and site=$2 and revision=$5 returning id',[id,site.id,encodeSafety(site.id,id,{...detail,...patient}),encodeSafety(site.id,id,log),b.revision]);
   if(!rows.length)return err('El reporte cambió. Abre de nuevo el reporte.',409);
   await audit(s,'COMPLETAR IDENTIFICACIÓN','SEGURIDAD DEL PACIENTE',id,'');return json({ok:true});
  }
@@ -95,10 +98,11 @@ export async function handlePatientSafety(req:Request,url:URL,c:any){
    return err('Completa el tipo de evento, categoría y daño. Especifica las opciones marcadas como Otro.');
   const [r]=await sql.unsafe('select status,revision,kind,category,detail from qx_patient_safety where id=$1::uuid and site=$2',[id,site.id]);
   if(!r)return err('Reporte no encontrado.',404);
+  openSafety(site.id,id,r);
   if(r.status==='Cerrado'||r.revision!==b.revision)return err('El reporte cambió o está cerrado. Abre de nuevo el folio.',409);
   const classification={kind,category,harm,typeOther,categoryOther};
   const log=[{from:r.status,to:r.status,note:'Clasificación registrada por Seguridad del Paciente.',actor:reporter,at:new Date().toISOString(),classification,previousClassification:{kind:r.kind,category:r.category,harm:r.detail.harm||''}}];
-  const rows=await sql.unsafe('update qx_patient_safety set kind=$3,category=$4,detail=$5::jsonb,history=history||$6::jsonb,revision=revision+1 where id=$1::uuid and site=$2 and revision=$7 returning id',[id,site.id,kind,category,JSON.stringify({...r.detail,harm,typeOther,categoryOther,classification}),JSON.stringify(log),b.revision]);
+  const rows=await sql.unsafe('update qx_patient_safety set kind=$3,category=$4,detail=$5::jsonb,history=history||$6::jsonb,revision=revision+1 where id=$1::uuid and site=$2 and revision=$7 returning id',[id,site.id,kind,category,encodeSafety(site.id,id,{...r.detail,harm,typeOther,categoryOther,classification}),encodeSafety(site.id,id,log),b.revision]);
   if(!rows.length)return err('El reporte cambió. Abre de nuevo el folio.',409);
   await audit(s,'CLASIFICAR REPORTE','SEGURIDAD DEL PACIENTE',id,'');return json({ok:true});
  }
@@ -108,6 +112,7 @@ export async function handlePatientSafety(req:Request,url:URL,c:any){
   if(!uuid(id)||!note||!Number.isSafeInteger(b?.revision))return err('Falta la justificación de la gestión.');
   const [old]=await sql.unsafe('select status,revision,detail,history from qx_patient_safety where id=$1::uuid and site=$2',[id,site.id]);
   if(!old)return err('Reporte no encontrado.',404);
+  openSafety(site.id,id,old);
   if(old.revision!==b.revision||!transitions[old.status]?.includes(next))return err('El estado cambió o la transición no está permitida. Abre de nuevo el reporte.',409);
   if(next==='Cerrado'&&old.detail.patientState===patientStates[1])return err('Completa la identificación del paciente antes de cerrar el reporte.',409);
   if((next==='En plan de mejora'||next==='Cerrado')&&old.detail.service&&!old.detail.classification)return err('Seguridad del Paciente debe clasificar el reporte antes de continuar.',409);
@@ -117,7 +122,7 @@ export async function handlePatientSafety(req:Request,url:URL,c:any){
   const closure=next==='Cerrado'?{evidence:clean(b?.closure?.evidence,650),verification:clean(b?.closure?.verification,650)}:null;
   if(closure&&(!closure.evidence||!closure.verification))return err('Completa la evidencia y la verificación de efectividad antes de cerrar.');
   const event=[{from:old.status,to:next,note,actor:clean(s.name||s.user),at:new Date().toISOString(),...(analysis?{analysis}:{}),...(closure?{closure}:{})}];
-  const rows=await sql.unsafe('update qx_patient_safety set status=$3,history=history||$4::jsonb,revision=revision+1 where id=$1::uuid and site=$2 and revision=$5 returning id',[id,site.id,next,JSON.stringify(event),old.revision]);
+  const rows=await sql.unsafe('update qx_patient_safety set status=$3,history=history||$4::jsonb,revision=revision+1 where id=$1::uuid and site=$2 and revision=$5 returning id',[id,site.id,next,encodeSafety(site.id,id,event),old.revision]);
   if(!rows.length)return err('El estado cambió. Abre de nuevo el reporte.',409);
   await audit(s,'CAMBIAR ESTADO','SEGURIDAD DEL PACIENTE',id,next);return json({ok:true,status:next});
  }
