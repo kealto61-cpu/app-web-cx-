@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 // Each HTTP fixture creates its own in-memory PGlite and loopback server.
 // Isolate their module mocks and exit handlers from the rest of the suite.
-for (const moduleName of ["operational-controls", "patient-safety", "backup-restore-drill"]) {
+for (const moduleName of ["operational-controls", "patient-safety", "companion-private-pin", "backup-restore-drill"]) {
   test("Simulación local de " + moduleName, async () => {
     const child = Bun.spawn([process.execPath, "run", moduleName === "backup-restore-drill" ? "scripts/backup-restore-drill.ts" : "tests/" + moduleName + "-http.ts"], {
       cwd: fileURLToPath(new URL("../", import.meta.url)),
