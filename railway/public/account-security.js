@@ -40,7 +40,7 @@
   resetView('Recuperar contraseña');
   field('user','Usuario','text','username').value=user;
   field('code','Código recibido por correo','text','one-time-code');
-  field('newPin','Nueva contraseña (6 a 64 caracteres sin espacios)','password','new-password');
+  field('newPin','Nueva contraseña (15 a 64 caracteres sin espacios)','password','new-password');
   field('confirmPin','Confirmar contraseña','password','new-password');
   if(hasMfa)otp();
   next('Actualizar contraseña',async values=>{
