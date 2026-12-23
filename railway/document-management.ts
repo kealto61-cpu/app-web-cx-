@@ -1,3 +1,4 @@
+import {encodeFile,decodeFile} from './record-vault.ts';
 import {createHash,randomUUID} from 'node:crypto';
 export const DOCUMENT_MAX_BYTES=8*1024*1024;
 export const documentCategories=['PROTOCOLO','FORMATO','CONTINGENCIA','OTRO'] as const;
@@ -52,7 +53,7 @@ export async function handleDocumentManagement(req:Request,url:URL,c:Ctx){
   const [row]=await sql.unsafe(`select filename,content_base64 from qx_institutional_document where id=$1::uuid and program=$2 and (program_status<>'BORRADOR' or $3::boolean)`,[id,program,manager]);
   if(!row)return json({error:'Documento no disponible en esta sede.'},404);
   const name=safeName(row.filename),ascii=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9._ -]/g,'_');
-  return new Response(new Uint8Array(Buffer.from(row.content_base64,'base64')),{headers:withSecurity({
+  return new Response(new Uint8Array(decodeFile(id,row.content_base64)),{headers:withSecurity({
    'content-type':'application/pdf','cache-control':'private, no-store','x-content-type-options':'nosniff',
    'content-disposition':"attachment; filename=\""+ascii+"\"; filename*=UTF-8''"+encodeURIComponent(name).replace(/['()*]/g,x=>'%'+x.charCodeAt(0).toString(16))
   })});
@@ -95,7 +96,7 @@ export async function handleDocumentManagement(req:Request,url:URL,c:Ctx){
  const id=randomUUID(),digest=createHash('sha256').update(bytes).digest('hex');
  const inserted=await sql.unsafe(`insert into qx_institutional_document(id,category,title,code,version,filename,byte_size,digest,content_base64,created_by,program,program_status)
   values($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) on conflict do nothing returning id`,
-  [id,category,title,code,version,safeName(file.name),file.size,digest,bytes.toString('base64'),s.user,program,status]);
+  [id,category,title,code,version,safeName(file.name),file.size,digest,encodeFile(id,bytes),s.user,program,status]);
  if(!inserted.length)return json({error:'Ya existe el documento o el código y la versión en esta sede.'},409);
  await audit(s,'CARGAR DOCUMENTO','GESTIÓN DOCUMENTAL',id,category);
  return json({ok:true,id},201);
