@@ -48,7 +48,7 @@ import {resolveSurgeryNurses,surgicalNurseSnapshot} from "./nursing-productivity
 import webpush from "web-push";
 import { createHash, createHmac, timingSafeEqual, randomUUID, randomBytes } from "node:crypto";
 const dbUrl=Bun.env.DATABASE_URL;if(!dbUrl)throw new Error("DATABASE_URL missing");
-const DATA_MODE=String(Bun.env.DATA_MODE||'PRODUCTION').toUpperCase();
+const DATA_MODE=String(Bun.env.DATA_MODE||'').toUpperCase();
 if(!['PRODUCTION','SIMULATED'].includes(DATA_MODE))throw new Error('DATA_MODE must be PRODUCTION or SIMULATED.');
 const DB_SCHEMA=String(Bun.env.DB_SCHEMA||(DATA_MODE==='SIMULATED'?'qx_simulation':'qx_app')).trim();
 if(!/^[a-z_][a-z0-9_]{0,62}$/i.test(DB_SCHEMA))throw new Error('DB_SCHEMA invalid.');
@@ -168,8 +168,17 @@ const clinicalSchema=`
 await sql.unsafe(clinicalSchema);
 await sql.unsafe(documentManagementSchema+pdfEditorSchema);
 await initSites(institutionDb,DB_SCHEMA);
-await initPasp(sql);await initApplicationSettings(sql);
-await repairSimulationJson(sql);
+// The synthetic PASP schema must never be installed into a client's database.
+async function prepareClinicalCatalogs(db:any){
+ if(DATA_MODE==='SIMULATED')return initPasp(db);
+ // Clinical guides must be approved locally. Never seed simulation data.
+ for(const table of ['qx_pasp_care_catalog','qx_pasp_dictionary']){
+  await db.unsafe('create table if not exists '+table+' (id text primary key,version integer not null default 1,payload jsonb not null,updated_at timestamptz not null default now())');
+ }
+}
+await prepareClinicalCatalogs(sql);
+await initApplicationSettings(sql);
+if(DATA_MODE==='SIMULATED')await repairSimulationJson(sql);
 // Hash only the static page assembled at boot. Never include request or patient data.
 function staticScriptPolicy(page:string){
  const hashes=[];
@@ -711,7 +720,7 @@ async function initSiteNamespace(raw:any,site:any,rooms?:string[]){
  await raw.unsafe('set local search_path to '+ns);
  for(const statement of [clinicalSchema,programmingSchema,attachmentSchema,clinicalFileReviewSchema,logisticsSignatureSchema,pharmacySchema,documentManagementSchema,pdfEditorSchema,technicalSchema,controlSchema,patientSafetySchema,basketSchema])await raw.unsafe(statement);
  const adapted=adaptSiteSql(raw,site,DB_SCHEMA,simulationSchema);
- if(DATA_MODE==='SIMULATED')await initPasp(adapted);
+ await prepareClinicalCatalogs(adapted);
  await initApplicationSettings(adapted);
  if(rooms)await raw.unsafe("insert into qx_system_config(param,payload) values('QNO HABILITADOS',$1::jsonb)",[JSON.stringify({'PARÁMETRO':'QNO HABILITADOS','VALOR':JSON.stringify(rooms)})]);
 }
@@ -1212,6 +1221,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  if(url.pathname==='/api/pasp/operated-cases'&&req.method==='GET'){if(DATA_MODE!=='SIMULATED')return json({error:'El módulo PASP está disponible solo con datos SIMULADOS en esta fase.'},503);if(!hasPermission(permissions,'CUIDADOS_POSTOP')&&!hasPermission(permissions,'PASP_LLAMADAS_REGISTRAR'))return permissionDenied('CUIDADOS_POSTOP');const rows=(await casesFor(url.searchParams.get('date')||'')).filter(p=>p.operado);return json({ok:true,rows,sourceKind:'SIMULADO'});}
  if(url.pathname==='/api/prophylaxis-rules'){if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);const response=await handleProphylaxisConfiguration(req,url,{sql,session:s,json});if(response)return response;}
  if(['/api/application-settings','/api/indicator-definitions'].includes(url.pathname)){const response=await handleApplicationSettings(req,url,{sql,session:s,json});if(response)return response;}
+ if(url.pathname.startsWith('/api/pasp/')&&DATA_MODE!=='SIMULATED')return json({error:'PASP se encuentra en validación y solo admite datos simulados.'},503);
  if(url.pathname.startsWith('/api/pasp/')){const response=await handlePasp(req,url,{sql,session:s,site:activeSite(),permissions,json,audit,outbox,findCase,mapCase,listOperatedCases:async()=>{const rows=await sql.unsafe('select payload from qx_cases order by surgery_date,surgery_time,case_id');return rows.map(r=>mapCase(r.payload)).filter(c=>c.operado)},readSystemConfig,writeSystemConfig,readApplicationSettings:()=>readApplicationSettings(sql)});if(response)return response;}
  if(url.pathname==='/api/care-guides'&&req.method==='GET'){if(!hasPermission(permissions,'CUIDADOS_POSTOP'))return permissionDenied('CUIDADOS_POSTOP');const catalog=await sql.unsafe('select payload from qx_pasp_care_catalog'),dictionary=await sql.unsafe('select payload from qx_pasp_dictionary');return json(searchCare(catalog.map(r=>r.payload),dictionary.map(r=>r.payload),Object.fromEntries(url.searchParams),false));}
  if(['/api/mci','/api/kpi','/api/download','/api/reinterventions'].includes(url.pathname)&&req.method==='GET'){
