@@ -1208,9 +1208,9 @@ Nombre y cargo de quien registra: [ ]</textarea>
   <div class="notice" id="notifyPreview" style="margin-top:8px"></div>
   <div class="modal-actions"><button class="btn soft" data-close="companionNotifyModal">Cancelar</button><button class="btn" id="sendCompanionNotifyBtn">Enviar aviso</button></div>
 </div></div>
-<div class="modal" id="changePinModal"><div class="modal-card" style="max-width:520px"><div class="modal-head"><div><span class="kicker">SEGURIDAD</span><h3>Cambiar contraseña</h3></div><button class="btn soft sm" data-close="changePinModal">Cerrar</button></div><div class="field"><label>Contraseña actual</label><input id="cpCurrent" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="64"><p id="qxCurrentPinError" class="qx-pin-error" role="alert"></p></div><div class="field"><label>Nueva contraseña</label><input id="cpNew" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="64"></div><div class="field"><label>Confirmar nueva contraseña</label><input id="cpConfirm" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="64"></div><div class="notice">Use 4–16 letras o números, sin espacios. Se distinguen mayúsculas y minúsculas. No se permiten secuencias numéricas simples ni un único carácter repetido.</div><div class="modal-actions"><button class="btn soft" data-close="changePinModal">Cancelar</button><button class="btn" id="saveOwnPinBtn">Cambiar contraseña</button></div></div></div>
-<div class="modal" id="userModal"><div class="modal-card" style="max-width:700px"><div class="modal-head"><div><span class="kicker">USUARIOS</span><h3 id="userModalTitle">Nuevo usuario</h3></div><button class="btn soft sm" data-close="userModal">Cerrar</button></div><section id="qxGeoImport" class="panel" hidden><label for="qxGeoPdf">Leer ficha PDF de GEO</label><input id="qxGeoPdf" type="file" accept="application/pdf,.pdf"><p id="qxGeoStatus" role="status"></p><div id="qxGeoPreview"></div></section><input id="uId" type="hidden"><div class="formgrid"><div class="field"><label>Perfil de acceso *</label><select id="uRole"></select></div><div class="field span2 hidden" id="uProfileSignatureField"><label for="uProfileSignature">Firma de perfil (opcional)</label><input type="file" id="uProfileSignature" accept="image/png,image/jpeg,image/webp"><small id="uProfileSignatureStatus"></small><label><input id="uRemoveProfileSignature" type="checkbox" style="width:auto"> Quitar firma guardada</label></div><div class="field"><label>Usuario *</label><input id="uUsername"></div><div class="field span2"><label>Nombre completo *</label><input id="uName" maxlength="160"></div><div class="field"><label for="uJob">Cargo o especialidad</label><input id="uJob" maxlength="120"></div><div class="field" id="uDocumentTypeField"><label for="uDocumentType" id="uDocumentTypeLabel">Tipo de documento</label><select id="uDocumentType"><option value="">Selecciona</option><option value="CC">Cédula de ciudadanía</option><option value="CE">Cédula de extranjería</option><option value="TI">Tarjeta de identidad</option><option value="PA">Pasaporte</option><option value="PPT">Permiso por Protección Temporal</option><option value="PEP">Permiso Especial de Permanencia</option><option value="RC">Registro civil</option><option value="OT">Otro documento</option></select></div><div class="field" id="uDocumentField"><label for="uDocument">Número de documento</label><input id="uDocument" maxlength="40" autocomplete="off"></div><fieldset class="field"><legend>Sedes autorizadas</legend><div id="qxUserSites"></div></fieldset><div class="field"><label>Estado</label><select id="uState"><option>ACTIVO</option><option>INACTIVO</option></select></div><div class="field"><label>Contraseña inicial</label><input id="uPin" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="64"></div><div class="field span2"><label><input id="uForceChange" type="checkbox" style="width:auto;height:auto;margin-right:6px"> Exigir cambio de contraseña en próximo ingreso</label></div></div><div class="modal-actions"><button class="btn soft" data-close="userModal">Cancelar</button><button class="btn" id="saveUserBtn">Guardar usuario</button></div></div></div>
-<div class="modal" id="resetPinModal"><div class="modal-card" style="max-width:520px"><div class="modal-head"><div><span class="kicker">USUARIOS</span><h3>Restablecer contraseña</h3></div><button class="btn soft sm" data-close="resetPinModal">Cerrar</button></div><input id="rpUserId" type="hidden"><div class="field"><label>Usuario</label><input id="rpUserName" disabled></div><div id="rpAutoField" class="qx-pin-mode hidden"><label for="rpAuto"><input type="checkbox" id="rpAuto" aria-describedby="rpAutoHint"><span>Generar acceso temporal</span></label><small id="rpAutoHint">La persona entra con la contraseña temporal y la cambia enseguida.</small></div><div class="field"><label for="rpPin">Nueva contraseña</label><input id="rpPin" type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="64" aria-describedby="rpManualHint"><small id="rpManualHint">Mínimo 6 caracteres. Admite letras, números y símbolos.</small></div><div class="field qx-pin-force"><label for="rpForce"><input id="rpForce" type="checkbox" checked> Exigir cambio de contraseña al próximo ingreso</label></div><div class="modal-actions"><button class="btn soft" data-close="resetPinModal">Cancelar</button><button class="btn" id="saveResetPinBtn">Guardar nueva contraseña</button></div></div></div>
+<div class="modal" id="changePinModal"><div class="modal-card" style="max-width:520px"><div class="modal-head"><div><span class="kicker">SEGURIDAD</span><h3>Cambiar contraseña</h3></div><button class="btn soft sm" data-close="changePinModal">Cerrar</button></div><div class="field"><label>Contraseña actual</label><input id="cpCurrent" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="64"><p id="qxCurrentPinError" class="qx-pin-error" role="alert"></p></div><div class="field"><label>Nueva contraseña</label><input id="cpNew" minlength="15" title="De 15 a 64 caracteres sin espacios" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="64"></div><div class="field"><label>Confirmar nueva contraseña</label><input id="cpConfirm" minlength="15" title="De 15 a 64 caracteres sin espacios" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="64"></div><div class="notice">Use 4–16 letras o números, sin espacios. Se distinguen mayúsculas y minúsculas. No se permiten secuencias numéricas simples ni un único carácter repetido.</div><div class="modal-actions"><button class="btn soft" data-close="changePinModal">Cancelar</button><button class="btn" id="saveOwnPinBtn">Cambiar contraseña</button></div></div></div>
+<div class="modal" id="userModal"><div class="modal-card" style="max-width:700px"><div class="modal-head"><div><span class="kicker">USUARIOS</span><h3 id="userModalTitle">Nuevo usuario</h3></div><button class="btn soft sm" data-close="userModal">Cerrar</button></div><section id="qxGeoImport" class="panel" hidden><label for="qxGeoPdf">Leer ficha PDF de GEO</label><input id="qxGeoPdf" type="file" accept="application/pdf,.pdf"><p id="qxGeoStatus" role="status"></p><div id="qxGeoPreview"></div></section><input id="uId" type="hidden"><div class="formgrid"><div class="field"><label>Perfil de acceso *</label><select id="uRole"></select></div><div class="field span2 hidden" id="uProfileSignatureField"><label for="uProfileSignature">Firma de perfil (opcional)</label><input type="file" id="uProfileSignature" accept="image/png,image/jpeg,image/webp"><small id="uProfileSignatureStatus"></small><label><input id="uRemoveProfileSignature" type="checkbox" style="width:auto"> Quitar firma guardada</label></div><div class="field"><label>Usuario *</label><input id="uUsername"></div><div class="field span2"><label>Nombre completo *</label><input id="uName" maxlength="160"></div><div class="field"><label for="uJob">Cargo o especialidad</label><input id="uJob" maxlength="120"></div><div class="field" id="uDocumentTypeField"><label for="uDocumentType" id="uDocumentTypeLabel">Tipo de documento</label><select id="uDocumentType"><option value="">Selecciona</option><option value="CC">Cédula de ciudadanía</option><option value="CE">Cédula de extranjería</option><option value="TI">Tarjeta de identidad</option><option value="PA">Pasaporte</option><option value="PPT">Permiso por Protección Temporal</option><option value="PEP">Permiso Especial de Permanencia</option><option value="RC">Registro civil</option><option value="OT">Otro documento</option></select></div><div class="field" id="uDocumentField"><label for="uDocument">Número de documento</label><input id="uDocument" maxlength="40" autocomplete="off"></div><fieldset class="field"><legend>Sedes autorizadas</legend><div id="qxUserSites"></div></fieldset><div class="field"><label>Estado</label><select id="uState"><option>ACTIVO</option><option>INACTIVO</option></select></div><div class="field"><label>Contraseña inicial</label><input id="uPin" minlength="15" title="De 15 a 64 caracteres sin espacios" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="64"></div><div class="field span2"><label><input id="uForceChange" type="checkbox" style="width:auto;height:auto;margin-right:6px"> Exigir cambio de contraseña en próximo ingreso</label></div></div><div class="modal-actions"><button class="btn soft" data-close="userModal">Cancelar</button><button class="btn" id="saveUserBtn">Guardar usuario</button></div></div></div>
+<div class="modal" id="resetPinModal"><div class="modal-card" style="max-width:520px"><div class="modal-head"><div><span class="kicker">USUARIOS</span><h3>Restablecer contraseña</h3></div><button class="btn soft sm" data-close="resetPinModal">Cerrar</button></div><input id="rpUserId" type="hidden"><div class="field"><label>Usuario</label><input id="rpUserName" disabled></div><div id="rpAutoField" class="qx-pin-mode hidden"><label for="rpAuto"><input type="checkbox" id="rpAuto" aria-describedby="rpAutoHint"><span>Generar acceso temporal</span></label><small id="rpAutoHint">La persona entra con la contraseña temporal y la cambia enseguida.</small></div><div class="field"><label for="rpPin">Nueva contraseña</label><input id="rpPin" minlength="15" title="De 15 a 64 caracteres sin espacios" type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="64" aria-describedby="rpManualHint"><small id="rpManualHint">De 15 a 64 caracteres sin espacios. Evita las claves solo numéricas.</small></div><div class="field qx-pin-force"><label for="rpForce"><input id="rpForce" type="checkbox" checked> Exigir cambio de contraseña al próximo ingreso</label></div><div class="modal-actions"><button class="btn soft" data-close="resetPinModal">Cancelar</button><button class="btn" id="saveResetPinBtn">Guardar nueva contraseña</button></div></div></div>
 <div class="modal" id="roleModal"><div class="modal-card" style="max-width:900px"><div class="modal-head"><div><span class="kicker">ROLES Y PERMISOS</span><h3 id="roleModalTitle">Nuevo rol</h3></div><button class="btn soft sm" data-close="roleModal">Cerrar</button></div><input id="roleEditingId" type="hidden"><div class="formgrid"><div class="field"><label>Código del rol *</label><input id="roleId" placeholder="Ej. AUDITOR"></div><div class="field"><label>Nombre *</label><input id="roleName" placeholder="Ej. Auditor clínico"></div><div class="field"><label>Estado</label><select id="roleState"><option>ACTIVO</option><option>INACTIVO</option></select></div><div class="field" id="moveSiteField"><label for="moveSite">Sede destino</label><select id="moveSite"></select></div><div class="field span2" id="moveSiteReasonField" hidden><label for="moveSiteReason">Motivo del traslado</label><input id="moveSiteReason" maxlength="250"></div><div class="field span4"><label>Descripción</label><textarea id="roleDescription"></textarea></div></div><div class="ops-flow-title">Permisos del rol <button type="button" class="btn soft sm" id="qxPresetFlow">Plantilla operativa</button></div><div id="rolePermissions" class="permissions-grid"></div><div class="notice" id="roleProtectionNote" style="margin-top:10px">Los cambios de permisos quedan auditados. El rol SUPERADMIN conserva siempre acceso total.</div><div class="modal-actions"><button class="btn soft" data-close="roleModal">Cancelar</button><button class="btn" id="saveRoleBtn">Guardar rol</button></div></div></div>
 <div class="modal" id="programPatientModal"><div class="modal-card">
 <div class="modal-head"><div><span class="kicker">PROGRAMACIÓN</span><h2>Base de pacientes</h2></div><div class="program-tabbar"><button type="button" class="btn" id="newPatient">Agregar paciente</button><a class="btn soft sm" id="registryBack" href="/?view=programacion">Volver a la agenda</a></div></div>
@@ -2280,9 +2280,25 @@ const opIcons={
  back:'<path d="M9 5 3 11l6 6M4 11h10a5 5 0 0 1 5 5v2"/>',
  move:'<path d="M4 12h16m-6-6 6 6-6 6"/>'
 };
+// Explicit dispatch keeps card identifiers as data, including quotes and accents.
+const qxCommands=new Map(Object.entries({directQno,moveCase,finishCase,openCompanionNotify,openCancel,
+ copyTrackingCode,openEditRole,removeConfigQno,removeCompanionMessage,openEditUser,openResetPin}));
+document.addEventListener('click',event=>{
+ const button=event.target.closest?.('button[data-qx-command]');
+ if(!button||button.disabled)return;
+ let command;
+ try{command=JSON.parse(button.dataset.qxCommand)}catch{return}
+ if(!Array.isArray(command)||!qxCommands.has(command[0]))return;
+ const [name,...args]=command;
+ qxCommands.get(name)(...args);
+});
+document.addEventListener('change',event=>{
+ const select=event.target;
+ if(select.matches?.('select[data-qx-room]')&&!select.disabled)changeQno(select.dataset.qxRoom,select.value);
+});
 function opIcon(kind,label,handler,...args){
- const call=handler+'('+args.map(x=>JSON.stringify(x)).join(',')+')';
- return '<button type="button" class="btn qx-op-icon" title="'+esc(label)+'" aria-label="'+esc(label)+'" onclick="'+esc(call)+'"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+(opIcons[kind]||opIcons.move)+'</svg></button>';
+ const call=JSON.stringify([handler,...args]);
+ return '<button type="button" class="btn qx-op-icon" title="'+esc(label)+'" aria-label="'+esc(label)+'" data-qx-command="'+esc(call)+'"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+(opIcons[kind]||opIcons.move)+'</svg></button>';
 }
 function flowButton(p,dest){
  const detail=({
@@ -2355,7 +2371,7 @@ function pcard(p){
  const qsel=[''].concat(qnos).map(q=>'<option value="'+esc(q)+'" '+(qnoNorm(p.qno)===q?'selected':'')+'>'+esc(q||"Sin QNO")+'</option>').join('');
  const qno=p.estado==="PROGRAMADO"?
    '<span class="qx-op-card-room">'+esc(shown(p.qno)||"Sin quirófano")+'</span>':
-   '<label class="qx-op-card-room"><select aria-label="Quirófano" '+(manage&&!isPatientBusy(p.id)?'':'disabled')+' onchange="'+esc('changeQno('+JSON.stringify(p.id)+',this.value)')+'">'+qsel+'</select></label>';
+   '<label class="qx-op-card-room"><select aria-label="Quirófano" '+(manage&&!isPatientBusy(p.id)?'':'disabled')+' data-qx-room="'+esc(p.id)+'">'+qsel+'</select></label>';
  return '<article data-case-id="'+esc(p.id)+'" class="patient qx-op-patient '+cls(p.estado)+(p.estadoAlergias==="SI"?' qx-op-allergy-alert':'')+'">'+
   '<header class="ptop"><div><h3 class="pname">'+esc(p.paciente)+'</h3><div class="pdoc">'+esc(p.documento)+'</div></div>'+
   (shown(p.hora)?'<time class="ptime" datetime="'+esc(p.hora)+'">'+esc(p.hora)+'</time>':'')+'</header>'+
@@ -2680,7 +2696,7 @@ function renderTrackingTable(){
   if($("trackingSearchCount"))$("trackingSearchCount").textContent=rows.length+" de "+all.length+" pacientes";
   body.innerHTML=rows.length?rows.map(p=>{
     const active=!["ALTA","HOSPITALIZACIÓN","CANCELADO"].includes(p.estado);
-    return '<tr data-case-id="'+esc(p.id)+'"><td>'+esc(p.hora||"")+'</td><td><b>'+esc(p.paciente||"")+'</b></td><td>'+esc(p.documento||"—")+'</td><td>'+(active?'<span class="tracking-code">'+esc(p.pin||"—")+'</span>':'<span class="tracking-token">Inactivo</span>')+'</td><td>'+esc(p.estado||"")+'</td><td>'+esc(p.aviso||"—")+(p.avisoFecha?'<div class="tracking-token">'+esc(p.avisoFecha)+'</div>':'')+'</td><td>'+(active?'<button class="btn soft sm" onclick="copyTrackingCode(\''+p.id+'\')">Copiar código y enlace</button> <button class="btn soft sm notify-badge" onclick="openCompanionNotify(\''+p.id+'\')">Notificar</button>':'—')+'</td></tr>';
+    return '<tr data-case-id="'+esc(p.id)+'"><td>'+esc(p.hora||"")+'</td><td><b>'+esc(p.paciente||"")+'</b></td><td>'+esc(p.documento||"—")+'</td><td>'+(active?'<span class="tracking-code">'+esc(p.pin||"—")+'</span>':'<span class="tracking-token">Inactivo</span>')+'</td><td>'+esc(p.estado||"")+'</td><td>'+esc(p.aviso||"—")+(p.avisoFecha?'<div class="tracking-token">'+esc(p.avisoFecha)+'</div>':'')+'</td><td>'+(active?'<button class="btn soft sm" data-qx-command="'+esc(JSON.stringify(["copyTrackingCode",p.id]))+'">Copiar código y enlace</button> <button class="btn soft sm notify-badge" data-qx-command="'+esc(JSON.stringify(["openCompanionNotify",p.id]))+'">Notificar</button>':'—')+'</td></tr>';
   }).join(""):'<tr><td colspan="7">'+(all.length?'No hay pacientes que coincidan con la búsqueda.':'No hay pacientes para la fecha seleccionada.')+'</td></tr>';
 }
 async function copyTrackingCode(id){
@@ -3063,7 +3079,7 @@ async function loadRolesAdmin(){
   const block=$("rolesAdminBlock");if(!block)return;
   const superAdmin=String(state.session?.role||"").toUpperCase()==="SUPERADMIN";block.classList.toggle("hidden",!superAdmin);if(!superAdmin)return;
   const d=await api("/api/roles-admin");state.rolesAdmin=d.rows||[];state.rolePermissionCatalog=d.catalog||[];
-  $("rolesBody").innerHTML=state.rolesAdmin.map(r=>'<tr><td><b>'+esc(r.id)+'</b></td><td>'+esc(r.nombre)+'</td><td>'+esc(r.descripcion||"—")+'</td><td>'+esc((r.permisos||[]).includes("*")?"Acceso total":(r.permisos||[]).length+" permisos")+'</td><td>'+esc(r.estado)+'</td><td>'+(r.sistema?"Sí":"No")+'</td><td><button class="btn soft sm" onclick="openEditRole(\''+r.id+'\')">Editar</button></td></tr>').join("")||'<tr><td colspan="7">Sin roles configurados.</td></tr>';
+  $("rolesBody").innerHTML=state.rolesAdmin.map(r=>'<tr><td><b>'+esc(r.id)+'</b></td><td>'+esc(r.nombre)+'</td><td>'+esc(r.descripcion||"—")+'</td><td>'+esc((r.permisos||[]).includes("*")?"Acceso total":(r.permisos||[]).length+" permisos")+'</td><td>'+esc(r.estado)+'</td><td>'+(r.sistema?"Sí":"No")+'</td><td><button class="btn soft sm" data-qx-command="'+esc(JSON.stringify(["openEditRole",r.id]))+'">Editar</button></td></tr>').join("")||'<tr><td colspan="7">Sin roles configurados.</td></tr>';
 }
 async function openNewRole(){
   if(!state.rolePermissionCatalog?.length)await loadRolesAdmin();
@@ -3088,7 +3104,7 @@ async function saveRole(){
 function isSuperAdmin(){return String(state.session?.role||"").toUpperCase()==="SUPERADMIN"}
 function renderQnoConfig(){
   const box=$("configQnoList");if(!box)return;
-  box.innerHTML=(state.config?.qnos||[]).map(q=>'<span class="config-qno-chip">'+esc(q)+'<button type="button" title="Retirar" onclick="removeConfigQno(\''+String(q).replace(/'/g,"\\'")+'\')">×</button></span>').join("")||'<span class="empty">Sin QNO configurados.</span>';
+  box.innerHTML=(state.config?.qnos||[]).map(q=>'<span class="config-qno-chip">'+esc(q)+'<button type="button" title="Retirar" data-qx-command="'+esc(JSON.stringify(["removeConfigQno",q]))+'">×</button></span>').join("")||'<span class="empty">Sin QNO configurados.</span>';
 }
 function addConfigQno(){
   const input=$("newQnoName"),q=String(input.value||"").trim().toUpperCase();if(!q)return;
@@ -3136,7 +3152,7 @@ function renderCompanionMessagesConfig(){
       '<td><textarea data-cm="'+i+'" data-key="text">'+esc(m.text||"")+'</textarea></td>'+
       '<td style="text-align:center"><label class="qx-checkbox-hit"><input type="checkbox" aria-label="Transición automática" data-cm="'+i+'" data-key="automatic" '+(m.automatic?'checked':'')+'></label></td>'+
       '<td style="text-align:center"><label class="qx-checkbox-hit"><input type="checkbox" aria-label="Habilitar transición" data-cm="'+i+'" data-key="enabled" '+(m.enabled?'checked':'')+'></label></td>'+
-      '<td>'+'<button class="btn red sm" onclick="removeCompanionMessage('+i+')">Eliminar</button>'+'</td></tr>';
+      '<td>'+'<button class="btn red sm" data-qx-command="'+esc(JSON.stringify(["removeCompanionMessage",i]))+'">Eliminar</button>'+'</td></tr>';
   }).join("");
   document.querySelectorAll("[data-cm]").forEach(el=>el.addEventListener("change",()=>syncCompanionMessageField(el)));
   document.querySelectorAll("[data-cm] textarea,[data-cm][type=text]").forEach(el=>el.addEventListener("input",()=>syncCompanionMessageField(el)));
@@ -3173,7 +3189,7 @@ function updateAdminUi(){applyAccessUi();reportPackages.refresh()}
 async function loadUsersAdmin(){
   if(!hasUiPermission("USUARIOS_GESTIONAR")){appAlert("No tiene permiso USUARIOS_GESTIONAR.");return;}
   const [u,r]=await Promise.all([api("/api/users"),api("/api/roles")]);state.users=u.rows||[];state.roles=r.rows||[];
-  const roleMap=Object.fromEntries(state.roles.map(r=>[r.id,r.nombre]));const body=$("usersBody");body.innerHTML=state.users.map(x=>'<tr><td><b>'+esc(x.usuario)+'</b></td><td>'+esc(x.nombre)+'</td><td>'+esc((roleMap[x.rol]||x.rol)+(roleMap[x.rol]?" ("+x.rol+")":""))+'</td><td>'+esc(x.estado)+'</td><td>'+esc(x.ultimoIngreso||"—")+'</td><td>'+(x.cambioPin?"Sí":"No")+'</td><td><button class="btn soft sm" onclick="openEditUser(\''+x.id+'\')">Editar</button> <button class="btn sm" onclick="openResetPin(\''+x.id+'\')">Restablecer contraseña</button></td></tr>').join("")||'<tr><td colspan="7">Sin usuarios</td></tr>';
+  const roleMap=Object.fromEntries(state.roles.map(r=>[r.id,r.nombre]));const body=$("usersBody");body.innerHTML=state.users.map(x=>'<tr><td><b>'+esc(x.usuario)+'</b></td><td>'+esc(x.nombre)+'</td><td>'+esc((roleMap[x.rol]||x.rol)+(roleMap[x.rol]?" ("+x.rol+")":""))+'</td><td>'+esc(x.estado)+'</td><td>'+esc(x.ultimoIngreso||"—")+'</td><td>'+(x.cambioPin?"Sí":"No")+'</td><td><button class="btn soft sm" data-qx-command="'+esc(JSON.stringify(["openEditUser",x.id]))+'">Editar</button> <button class="btn sm" data-qx-command="'+esc(JSON.stringify(["openResetPin",x.id]))+'">Restablecer contraseña</button></td></tr>').join("")||'<tr><td colspan="7">Sin usuarios</td></tr>';
 }
 function fillRoleSelect(sel,value){sel.innerHTML=state.roles.map(r=>'<option value="'+esc(r.id)+'">'+esc(roleOptionLabel(r))+'</option>').join("");if(value)sel.value=value}
 async function openNewUser(){++qxUserEditTicket;if(!state.roles.length)await loadUsersAdmin();QxSites.grants();$("uId").value="";$("userModalTitle").textContent="Nuevo usuario";$("uUsername").disabled=false;$("uUsername").value="";$("uName").value="";$("uJob").value="";$("uForceChange").closest(".field").classList.remove("hidden");fillRoleSelect($("uRole"),"");$("uState").value="ACTIVO";$("uPin").value="";$("uPin").closest(".field").classList.remove("hidden");$("uForceChange").checked=true;window.QxUserProfileFields?.open(null);window.QxFirstAccess?.configureAdmin(true);window.QxGeoPersonnel?.open(true);openModal("userModal")}
@@ -3190,8 +3206,38 @@ function showAppStatus(message,kind){
   node.classList.toggle("qx-board-empty",inline);
   if(message&&kind!=="inline")appAlert(message,kind||"error");
 }
+(()=>{
+ let last=Date.now(),shown=false,notice=null,locked=false;
+ const account=()=>state.session;
+ function check(){
+  if(locked)return;
+  const now=Date.now();
+  if(!account()){
+   last=now;notice?.remove();shown=false;return;
+  }
+  if(now-last>=1800000){
+   locked=true;
+   document.documentElement.style.visibility='hidden';
+   location.reload();
+  }else if(now-last>=1500000&&!shown){
+   notice=document.createElement('aside');notice.setAttribute('role','alert');
+   notice.style.cssText='position:fixed;bottom:12px;left:5%;right:5%;padding:14px;background:#082f46;color:white;border-radius:10px;text-align:center;z-index:2147483647';
+   notice.textContent='La sesión está por vencer por inactividad. Toca la pantalla o pulsa una tecla para continuar y guarda los cambios.';
+   document.body.append(notice);shown=true;
+  }
+ }
+ function activity(e){
+  if(!e.isTrusted||document.hidden)return;
+  check();
+  if(!locked){last=Date.now();notice?.remove();shown=false}
+ }
+ for(const type of ['pointerdown','keydown','wheel','touchstart'])document.addEventListener(type,activity,{passive:true,capture:true});
+ setInterval(check,15000);
+ document.addEventListener('visibilitychange',check);
+ window.addEventListener('pageshow',e=>{if(e.persisted&&account()){document.documentElement.style.visibility='hidden';location.reload()}});
+})();
 let lastActivity=0,lastSessionCheck=0,sessionRefresh=null;
-const sessionActivityWindow=20*60*1000,sessionCheckInterval=8*60*1000;
+const sessionActivityWindow=60*1000,sessionCheckInterval=2*60*1000;
 function clearSessionRenewal(){
   sessionRefresh?.abort();sessionRefresh=null;lastActivity=0;lastSessionCheck=0;
 }
@@ -3206,11 +3252,10 @@ async function keepSessionActive(){
   }catch(error){if(!controller.signal.aborted&&state.session===current)lastSessionCheck=Date.now()-sessionCheckInterval+60000;}
   finally{if(sessionRefresh===controller)sessionRefresh=null;}
 }
-for(const kind of ['pointerdown','keydown','wheel'])document.addEventListener(kind,event=>{
- if(event.isTrusted&&!document.hidden&&state.session&&!state.session.mustChangePin){lastActivity=Date.now();void keepSessionActive();}
+for(const kind of ['pointerdown','keydown','wheel','touchstart'])document.addEventListener(kind,event=>{
+ if(event.isTrusted&&!document.hidden&&document.documentElement.style.visibility!=='hidden'&&state.session&&!state.session.mustChangePin){lastActivity=Date.now();void keepSessionActive();}
 },{passive:true});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)void keepSessionActive();});
-setInterval(keepSessionActive,60*1000);
+// Renewal is driven exclusively by trusted foreground interactions.
 function returnToLogin(message){resetQxErrorGuide();setQxPinError("lp","le");setQxPinError("cpCurrent","qxCurrentPinError");if(document.getElementById("qxNursingDialog")?.open)document.getElementById("qxNursingDialog").close();window.QxBaskets?.close();window.QxGeoPersonnel?.open(false);window.QxPatientSafety?.reset();
   window.QxTechnical?.reset();
   window.QxOperationalControls?.reset();
