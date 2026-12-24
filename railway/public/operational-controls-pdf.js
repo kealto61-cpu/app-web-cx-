@@ -3,8 +3,8 @@
   'use strict';
   const FORM = Object.freeze({
     '009': 'Factores ambientales por área',
-    '010': 'Aseos terminales de áreas',
-    '011': 'Aseos terminales del carro de paro',
+    '010': 'Aseos de áreas',
+    '011': 'Aseos del carro de paro',
     '012': 'Verificación diaria del carro de paro',
     '014': 'Inventario del carro de paro',
     '015': 'Factores ambientales del carro de paro',
@@ -295,7 +295,7 @@
         table(M,34,cols,chunk.map(v=>{
           const d=D(v), when=pretty(v.day)+' '+txt(v.time), which=placeName(v.placeName ?? v.place ?? v.location);
           const freq=pick(d,'frequencyLabel','frequency','cleaningType','type');
-          const category=({SEMANAL:'Profundo semanal',DIARIO:'Terminal diario',weekly:'Profundo semanal',deep:'Profundo semanal',daily:'Terminal diario',terminal:'Terminal diario'})[freq] || freq || '';
+          const category=({RUTINARIO:'Rutinario',CIERRE:'Cierre',TERMINAL:'Terminal',SEMANAL:'Profundo semanal',DIARIO:'Terminal diario',weekly:'Profundo semanal',deep:'Profundo semanal',daily:'Terminal diario',terminal:'Terminal diario'})[freq] || freq || '';
           return cart?[which,when,category,signatureCell(v)]:[which,when,category,pick(d,'worker','servicesGeneral','performedBy'),signatureCell(v),signatureCell(v,true)];
         }),{rowH:15});
       }

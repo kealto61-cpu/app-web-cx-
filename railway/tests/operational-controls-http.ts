@@ -62,7 +62,7 @@ try{
  assert.equal((await api('records?id='+e.id,'aux')).record.data.limits.tempMax,24);
  await api('records?id='+e.id,'enf',404);
  await api('records?id='+e.id+'&site='+second.id,'demo',404);
- const clean=(await api('records','aux',201,check('CLEAN_AREA',area,{worker:'Persona servicios generales ficticia',frequency:'SEMANAL'}))).id;
+ const clean=(await api('records','aux',201,check('CLEAN_AREA',area,{worker:'Persona servicios generales ficticia',frequency:'TERMINAL'}))).id;
  await api('review','demo',403,{id:clean,status:'VALIDATED',signature:png});
  await api('review','aux',403,{id:clean,status:'VALIDATED',signature:png});
  await api('review','enf',400,{id:clean,status:'VALIDATED'});
@@ -70,7 +70,7 @@ try{
  await api('review','enf',200,{id:clean,status:'VALIDATED',signature:png});
  await api('review','enf',409,{id:clean,status:'VALIDATED',signature:png});
  assert.equal((await api('records?id='+clean,'aud')).record.review.actor,'Prueba enf');
- await api('records','enf',201,check('CLEAN_CART',cart,{frequency:'DIARIO'}));
+ await api('records','enf',201,check('CLEAN_CART',cart,{frequency:'CIERRE'}));
  const x=check('CART_CHECK',cart,{seal:'DEMO0001',sealStatus:'C',items:[{name:'Verificación ficticia',status:'C'}]},{photo:png});
  await api('records','aux',403,x);
  await api('records','enf',400,{...x,photo:'data:image/svg+xml;base64,AAAA'});
@@ -151,6 +151,14 @@ try{
  assert(!before.data.shift,'Un dato histórico no cambia de turno automáticamente');
  const left=(await api('records?month='+month+'&place='+virtual,'aux')).records;
  assert.equal(left.length,2);
+ for(const [kind,key,user] of [['CLEAN_AREA',area,'aux'],['CLEAN_CART',cart,'enf']]){
+  for(const frequency of ['','DIARIO','SEMANAL','OTRO'])
+   await api('records',user,400,check(kind,key,{worker:'Prueba de aseo',frequency}));
+  for(const frequency of ['RUTINARIO','CIERRE','TERMINAL']){
+   const row=await api('records',user,201,check(kind,key,{worker:'Prueba de aseo',frequency}));
+   assert.equal((await api('records?id='+row.id,'aud')).record.data.frequency,frequency);
+  }
+ }
  if(Bun.env.CONTROL_BROWSER_HOLD==='1'){console.log('BROWSER READY',root);await new Promise<void>(r=>setTimeout(r,120000));}
  console.log('PASS: seven formats, authorization and site isolation, no thresholds assumed, signatures, reminders, evidence, counts, audit flows.');process.exit(0);
 }catch(e){console.error(e);process.exit(1);}

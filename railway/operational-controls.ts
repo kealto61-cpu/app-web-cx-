@@ -325,7 +325,7 @@ export async function handleOperationalControls(req:Request,url:URL,ctx:any){
   slotKey=slotKey||'SIN_FRANJA';
  }else if(kind==='CLEAN_AREA'||kind==='CLEAN_CART'){
   const frequency=input.frequency;
-  if(!['DIARIO','SEMANAL'].includes(frequency))return err('Selecciona limpieza diaria o aseo profundo semanal.');
+  if(!['RUTINARIO','CIERRE','TERMINAL'].includes(frequency))return err('Selecciona un aseo rutinario, de cierre o terminal.');
   const worker=kind==='CLEAN_AREA'?clean(input.worker,150):name;
   if(!worker)return err('Indica quién hizo el aseo en Servicios Generales.');
   data={worker,frequency};

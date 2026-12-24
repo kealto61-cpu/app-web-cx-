@@ -742,8 +742,8 @@ header .logo{
 </style>
 <link rel="stylesheet" href="/technical-tickets.css">
 <link rel="stylesheet" href="/operational-controls.css?v=3.2">
-<script defer src="/operational-controls-pdf.js?v=3.2"></script>
-<script defer src="/operational-controls.js?v=3.2"></script>
+<script defer src="/operational-controls-pdf.js?v=3.3"></script>
+<script defer src="/operational-controls.js?v=3.3"></script>
 <script defer src="/technical-tickets.js?v=3.2"></script>
 <script defer src="/patient-safety-program.js?v=3.2"></script>
 <script defer src="/patient-safety.js?v=3.2"></script>
@@ -860,6 +860,32 @@ label.qx-checkbox-hit{
  body #view-operativo .qx-op-patient .qx-op-allergies{font-size:.875rem}
  body #view-operativo .qx-op-icon{min-width:42px;min-height:42px}
  body .modal-card{max-height:92dvh;overflow-y:auto}
+}
+
+/* Solicitudes y acciones de la agenda */
+@media screen {
+ #qxRequestTools[hidden],#qxRequestToggle[hidden],#qxRequestTools [hidden],#progBody .qx-agenda-actions [hidden],.qx-registry-view #qxRequestTools{display:none!important}
+ #qxRequestTools:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 0 15px;margin-bottom:10px;border-bottom:1px solid var(--line)}
+ #qxRequestTools label{font-size:14px;font-weight:600}
+ #qxRequestTools select{padding:8px 10px;max-width:100%;border:1px solid #b3c4cd;border-radius:5px;background:white;color:#173848}
+ #qxRequestTools [data-qx-request-kind]{display:flex;flex-wrap:wrap;gap:8px}
+ #qxRequestToggle[aria-expanded=true]{box-shadow:inset 0 -2px #165665}
+ #qxAgendaTable .qx-agenda-actions{gap:4px;align-items:start;white-space:normal}
+ #qxAgendaTable .qx-row-toggle,#qxAgendaTable .qx-row-action{display:flex;align-items:center;gap:5px;min-height:36px;background:transparent;border:0;border-radius:4px;padding:6px;color:#184452;font:550 13px/1.35 system-ui;text-align:left;cursor:pointer}
+ #qxAgendaTable .qx-row-toggle::after{content:"";width:5px;height:5px;border:solid currentColor;border-width:0 1px 1px 0;transform:translateY(-2px) rotate(45deg)}
+ #qxAgendaTable .qx-row-toggle[aria-expanded=true]::after{transform:rotate(225deg)}
+ #qxAgendaTable :is(.qx-row-toggle[aria-expanded=true],.qx-row-toggle:hover,.qx-row-action:hover){background:#e2eef1}
+ #qxAgendaTable [data-qx-list]{width:100%;flex-basis:100%;border-top:1px solid var(--line)}
+ #qxAgendaTable .qx-row-action{width:100%;gap:8px}
+ #qxAgendaTable .qx-row-action svg{flex-shrink:0}
+ #qxAgendaTable .qx-agenda-danger{color:#96302c}
+ #programMaterialModal summary{cursor:pointer;color:var(--navy);padding:9px 0}
+ #view-operationcontrols .qxoc-list .qxoc-nav-row{min-height:48px;box-shadow:none}
+}
+@media screen and (max-width:800px){
+ body.qx-institution-ui #view-programacion .program-tabs{flex-wrap:wrap;overflow:visible}
+ #qxAgendaTable .qx-row-action,#qxAgendaTable .qx-row-toggle,#qxRequestTools :is(button,select){min-height:44px}
+ #qxRequestTools select{width:100%;font-size:16px}
 }
 </style>
 <script defer src="/error-notices.js"></script>
@@ -1342,8 +1368,7 @@ Nombre y cargo de quien registra: [ ]</textarea>
 <p id="qxIdentityMessage" role="status"></p>
 <div class="program-tabbar"><button type="button" class="btn soft" id="qxIdentityRemove">Quitar logo</button><button type="button" class="btn soft" id="qxIdentityReset">Restaurar estilo</button><button type="button" class="btn soft" id="qxIdentityCancel">Descartar</button><button type="submit" class="btn" id="qxIdentitySave">Guardar identidad</button></div>
 </form></dialog>
-<div class="modal" id="programMaterialModal"><div class="modal-card"><div class="modal-head"><div><span class="kicker">PROGRAMACIÓN</span><h3>Requerimientos del caso</h3></div><button class="btn soft sm" data-close="programMaterialModal">Cerrar</button></div><p id="materialCase"></p><p id="materialState" role="status"></p><div id="materialItems"></div><div class="program-tabbar"><button id="materialAdd" class="btn soft">Añadir línea</button><button id="materialSave" class="btn">Guardar requerimientos</button><button type="button" class="btn" id="materialSendPharmacy">Firmar y enviar</button><button id="materialCaseReport" class="btn soft">Reporte del caso</button>
-<details><summary>Formatos internos</summary><div class="program-tabbar"><button id="materialFormA" type="button" class="btn soft">FR-CE-001 · Insumos</button><button id="materialFormB" type="button" class="btn soft">FR-CE-002 · Equipos y soportes</button></div></details></div></div></div>
+<div class="modal" id="programMaterialModal"><div class="modal-card"><div class="modal-head"><div><span class="kicker">PROGRAMACIÓN</span><h3>Requerimientos del caso</h3></div><button class="btn soft sm" data-close="programMaterialModal">Cerrar</button></div><p id="materialCase"></p><p id="materialState" role="status"></p><div id="materialItems"></div><div class="program-tabbar"><button id="materialAdd" class="btn soft">Añadir línea</button><button id="materialSave" class="btn soft">Guardar</button><button type="button" class="btn" id="materialSendPharmacy">Firmar y enviar</button><details><summary>Reportes y formatos</summary><div class="program-tabbar"><button type="button" id="materialCaseReport" class="btn soft">Reporte del caso</button><button id="materialFormA" type="button" class="btn soft">FR-CE-001 · Insumos</button><button id="materialFormB" type="button" class="btn soft">FR-CE-002 · Equipos y soportes</button></div></details></div></div></div>
 <div class="modal" id="programMaterialReportModal"><div class="modal-card"><div class="modal-head"><div><span class="kicker">PROGRAMACIÓN</span><h3>Reportes de insumos</h3></div><button class="btn soft sm" data-close="programMaterialReportModal">Cerrar</button></div><div class="program-fields"><label class="field">Fecha de cirugía<input id="materialReportDate" type="date"></label><label class="field">Destino del reporte<select id="materialReportDestination"><option>Farmacia</option><option>Compras</option><option>Central de Esterilización</option></select></label></div><div id="materialReportState" role="status"></div><div id="materialReportPreview"></div><div class="program-tabbar"><button class="btn soft" id="materialReportPrint">Reporte de requerimientos</button><button class="btn" id="materialPurchasePrint">Solicitud de compra</button></div></div></div><div class="modal" id="programWithdrawModal"><div class="modal-card"><div class="modal-head"><div><span class="kicker">PROGRAMACIÓN</span><h3>Enviar a base de datos</h3></div><button class="btn soft sm" data-close="programWithdrawModal">Cerrar</button></div><p id="programWithdrawLabel"></p><p id="programWithdrawStatus" role="status"></p><label class="field" id="withdrawReasonField" hidden><span>Motivo del retiro</span><textarea id="withdrawReason" rows="3" maxlength="300"></textarea></label><div class="program-tabbar"><button id="programWithdrawConfirm" class="btn">Confirmar envío</button></div></div></div><div class="modal" id="patientModal"><div class="modal-card"><div class="modal-head"><div><span class="kicker">PROGRAMACIÓN</span><h3 id="patientTitle">Nuevo paciente</h3></div><button class="btn soft sm" data-close="patientModal">Cerrar</button></div><div class="formgrid">
 <div class="field"><label>Fecha *</label><input id="fFecha" type="date"></div><div class="field"><label>Hora *</label><input id="fHora" type="text" data-qx-clock inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Hora de 00:00 a 23:59"></div><div class="field"><label for="fTipoDocumento">Tipo de documento *</label><select id="fTipoDocumento"><option value="">Selecciona un tipo</option><option value="CC">Cédula de ciudadanía</option><option value="CE">Cédula de extranjería</option><option value="TI">Tarjeta de identidad</option><option value="RC">Registro civil</option><option value="PA">Pasaporte</option><option value="PPT">PPT</option><option value="PEP">PEP</option><option value="CN">Certificado de nacido vivo</option><option value="AS">Adulto sin identificación</option><option value="MS">Menor sin identificación</option><option value="DE">Documento extranjero</option></select></div><div class="field"><label for="fDoc">Número de documento *</label><input id="fDoc"><button type="button" class="btn soft sm" id="programFindPatient">Buscar ficha</button></div><div class="field"><label>Teléfono</label><input id="fTel" inputmode="tel"></div><div class="field"><label>Paciente *</label><input id="fPaciente"></div>
 <div class="field"><label for="fNacimiento">Fecha de nacimiento</label><input id="fNacimiento" type="date"></div>
@@ -2523,21 +2548,70 @@ const agendaIcons={
  basket:'<path d="M4 10h16l-2 9H6zM8 10l4-6 4 6M9 13v3m6-3v3"/>',
  cancel:'<path d="m6 6 12 12M18 6 6 18"/>'
 };
+// Solicitudes del día y por caso. Elegir una categoría no dispara un envío.
+function setupRequestControls(){
+ const toggle=$("qxRequestToggle"),panel=$("qxRequestTools"),select=$("qxRequestKind");
+ const rows=$("progBody");
+ if(toggle&&panel&&select){
+  const choose=()=>{for(const group of panel.querySelectorAll('[data-qx-request-kind]'))group.hidden=group.dataset.qxRequestKind!==select.value;};
+  const setOpen=open=>{
+   panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));
+   select.value='';choose();if(open)select.focus();
+  };
+  toggle.addEventListener('click',()=>setOpen(panel.hidden&&!toggle.hidden));
+  select.addEventListener('change',choose);
+  panel.addEventListener('keydown',event=>{
+   if(event.key==='Escape'){setOpen(false);toggle.focus();}
+  });
+  document.addEventListener('click',event=>{
+   if(!panel.hidden&&event.target.closest('[data-program-tab],button[data-view],#logout'))setOpen(false);
+  });
+  new MutationObserver(()=>{if(toggle.hidden)setOpen(false)}).observe(toggle,{attributes:true,attributeFilter:['hidden']});
+ }
+ if(!rows)return;
+ const close=(control,restore=false)=>{
+  control.setAttribute('aria-expanded','false');
+  control.closest('.qx-agenda-actions').querySelector('[data-qx-list="'+control.dataset.qxTools+'"]').hidden=true;
+  if(restore)control.focus();
+ };
+ rows.addEventListener('click',event=>{
+  const control=event.target.closest('[data-qx-tools]');
+  const expand=control?.getAttribute('aria-expanded')==='false';
+  for(const current of rows.querySelectorAll('[data-qx-tools][aria-expanded="true"]'))close(current);
+  if(expand){
+   control.setAttribute('aria-expanded','true');
+   control.closest('.qx-agenda-actions').querySelector('[data-qx-list="'+control.dataset.qxTools+'"]').hidden=false;
+  }
+ });
+ rows.addEventListener('keydown',event=>{
+  if(event.key!=='Escape')return;
+  const current=event.target.closest('.qx-agenda-actions')?.querySelector('[data-qx-tools][aria-expanded="true"]');
+  if(current){event.preventDefault();close(current,true);}
+ });
+}
+setupRequestControls();
 function agendaAction(kind,label,id){
  const attr=({edit:"edit",time:"move",archive:"withdraw",materials:"materials",send:"send",basket:"basket",cancel:"cancel"})[kind];
- return '<button type="button" class="btn soft sm qx-agenda-icon'+(kind==="cancel"?' qx-agenda-danger':'')+'" data-program-'+attr+'="'+esc(id)+'" aria-label="'+esc(label)+'" title="'+esc(label)+'"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+agendaIcons[kind]+'</svg></button>';
+ return '<button type="button" class="qx-row-action'+(kind==="cancel"?' qx-agenda-danger':'')+'" data-program-'+attr+'="'+esc(id)+'"><svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+agendaIcons[kind]+'</svg><span>'+esc(label)+'</span></button>';
+}
+function caseTools(p,canEdit,canCancel){
+ const openCase=!['CANCELADO','ALTA','HOSPITALIZACIÓN'].includes(p.estado);
+ const requests=[agendaAction('materials','Insumos y requerimientos',p.id)],other=[];
+ if(canEdit&&p.fecha&&openCase)requests.push(agendaAction('basket','Seleccionar canasta',p.id),agendaAction('send','Enviar solicitudes guardadas',p.id));
+ if(canEdit)other.push(agendaAction('edit','Editar paciente',p.id));
+ if(canEdit&&p.estado==='PROGRAMADO')other.push(agendaAction('time','Cambiar horario',p.id),agendaAction('archive','Enviar a base de datos',p.id));
+ if(canCancel&&openCase)other.push(agendaAction('cancel','Cancelar procedimiento',p.id));
+ const trigger=(key,label)=>'<button type="button" class="qx-row-toggle" data-qx-tools="'+key+'" aria-expanded="false">'+label+'</button>';
+ const list=(key,items)=>'<div data-qx-list="'+key+'" hidden>'+items.join('')+'</div>';
+ return trigger('requests','Solicitudes')+(other.length?trigger('other','Más acciones'):'')+
+  list('requests',requests)+(other.length?list('other',other):'');
 }
 function renderProgram(){
   const q=norm($("pq").value),cups=norm($("pcups").value),st=$("pst").value,qn=$("pqn").value;
   const rows=state.patients.filter(p=>(!st||p.estado===st)&&(!qn||qnoNorm(p.qno)===qn)&&(!cups||norm(p.cups).includes(cups))&&(!q||[p.paciente,p.documento,p.procedimiento,p.especialista].some(v=>norm(v).includes(q))));
   window.QxProgrammingWorkspace?.refresh();
   const canEdit=hasUiPermission("PROGRAMACION_EDITAR"),canCancel=hasUiPermission("OPERACION_GESTIONAR");
-  $("progBody").innerHTML=rows.map(p=>{let a="";const openCase=!['CANCELADO','ALTA','HOSPITALIZACIÓN'].includes(p.estado);
-    if(canEdit)a+=agendaAction('edit','Editar paciente',p.id);
-    if(canEdit&&p.estado==='PROGRAMADO')a+=agendaAction('time','Cambiar horario',p.id)+agendaAction('archive','Enviar a base de datos',p.id);
-    a+=agendaAction('materials','Insumos y requerimientos',p.id);
-    if(canEdit&&p.fecha&&openCase)a+=agendaAction('basket','Seleccionar canasta',p.id)+agendaAction('send','Enviar solicitudes guardadas',p.id);
-    if(canCancel&&openCase)a+=agendaAction('cancel','Cancelar procedimiento',p.id);
+  $("progBody").innerHTML=rows.map(p=>{const a=caseTools(p,canEdit,canCancel);
     return '<tr role="row" data-case-id="'+esc(p.id)+'"><td role="cell">'+esc(p.hora)+'</td><td role="cell">'+esc(p.paciente)+'</td><td role="cell">'+esc(p.documento)+'</td><td role="cell">'+esc(p.procedimiento)+'</td><td role="cell">'+esc(p.especialidad)+'</td><td role="cell">'+esc(p.especialista)+'</td><td role="cell">'+esc(p.qno)+'</td><td role="cell">'+esc(p.estado)+'</td><td role="cell">'+esc(p.tipoAtencion)+'</td><td role="cell">'+esc(patientBed(p))+'</td><td role="cell">'+esc(p.fechaCitaPop||'—')+'</td><td role="cell">'+esc(p.horaCitaPop||'—')+'</td>'+agendaSupport(p)+'<td role="cell"><div class="qx-agenda-actions">'+(a||"—")+'</div></td></tr>'}).join("")||'<tr role="row"><td role="cell" colspan="14">Sin registros</td></tr>';
 }
 function editPatient(id,record=null){

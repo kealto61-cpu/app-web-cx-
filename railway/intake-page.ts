@@ -29,7 +29,29 @@ export function programmingIntakePage(source:string){
  const otherActions=batchActions.reduce((s,x)=>s.replace(x,''),actions);
  const notification='<button type="button" class="btn soft" id="qxSpecManageOpen" data-program-edit>Solicitudes de especialistas</button>';
  unique(notification,'');
- unique(gridButton,gridButton+notification+batchActions.join('').replace('Órdenes de compra','Solicitudes de compra').replace('Equipos para Central','Solicitudes de equipos')+'<button type="button" class="btn soft" id="qxBatchSupplies" data-program-edit>Solicitudes de insumos</button>'+['COMPRAS','CENTRAL','INSUMOS'].map((key,i)=>'<button type="button" class="btn soft" data-program-edit data-qx-send-batch="'+key+'">'+['Enviar compras','Enviar equipos','Enviar insumos'][i]+'</button>').join('')+'<button type="button" class="btn soft" id="qxBasketSend" data-program-edit>Enviar canastas</button>');
+ if(batchActions.length!==2)throw new Error('Faltan destinos de solicitudes.');
+ const trigger='<button type="button" id="qxRequestToggle" class="btn soft" aria-expanded="false" aria-controls="qxRequestTools" data-program-edit hidden>Solicitudes</button>';
+ unique(gridButton,gridButton+trigger+notification);
+ const reviews=[
+  batchActions.find(b=>b.includes('qxBatchPurchases'))!.replace('Órdenes de compra','Revisar compras'),
+  batchActions.find(b=>b.includes('qxBatchCentral'))!.replace('Equipos para Central','Revisar equipos'),
+  '<button type="button" class="btn soft" id="qxBatchSupplies" data-program-edit>Revisar insumos</button>'
+ ];
+ const choices=['COMPRAS','CENTRAL','INSUMOS'].map((key,i)=>
+  '<div data-qx-request-kind="'+key+'" hidden>'+reviews[i]+
+  '<button type="button" class="btn" data-program-edit data-qx-send-batch="'+key+'">'+['Enviar compras','Enviar equipos','Enviar insumos'][i]+'</button></div>'
+ ).join('');
+ const target='<div id="programAgenda">';
+ unique(target,`<section id="qxRequestTools" aria-label="Solicitudes del día" hidden>
+  <label for="qxRequestKind">Solicitudes del día</label>
+  <select id="qxRequestKind">
+   <option value="">Selecciona el tipo</option>
+   <option value="COMPRAS">Compras</option><option value="CENTRAL">Equipos e instrumental</option>
+   <option value="INSUMOS">Insumos</option><option value="CANASTAS">Canastas</option>
+  </select>
+  ${choices}
+  <div data-qx-request-kind="CANASTAS" hidden><button type="button" class="btn" id="qxBasketSend" data-program-edit>Enviar canastas</button></div>
+ </section>`+target);
  const toolAnchor='<button class="btn soft" id="programPublish" data-program-edit>Publicar programa</button>';
  unique(toolAnchor,toolAnchor+otherActions);
  unique('<p id="programGridStatus" aria-live="polite"></p>','<p id="programGridStatus" aria-live="polite"></p><div id="qxMonthlyRoster" class="panel table-wrap" role="region" aria-label="Malla mensual" tabindex="0"></div><details id="qxManageBlocks" data-program-edit><summary>Gestionar bloques</summary></details>');
