@@ -324,7 +324,15 @@ function kpiApp_(token, dateIso, period) {
     };
   });
 
+  // La misma cohorte autorizada del KPI, agregada sin identificadores.
+  const dailyExecuted = {};
+  for (const row of rows) {
+    if (!row.operado) continue;
+    const day = Number(row.fecha.slice(8,10));
+    if (day >= 1 && day <= 31) dailyExecuted[day] = (dailyExecuted[day] || 0) + 1;
+  }
   return {
+    dailyExecuted,
     summary: {
       programadasBrutas: gross,
       canceladas: cancelled,
