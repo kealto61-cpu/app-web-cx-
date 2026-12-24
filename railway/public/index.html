@@ -887,6 +887,122 @@ label.qx-checkbox-hit{
  #qxAgendaTable .qx-row-action,#qxAgendaTable .qx-row-toggle,#qxRequestTools :is(button,select){min-height:44px}
  #qxRequestTools select{width:100%;font-size:16px}
 }
+
+/* QX360 · Vistas de trabajo. Se conservan los colores de alertas, vencimientos y estados. */
+@media screen{
+ body.qx-institution-ui{--vr-ink:#17394a;--vr-edge:#d3dfe5;--vr-faint:#f4f7f9;--vr-secondary:#526976}
+ body.qx-institution-ui main .view,body.qx-institution-ui .view :is(.panel,.field,.toolbar,.toolbar label,.formgrid,.config-panel,.qx-specialist-pane,.coord-panel,.subnav,.program-tabbar,.qxoc-panel,.qxt-panel,.pasp-workspace){min-width:0;max-width:100%;box-sizing:border-box}
+ body.qx-institution-ui main .view :is(.hero,.program-heading){margin-bottom:15px;gap:12px;padding-block:6px 13px;border-bottom:1px solid var(--vr-edge);align-items:center}
+ body.qx-institution-ui main .view :is(.hero h2,.program-title){margin:0;color:var(--vr-ink);line-height:1.24;letter-spacing:-.026em;font-weight:620}
+ body.qx-institution-ui main .view :is(.panel,.metric,.qxoc-panel,.qxt-panel,.pasp-workspace,.care,.table-wrap){box-shadow:none;border-color:var(--vr-edge);border-radius:7px}
+ body.qx-institution-ui main .view :is(h3,legend,.panel h2,.qx-spec-heading h2){font-weight:620;line-height:1.35;color:var(--vr-ink);letter-spacing:-.012em}
+ body.qx-institution-ui main .view :is(.toolbar,.qxt-grid,.qxoc-grid,.qx-specialist-toolbar,.qx-catalog-tools,.pasp-toolbar,.formgrid,.roles-toolbar){gap:10px 13px}
+ body.qx-institution-ui :is(.formgrid,.field,.qxoc-grid,.qxt-grid,.pasp-grid,.pasp-filter-grid,.qx-specialist-toolbar) label{font-size:13px;line-height:1.4;font-weight:560;min-width:0}
+ body.qx-institution-ui :is(.modal-card,.view,.qxoc-dialog,.qx-specialist-dialog) :is(select,input:not([type=checkbox],[type=radio],[type=hidden],[type=color],[type=range]),textarea){border-radius:5px;min-width:0;max-width:100%;box-sizing:border-box;box-shadow:none;line-height:1.35}
+ body.qx-institution-ui :is(.view,.modal-card,.qxoc-dialog) :is(.toolbar,.formgrid,.qxoc-grid,.qxt-grid,.pasp-grid) :is(input,select,textarea):not(:focus-visible,[aria-invalid=true],:disabled){border-color:#b9c9d2}
+ body.qx-institution-ui main .view :is(.subnav,.qx-spec-modules,.pasp-submodule-tabs,.program-tabs,.pasp-tabs,.companion-care-tabs,.qxt-tabs,.qxoc-tabs){gap:4px;border-bottom:1px solid var(--vr-edge);padding-bottom:4px;box-shadow:none}
+ body.qx-institution-ui main .view :is(.subnav,.qx-spec-modules,.pasp-submodule-tabs,.program-tabs,.pasp-tabs,.companion-care-tabs,.qxt-tabs,.qxoc-tabs)>button:not(.red,.green,.amber){background:transparent;color:#355265;border:1px solid transparent;box-shadow:none;border-radius:4px;font-weight:540;font-size:14px;line-height:1.32;min-height:38px;text-align:left;white-space:normal}
+ body.qx-institution-ui main .view :is(.subnav,.qx-spec-modules,.pasp-submodule-tabs,.program-tabs,.pasp-tabs,.companion-care-tabs,.qxt-tabs,.qxoc-tabs)>button:is(.active,[aria-pressed=true],[aria-selected=true]){background:#e9f2f4;color:#114853;box-shadow:inset 0 -2px #19616a;font-weight:620}
+ body.qx-institution-ui .view :is(.toolbar,.program-tabbar,.qx-catalog-heading,.roles-toolbar) .btn.soft:not(.active,.red,.green,.amber,[aria-pressed=true]){background:white;border:1px solid #c7d6dd;box-shadow:none;color:#25485b;font-weight:550}
+ body.qx-institution-ui main .view :is(.table-wrap,.qxt-scroll,.qxoc-scroll,.pasp-episode-list,#qxMonthlyRoster){max-width:100%;overscroll-behavior-inline:contain;scrollbar-width:thin;scrollbar-color:#9aafbb #f1f5f7}
+ body.qx-institution-ui main .view :is(.table-wrap,.qxt-scroll,.qxoc-scroll,.pasp-episode-list) thead th:not([class],[style]){background:#eff4f7;color:#304e60;text-transform:none;font-weight:600;font-size:13px;letter-spacing:normal;line-height:1.4;border-color:#d6e1e7}
+ body.qx-institution-ui main .view :is(.table-wrap,.qxt-scroll,.qxoc-scroll,.pasp-episode-list) tbody td{line-height:1.44;border-color:#e0e8ed;font-variant-numeric:tabular-nums}
+ body.qx-institution-ui main :is(#view-gestor,#view-farmacia,#view-documentos,#view-configuracion,#view-coordinacion,#view-especialistas) tbody tr:hover>td:not([class],[style]){background:#f2f7f9}
+ body.qx-institution-ui main :is(#view-gestor,#view-farmacia,#view-documentos,#view-configuracion,#view-coordinacion,#view-especialistas) tbody tr>td:first-child{font-weight:600;color:#193c50}
+ body.qx-institution-ui #view-programacion .program-tools{gap:8px;align-items:center}
+ body.qx-institution-ui #view-programacion #programPublish,.qx-institution-ui #view-documentos #qxDocsAdd,.qx-institution-ui #view-gestor #qxGestNew{background:var(--navy);color:white;box-shadow:none;border-color:transparent}
+ body.qx-institution-ui #view-programacion :is(.program-menu-box,#qxRequestTools){border:1px solid var(--vr-edge);border-radius:7px;background:white}
+ body.qx-institution-ui #view-programacion #qxRequestTools{padding:10px 12px;align-items:end;min-width:0;max-width:100%}
+ body.qx-institution-ui #view-programacion #qxAgendaTable .qx-row-toggle{font-size:13px;white-space:normal}
+ body.qx-institution-ui #qxMonthlyRoster{border:1px solid var(--vr-edge);border-radius:6px;isolation:isolate}
+ body.qx-institution-ui #qxMonthlyRoster .qx-screen-roster{border-collapse:separate;border-spacing:0;font-size:13px}
+ body.qx-institution-ui #qxMonthlyRoster .qx-screen-roster :is(th,td){padding:8px 10px;border-inline-end:1px solid #dce5ea;text-align:left;line-height:1.4}
+ body.qx-institution-ui #qxMonthlyRoster .qx-screen-roster thead th{background:#eaf1f5;color:#274859;z-index:3}
+ body.qx-institution-ui #qxMonthlyRoster .qx-screen-roster th:first-child{position:sticky;left:0;max-width:154px;white-space:normal;overflow-wrap:anywhere;border-right:1px solid #bfced8}
+ body.qx-institution-ui #qxMonthlyRoster .qx-screen-roster thead th:first-child{z-index:5}
+ body.qx-institution-ui #qxMonthlyRoster .qx-screen-roster tbody th{position:static;background:#f5f8fa;color:#204253}
+ body.qx-institution-ui #qxMonthlyRoster .qx-screen-roster tbody th:first-child{position:sticky;z-index:2}
+ body.qx-institution-ui :is(#view-especialistas,.qx-specialist-dialog) .qx-spec-day{border-radius:4px;padding:7px;gap:5px}
+ body.qx-institution-ui :is(#view-especialistas,.qx-specialist-dialog) :is(.qx-spec-slot,.qx-spec-patient-card,.qx-spec-offer-card,.qx-spec-band){border-radius:5px;box-shadow:none;line-height:1.38;overflow-wrap:anywhere}
+ body.qx-institution-ui .qx-spec-calendar-key{gap:8px;margin:12px 0;color:var(--vr-secondary)}
+ body.qx-institution-ui #view-farmacia .qx-pharmacy-actions{gap:7px}
+ body.qx-institution-ui #view-farmacia #qxPharmacyTabs{gap:10px;align-items:center}
+ body.qx-institution-ui #view-farmacia :is(#qxPharmacyTabs,#qxPharmacyFilterWrap) label{display:flex;align-items:center;gap:8px;color:#315064;font-weight:550;font-size:14px;min-width:0}
+ body.qx-institution-ui #view-farmacia :is(#qxPharmacyTabs,#qxPharmacyFilterWrap) select{background:white;border:1px solid #b6c9d2;color:#14384a;padding:7px 9px;min-height:38px}
+ body.qx-institution-ui #view-farmacia #qxPharmacyContent :is(td,th){white-space:normal;overflow-wrap:anywhere;padding:12px 10px}
+ body.qx-institution-ui #view-farmacia #qxPharmacyContent td small{font-size:12.5px;line-height:1.42;color:#4b6273}
+ body.qx-institution-ui #view-farmacia #qxPharmacyContent td .actions{display:flex;align-items:stretch;flex-direction:column;gap:6px}
+ body.qx-institution-ui #view-farmacia .vr-documents{padding:0;margin:0;border:0;background:transparent}
+ body.qx-institution-ui #view-farmacia .vr-documents summary{cursor:pointer;padding:7px 2px;font-size:13px;color:#214d60;line-height:1.4;font-weight:600}
+ body.qx-institution-ui #view-farmacia .vr-documents button{margin-block:3px;width:100%}
+ body.qx-institution-ui :is(#qxBatchDialog,#programMaterialModal,.qxoc-dialog,.qx-specialist-dialog,.modal-card,#qxDocsDialog){border-radius:8px;border:1px solid #c6d6df;max-width:calc(100% - 20px);box-sizing:border-box}
+ body.qx-institution-ui :is(.modal-head,.qxoc-dialog-head,.qx-config-popover-head){border-bottom:1px solid var(--vr-edge);padding-bottom:12px;gap:12px}
+ body.qx-institution-ui :is(#view-profilaxis,#view-postop,#view-acompanantes) :is(.care-search-panel,.tracking-portal-card,.public-companion-card,.care){border-radius:6px;box-shadow:none;min-width:0;overflow-wrap:anywhere}
+ body.qx-institution-ui :is(#view-profilaxis,#view-postop,#view-acompanantes) :is(.care-search-row,.care-search-filters,.tracking-actions,.tracking-copy){gap:10px;min-width:0;flex-wrap:wrap}
+ body.qx-institution-ui .pasp-workspace :is(.pasp-filter-panel,.pasp-history-entry,.pasp-episode,.pasp-indicator){border-radius:6px;border-color:#d5e0e6;box-shadow:none}
+ body.qx-institution-ui .pasp-workspace .pasp-filter-panel{background:#f6f9fa;padding:11px 14px}
+ body.qx-institution-ui .pasp-workspace .pasp-filter-panel summary{font-size:14px;font-weight:600;color:#22455a}
+ body.qx-institution-ui :is(.pasp-workspace,.pasp-modal) :is(.pasp-badge,.pasp-notice){border-radius:4px;line-height:1.45;font-weight:550}
+ body.qx-institution-ui :is(.pasp-workspace,.pasp-modal) :is(.pasp-history,.pasp-episode-list){overscroll-behavior:contain}
+ body.qx-institution-ui :is(.pasp-workspace,.pasp-modal) .pasp-call-table :is(td,th){padding:10px 12px;line-height:1.4}
+ body.qx-institution-ui :is(#view-technical,#view-technicalinbox,#view-operationcontrols,#view-patientsafety,#view-safetymanagement,.qxoc-dialog) :is(.qxoc-panel,.qxt-panel,fieldset,.qxoc-list,.qxoc-module-section){min-width:0;border-radius:6px;border-color:#d5e0e6;box-shadow:none}
+ body.qx-institution-ui :is(.qxoc-dialog,.view) :is(.qxoc-nav-row,.qxoc-record-row,.qxoc-choice-card,.qxoc-module,.qxt-panel fieldset){border-radius:5px;box-shadow:none;line-height:1.42}
+ body.qx-institution-ui :is(.qxoc-dialog,.view) :is(.qxoc-nav-row,.qxoc-choice-card,.qxoc-record-row,.qxoc-module) strong{font-size:15px;font-weight:600}
+ body.qx-institution-ui :is(.qxoc-dialog,.view) .qxoc-choice-card{padding:12px 14px;min-height:64px;text-align:left}
+ body.qx-institution-ui :is(.qxoc-dialog,.view) .qxoc-choice-card:not([aria-pressed=true]):not(:hover){background:#fff;border-color:var(--vr-edge)}
+ body.qx-institution-ui #view-indicadores #qxAnalyticsTabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;background:#fff;border:1px solid var(--vr-edge);border-radius:6px;padding:0 15px}
+ body.qx-institution-ui #qxAnalyticsTabs .qx-analytics-card{position:relative;border-radius:0;background:white;border:none;border-bottom:1px solid #dce6eb;margin:0;min-height:65px;padding:13px 24px 13px 2px;gap:3px;justify-content:center}
+ body.qx-institution-ui #qxAnalyticsTabs .qx-analytics-card b{font-size:15px;font-weight:600;color:#14384c}
+ body.qx-institution-ui #qxAnalyticsTabs .qx-analytics-card small{font-size:13px}
+ body.qx-institution-ui #qxAnalyticsTabs .qx-analytics-card::after{content:'';position:absolute;right:7px;top:calc(50% - 4px);width:7px;height:7px;border:solid #5b7583;border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+ body.qx-institution-ui #qxAnalyticsTabs .qx-analytics-card:hover{background:#f2f7f9}
+ body.qx-institution-ui #view-coordinacion :is(.coord-panel,.metrics),body.qx-institution-ui #view-operativo :is(.lane,.recovery-panel){min-width:0;box-shadow:none}
+ body.qx-institution-ui #view-configuracion #configSubnav .qx-config-trigger{border:1px solid var(--vr-edge);background:white;font-size:14px;font-weight:560;border-radius:5px;color:#24495c}
+ body.qx-institution-ui #view-configuracion #configSubnav .qx-config-trigger[data-current]{background:#eaf3f4;box-shadow:inset 0 -2px #165965;color:#103f4a}
+ body.qx-institution-ui #configSubnav .qx-config-options button{border-radius:4px;box-shadow:none;text-align:left;white-space:normal}
+ body.qx-institution-ui :is(#view-configuracion,.modal-card) :is(.permission-item,.config-qno-chip,.qx-user-sites-field,.qx-basket-item){border-radius:5px;box-shadow:none;line-height:1.4;min-width:0}
+ body.qx-institution-ui #view-configuracion .roles-toolbar{flex-wrap:wrap;align-items:center}
+ body.qx-institution-ui :is(.view,dialog,.modal-card) :is(summary,a,button):focus-visible{outline:2px solid #167189;outline-offset:2px}
+}
+@media screen and (max-width:760px){
+ body.qx-institution-ui main .view :is(.hero,.program-heading,.roles-toolbar,.qx-pharmacy-actions,.program-tools,.qx-specialist-toolbar,.qx-catalog-heading,.qxoc-actions,.pasp-toolbar,.toolbar,.qxt-actions){flex-wrap:wrap;gap:8px;max-width:100%}
+ body.qx-institution-ui main .view :is(.hero,.program-heading){align-items:flex-start;padding-top:2px}
+ body.qx-institution-ui main .view :is(.hero h2,.program-title){font-size:20px;overflow-wrap:anywhere}
+ body.qx-institution-ui :is(.view,.modal-card,dialog) :is(.formgrid,.qxoc-grid,.qxt-grid,.pasp-grid,.pasp-filter-grid,.qxoc-fields,.tracking-portal-card,.care-search-row,.care-search-filters,.qx-spec-offer-settings){grid-template-columns:minmax(0,1fr)}
+ body.qx-institution-ui :is(.view,dialog,.modal-card) :is(.field,.qxoc-panel,.qxt-panel,.pasp-workspace,.toolbar,.pasp-toolbar,.qx-specialist-toolbar,.qxoc-grid,.qxoc-fields,.pasp-grid,.care-search-row,.formgrid) :is(input:not([type=checkbox],[type=radio],[type=color],[type=range],[type=hidden]),select,textarea){font-size:16px;min-height:44px;max-width:100%;min-width:0}
+ body.qx-institution-ui :is(.view,dialog,.modal-card) :is(.qxoc-actions,.qxoc-fields,.qxt-actions,.qx-config-options,.roles-toolbar,.program-tools,.pasp-toolbar,.pasp-tabs,.pasp-submodule-tabs,.toolbar,.modal-actions,.qx-specialist-toolbar,.qx-spec-calendar-actions,.qx-spec-modules,.subnav,.tracking-actions,.qx-pharmacy-actions,.program-tabs,.qxoc-tabs,.qxt-tabs) :is(button,.btn){min-height:44px;max-width:100%;white-space:normal;line-height:1.32}
+ body.qx-institution-ui :is(.qxoc-grid,.qxt-grid,.field,.toolbar,.pasp-toolbar,.pasp-filter-grid,.formgrid,.qx-specialist-toolbar)>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+ body.qx-institution-ui main .view :is(.qxoc-panel,.qxt-panel,.pasp-workspace){padding:12px 10px}
+ body.qx-institution-ui main .view :is(.qxoc-card-grid,.pasp-indicator-list,.config-panel .formgrid),body.qx-institution-ui #view-indicadores #qxAnalyticsTabs{grid-template-columns:minmax(0,1fr)}
+ body.qx-institution-ui #view-programacion #programAgenda:not(.qx-show-columns) #progBody tr[data-case-id]{padding:12px 10px}
+ body.qx-institution-ui #view-programacion #programAgenda:not(.qx-show-columns) #progBody tr[data-case-id] td:nth-child(2){font-size:15px;font-weight:640;line-height:1.4}
+ body.qx-institution-ui #view-programacion #qxAgendaTable .qx-row-toggle{min-height:44px}
+ body.qx-institution-ui #qxMonthlyRoster .qx-screen-roster tr>th:first-child{min-width:92px;max-width:110px;padding:8px 6px}
+ body.qx-institution-ui #view-farmacia :is(#qxPharmacyTabs,#qxPharmacyFilterWrap) label{width:100%;display:grid;grid-template-columns:75px minmax(0,1fr)}
+ body.qx-institution-ui #view-farmacia :is(#qxPharmacyTabs,#qxPharmacyFilterWrap) select{width:100%;font-size:16px;min-height:44px}
+ body.qx-institution-ui #view-farmacia .vr-documents summary{min-height:44px;align-content:center}
+ body.qx-institution-ui #view-configuracion #configSubnav.qx-config-sections{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ body.qx-institution-ui #view-configuracion #configSubnav .qx-config-trigger{height:100%;min-height:48px;padding:8px;font-size:13px;gap:4px;white-space:normal}
+ body.qx-institution-ui :is(.qxoc-dialog,.qx-specialist-dialog,.modal-card,.pasp-modal .modal-card){padding:14px 12px;max-height:92vh;max-height:92dvh;overflow-y:auto;overscroll-behavior:contain}
+ body.qx-institution-ui :is(.pasp-filter-panel,.pasp-toolbar,.pasp-episode-list,.pasp-history-entry,.pasp-episode,.pasp-episode dl){min-width:0;max-width:100%}
+ body.qx-institution-ui .pasp-episode-list{max-height:70dvh}
+}
+/* Lectura vertical solo en listados con un encabezado por campo. */
+@media screen and (max-width:720px){
+ html body.qx-institution-ui :is(main .view,.modal-card,dialog) table.vr-list,html body.qx-institution-ui :is(main .view,.modal-card,dialog) table.vr-list>tbody{display:block;width:100%;max-width:100%;min-width:0!important;table-layout:auto;border:0;white-space:normal}
+ html body.qx-institution-ui :is(main .view,.modal-card,dialog) table.vr-list>thead{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+ html body.qx-institution-ui :is(main .view,.modal-card,dialog) table.vr-list>tbody>tr:not([hidden],.hidden){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;padding:13px 12px;text-align:left;background:white;border-bottom:1px solid #ccd8df}
+ html body.qx-institution-ui :is(main .view,.modal-card,dialog) table.vr-list>tbody>tr> :is(td,th):not([hidden],.hidden){position:static;width:auto;min-width:0;max-width:100%;white-space:normal;word-break:normal;overflow-wrap:anywhere;text-align:left;border:none;padding:0;font-size:14px;line-height:1.42;font-variant-numeric:tabular-nums}
+ html body.qx-institution-ui :is(main .view,.modal-card,dialog) table.vr-list>tbody>tr> :is(th,td):first-child{font-weight:650;color:#163548;background:transparent}
+ html body.qx-institution-ui :is(main .view,.modal-card,dialog) table.vr-list>tbody>tr> :is([data-wide],[colspan]){grid-column:1/-1}
+ html body.qx-institution-ui :is(main .view,.modal-card,dialog) table.vr-list [data-col]::before{content:attr(data-col);display:block;margin:0 0 3px;text-align:left;font-size:12px;line-height:1.3;font-weight:550;color:#506778;letter-spacing:normal;text-transform:none}
+ html body.qx-institution-ui :is(main .view,.modal-card,dialog) table.vr-list>tbody>tr button{min-height:42px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+ html body.qx-institution-ui :is(main .view,.modal-card,dialog) table.vr-list>tbody>tr>td :is(.actions,div){min-width:0;max-width:100%;flex-wrap:wrap}
+ html body.qx-institution-ui :is(main .view,.modal-card,dialog) table.vr-list>tbody>tr>td :is(input:not([type=checkbox],[type=radio]),textarea,select){min-width:0;max-width:100%;font-size:16px}
+}
+@media screen and (max-width:360px){
+ html body.qx-institution-ui :is(main .view,.modal-card,dialog) table.vr-list>tbody>tr:not([hidden],.hidden){grid-template-columns:minmax(0,1fr)}
+}
 </style>
 <script defer src="/error-notices.js"></script>
 </head>
@@ -3899,6 +4015,50 @@ QxSpecialistAvailability.mount({api,esc,alert:appAlert,refreshGrid:()=>QxProgram
   }
   if(active&&!editable(active.input)&&dialog.open)dialog.close();
  }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['disabled','readonly']});
+})();
+</script>
+<script>
+// Tablas simples de consulta. Se omiten las mallas y los formatos con celdas agrupadas.
+(()=>{
+ const selector=[
+  '#qxPharmacyContent>table','.pasp-call-table','.qxoc-scroll>table','.qxt-scroll>table',
+  '#qxDocsList table','#qxBatchDialog table','#qxBasketPharmacy table'
+ ].join(',');
+ const bodies=new Set(['qxGestRows','programGridBody','qxSpecMine','qxSpecProgramRows','qxSpecInbox',
+  'trackingBody','usersBody','rolesBody','companionMessagesConfigBody','reintBody','pendingBody','recoveryBody']);
+ function labelRows(table){
+  const body=table.tBodies[0],head=table.tHead;
+  if(!body||!head||head.rows.length!==1||table.tBodies.length!==1||table.tFoot)return;
+  if(!bodies.has(body.id)&&!table.matches(selector))return;
+  const labels=Array.from(head.rows[0].cells,c=>c.textContent.trim());
+  const simple=labels.length>=3&&labels.length<=14&&labels.every(Boolean)&&
+   !head.querySelector('button,input,select,[colspan],[rowspan]')&&
+   Array.from(body.rows).every(row=>row.cells.length===labels.length&&Array.from(row.cells).every(c=>c.colSpan===1&&c.rowSpan===1));
+  table.classList.toggle('vr-list',simple);
+  if(!simple)return;
+  for(const row of body.rows)Array.from(row.cells).forEach((c,i)=>{
+   if(c.dataset.col===labels[i])return;
+   c.dataset.col=labels[i];
+   c.toggleAttribute('data-wide',/paciente|procedimiento|gestión|acciones|requerimientos|observaci|descripci|documentos|mensaje|instrumental|especialista|pendiente \/ ficha|motivo/i.test(labels[i]));
+  });
+ }
+ const observer=new MutationObserver(changes=>{
+  const dirty=new Set();
+  for(const change of changes){
+   const owner=change.target.closest('table');
+   if(owner)dirty.add(owner);
+   for(const added of change.addedNodes){
+    if(added.nodeType!==1)continue;
+    if(added.tagName==='TABLE')dirty.add(added);
+    if(added.firstElementChild)for(const table of added.querySelectorAll('table'))dirty.add(table);
+   }
+  }
+  for(const table of dirty)if(table.isConnected)labelRows(table);
+ });
+ for(const view of document.querySelectorAll('main .view,#qxBatchDialog,#programPatientModal,#pendingModal')){
+  view.querySelectorAll('table').forEach(labelRows);
+  observer.observe(view,{childList:true,subtree:true});
+ }
 })();
 </script>
 <span class="app-version-corner" aria-label="Versión CX 5.9 PASP">CX 5.9 · PASP</span>

@@ -204,9 +204,12 @@
     const record=make('div','#'+row.id);record.append(make('small',events[row.eventType]||'Enviada'),make('small',time(row.createdAt)),make('small',row.requestedBy));if(row.batchId)record.append(make('small','Lote: '+row.batchId.slice(0,8)));
     const surgery=make('div',row.caseId);surgery.append(...scheduleLines(row).map(x=>make('small',x)),make('small',row.procedure));
     const statusEl=make('div',row.superseded?'Sustituida':states[row.status]||row.status);if(row.received)statusEl.append(make('small','Recibido firmado'));if(row.referred)statusEl.append(make('small','Remitida a Compras'));statusEl.append(...closureLines(row).map(x=>make('small',x)));
-    const action=make('div',undefined,'actions'),print=make('button','Ver / imprimir','btn soft');print.type='button';print.onclick=()=>printDocument(row.id,print);action.append(print);const supports=make('button','Soportes','btn soft');supports.type='button';supports.onclick=()=>openSupports(row.id,supports);action.append(supports);
+    const documents=make('details',undefined,'vr-documents');
+    documents.append(make('summary','Documentos'));
+    const action=make('div',undefined,'actions'),print=make('button','Ver / imprimir','btn soft');print.type='button';print.onclick=()=>printDocument(row.id,print);documents.append(print);const supports=make('button','Soportes','btn soft');supports.type='button';supports.onclick=()=>openSupports(row.id,supports);documents.append(supports);
     if(!row.superseded&&(row.canReceive||row.canManage)){const accept=make('button',row.status==='NUEVA'?'Marcar recibido':'Marcar como gestionado','btn soft');accept.type='button';accept.onclick=()=>setStatus(row,accept);action.append(accept);}
     if(row.canRefer){const refer=make('button','Remitir a Compras','btn soft');refer.type='button';refer.onclick=()=>referToPurchases(row,refer);action.append(refer);}
+    action.append(documents);
     return [record,surgery,items(row),statusEl,action];
    })));
    $('qxPharmacyPager').hidden=page===0&&!r.more;$('qxPharmacyPrev').disabled=page===0;$('qxPharmacyNext').disabled=!r.more;
@@ -216,12 +219,13 @@
  }
  function select(next){
   display=next;page=0;$('qxPharmacyContent').replaceChildren();
-  for(const button of $('qxPharmacyTabs').querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.dataset.queue===next));
+  $('qxQueueSelect').value=next;
   $('qxPharmacyFilterWrap').hidden=next==='PROGRAM';void load();
  }
  function clear(){
   if(supportDialog?.open)supportDialog.close();
   if(closeDialog?.open)closeDialog.close();
+  $('qxQueueSelect')?.replaceChildren();
   session=null;polling=null;latest=null;viewRead++;page=0;display='MATERIALES';clearInterval(timer);timer=null;
   if(context){Promise.resolve(context.close()).catch(()=>{});context=null}
   $('qxPharmacySound').textContent='Activar sonido';$('qxPharmacySound').setAttribute('aria-pressed','false');$('qxPharmacyNotify').textContent='';
@@ -229,15 +233,26 @@
  }
  function enter(token){
   const allowed=queues[token?.role];if(!allowed){clear();return;}
-  if(session!==token){clear();session=token;$('qxPharmacyTitle').textContent=token.role==='CENTRAL_ESTERILIZACION'?'Central de Esterilización':token.role==='COMPRAS'?'Compras':'Farmacia';for(const tab of $('qxPharmacyTabs').querySelectorAll('button'))tab.hidden=tab.dataset.queue!=='PROGRAM'&&!allowed.includes(tab.dataset.queue);select(token.role==='CENTRAL_ESTERILIZACION'?'PROGRAM':allowed[0]);timer=setInterval(poll,8000);void poll();}
+  if(session!==token){clear();session=token;$('qxPharmacyTitle').textContent=token.role==='CENTRAL_ESTERILIZACION'?'Central de Esterilización':token.role==='COMPRAS'?'Compras':'Farmacia';const selector=$('qxQueueSelect');
+   selector.replaceChildren();
+   for(const [key,name] of [...Object.entries(names),['PROGRAM','Programa publicado']]){
+    if(key!=='PROGRAM'&&!allowed.includes(key))continue;
+    const option=make('option',name);option.value=key;selector.append(option);
+   }
+   select(token.role==='CENTRAL_ESTERILIZACION'?'PROGRAM':allowed[0]);timer=setInterval(poll,8000);void poll();}
   else void load();
  }
  function mount(options){
   request=options.api;
   const tabs=$('qxPharmacyTabs');
-  for(const [key,name] of [...Object.entries(names),['PROGRAM','Programa publicado']]){
-   const button=make('button',name,'btn soft');button.type='button';button.dataset.queue=key;button.setAttribute('aria-pressed','false');button.onclick=()=>select(key);tabs.append(button);
-  }
+  const field=make('label','Bandeja'),selector=make('select');
+  selector.id='qxQueueSelect';
+  selector.onchange=()=>{
+   const key=selector.value,allowed=queues[session?.role];
+   if(allowed&&(key==='PROGRAM'||allowed.includes(key)))select(key);
+  };
+  field.append(selector);tabs.replaceChildren(field);
+  tabs.setAttribute('aria-label','Bandeja de solicitudes');
   $('qxPharmacySignature').onclick=()=>window.QxLogisticsSignature.open();
   $('qxPharmacySound').onclick=sound;$('qxPharmacyRefresh').onclick=()=>{void load();void poll()};
   $('qxPharmacyFilter').onchange=()=>{page=0;void load()};
