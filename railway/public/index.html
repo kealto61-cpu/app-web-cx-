@@ -774,6 +774,93 @@ label.qx-checkbox-hit{
   label:has(>input[type="checkbox"]:not([role="switch"])){min-block-size:40px}
   label.qx-checkbox-hit{min-inline-size:40px;min-block-size:40px}
 }
+
+/* QX360 · Interfaz institucional | 2026-12-24. La paleta de estados clínicos es independiente. */
+@media screen {
+ :root{--navy:#163949;--navy2:#173b48;--purple:#345868;--muted:#526674;--text:#172f40;--soft:#f3f6f7;--line:#d4dfe4;--line2:#e3eaed;--shadow:none}
+ body.qx-institution-ui,body #login.qx-public-identity{
+  --qx-theme-strong:color-mix(in srgb,var(--qx-ui-accent,#17615e) 32%,#113349);
+  --qx-theme-surface:#fff;--qx-theme-tint:#f3f6f7;--qx-theme-selected:#e4eff0;--qx-theme-line:#cddae0;
+  --qx-control-line:#d4dfe4;--qx-control-surface:#fff;--qx-control-tint:#f1f5f6;
+  --qx-control-ink:var(--qx-theme-strong);--qx-theme-focus:#126576;--qx-surface:#fff;
+  --navy:var(--qx-theme-strong);--text:#192f40;--muted:#516673;--soft:#f3f6f7;--line:#d4dfe4;--line2:#e3eaed;
+ }
+ body.qx-institution-ui{background-color:color-mix(in srgb,var(--qx-ui-background,#f3f6f7) 15%,#f3f5f7)}
+ body #login,body #login.qx-public-identity:has(.qx360-wordmark){background:#f3f5f7!important}
+ body #login .loginbox,body #login.qx-public-identity:has(.qx360-wordmark) .loginbox{
+  border-radius:9px!important;border:1px solid #cfd9e0!important;box-shadow:0 5px 18px #1633490a!important
+ }
+ body #login .auth-brand-pane{background:#f0f4f6}
+ body #login.qx-public-identity:has(.qx360-wordmark) .auth-brand-pane{background:#102e3b;color:#fff}
+ body #login .auth-brand-pane::before,body #login .auth-brand-pane::after,body #login.qx-public-identity .qx360-wordmark::after{content:none}
+ body #login.qx-public-identity :is(.qx360-wordmark,.qx360-mobile-mark){font-weight:650;letter-spacing:-.035em}
+ body #login.qx-public-identity .qx360-wordmark{color:#fff}
+ body #login.qx-public-identity:has(.qx360-wordmark) .auth-brand-pane h2{color:#fff;font-weight:500;letter-spacing:-.025em;line-height:1.2}
+ body #login.qx-public-identity:has(.qx360-wordmark) .auth-brand-pane .auth-kicker{color:#bed6d9;font-weight:550;letter-spacing:.085em}
+ body #login.qx-public-identity:has(.qx360-wordmark) .auth-brand-pane p{color:#d5e4e8;font-size:15px}
+ body #login.qx-public-identity .auth-form-pane{background:#fff;color:#192f40}
+ body #login.qx-public-identity .auth-form-pane h3{font-weight:620;letter-spacing:-.028em;color:#122e43}
+ body #login.qx-public-identity .auth-form-pane .auth-kicker{color:#466174;letter-spacing:.09em;font-weight:600}
+ body #login.qx-public-identity .auth-form-pane .auth-help{color:#526676;font-size:14px;line-height:1.45}
+ body #login.qx-public-identity .auth-form-pane .field label{font-size:14px;font-weight:560;color:#1b394a}
+ body #login.qx-public-identity .auth-form-pane .field input{border-radius:5px;border:1px solid #acbdc9;color:#152f42;background:#fff;box-shadow:none}
+ body #login.qx-public-identity .auth-form-pane :is(#lb,#companionLogin,#qxOpenRecovery){border-radius:5px;font-weight:560;box-shadow:none}
+ body #login.qx-public-identity .auth-form-pane #lb{background:#124954;color:#fff;font-size:16px;font-weight:600}
+ body #login.qx-public-identity .auth-form-pane #lb:enabled:hover{background:#0b3842}
+ body #login.qx-public-identity .auth-form-pane #companionLogin{background:#fff;color:#124954;border:1px solid #9eb6be}
+ body #login.qx-public-identity .auth-form-pane #companionLogin:enabled:hover{background:#edf4f5}
+ body #login.qx-public-identity .auth-form-pane .auth-secure-note{border:0;border-top:1px solid var(--line);border-radius:0;background:none;padding:12px 0 0;color:#506573;font-size:13px}
+ body #login.qx-public-identity .auth-form-pane .auth-secure-note b{color:#244353;font-weight:600;font-size:13px}
+ body #login .err{font-size:14px}
+ body.qx-institution-ui>header{border-bottom:1px solid #cddae0;box-shadow:none}
+ body.qx-institution-ui #qxMainNav{background:#fff;border-color:#d7e0e5}
+ body.qx-institution-ui #qxMainNav>button{color:#395064;border-radius:3px;border-color:transparent;box-shadow:none}
+ body.qx-institution-ui #qxMainNav>button :is(b,span:not(.qxt-badge)){font-weight:500;color:inherit}
+ body.qx-institution-ui #qxMainNav>button.active{background:#e8f1f2;color:var(--navy);border-color:transparent;box-shadow:inset 2px 0 #17606a}
+ body.qx-institution-ui #qxMainNav>button.active b{font-weight:650}
+ body.qx-institution-ui #qxMainNav .qx-nav-icon{stroke-width:1.65;color:inherit}
+ body.qx-institution-ui main .view :is(.hero h2,.program-title,.panel h2,h3){font-weight:620;letter-spacing:-.02em}
+ body.qx-institution-ui main .view :is(.panel,.table-wrap,.metric,.lane,.card,.care,.qxoc-list),
+ body :is(.modal-card,.public-companion-card,.tracking-qr-box){box-shadow:none;border-radius:6px;border-color:#d5dfe4}
+ body.qx-institution-ui main .view .metric{background:#fff;min-width:0}
+ body.qx-institution-ui main .view .metric span{font-weight:520;letter-spacing:0;font-size:13px;text-transform:none;color:#49606e;line-height:1.3;overflow-wrap:anywhere}
+ body.qx-institution-ui main .view .metric b{font-weight:600;color:#163848;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+ body .kicker{background:none;padding-inline:0;border:0;color:#486673;font-weight:600;letter-spacing:.075em}
+ body .ops-flow-title{font-weight:620;letter-spacing:-.012em;color:#1a3547;font-size:1rem}
+ body.qx-institution-ui #view-operativo .lane{background:#eaf0f3;border-color:#d6e0e5}
+ body.qx-institution-ui #view-operativo .lane-head{font-weight:600;letter-spacing:.04em;font-size:12px;color:#304b5c}
+ body #view-operativo .lane-head .count{border-radius:4px;background:#fff;color:#284756;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+ body #view-operativo .qx-op-patient{border-radius:5px;box-shadow:none}
+ body.qx-institution-ui #view-operativo .qx-op-patient:not(.qx-op-allergy-alert){background-color:white}
+ body.qx-institution-ui #view-operativo .qx-op-patient.qx-op-allergy-alert{background:#fff0dd;border-color:#d47a22;border-inline-start:4px solid #b75b10}
+ body.qx-institution-ui #view-operativo .qx-op-allergy-alert .qx-op-allergies{color:#743400;font-weight:650}
+ body.qx-institution-ui #view-operativo .qx-op-patient .pname{font-weight:650;letter-spacing:-.014em;color:#162f42}
+ body #view-operativo .qx-op-patient .proc{font-weight:550;line-height:1.36}
+ body #view-operativo .qx-op-patient :is(.pdoc,.qx-op-card-meta,.qx-op-vitals){font-size:.8125rem;line-height:1.42;color:#485e6b}
+ body #view-operativo .qx-op-patient .ptime{font-weight:600;color:#173e50}
+ body #view-operativo .qx-op-icon{border-radius:4px;box-shadow:none}
+ body :is(.btn,.field input,.field select,.field textarea,.toolbar input,.toolbar select,.subnav button,.datebox,.session,.qxoc-form-list input){border-radius:5px;box-shadow:none}
+ body :is(.btn,.field label,.subnav button,.chip,.config-qno-chip,.ops-chief-field label){font-weight:600}
+ body :is(.chip,.config-qno-chip,.tracking-code,.companion-notice-tag){border-radius:4px}
+ body.qx-institution-ui .view :is(.btn.soft,.subnav button):not(.red,.amber,.green,.active,[aria-pressed=true]){box-shadow:inset 0 0 0 1px #ccd9df}
+ body.qx-institution-ui .view :is(.subnav,.program-tabs) button:is(.active,[aria-pressed=true]){background:#e7f0f2;color:#114552;box-shadow:inset 0 -2px #165665;border-radius:3px}
+ body.qx-institution-ui main .view .table-wrap thead th:not([class],[style]){background:#eef3f5;color:#2e4959;font-weight:600}
+ body.qx-institution-ui main .view :is(td,th,time){font-variant-numeric:tabular-nums}
+ body #view-operativo :is(.lane-list,.op-scroll-shell,.recovery-panel){scrollbar-color:#94a9b5 #e5ecef}
+}
+@media screen and (max-width:800px){
+ body #login.qx-public-identity:has(.qx360-wordmark) .loginbox{border-radius:7px!important}
+ body #login.qx-public-identity .qx360-mobile-mark{color:#113a4b;border-inline-start:2px solid #17606a;padding-inline-start:10px;font-size:28px}
+ body.qx-institution-ui #qxMainNav>button{min-height:46px}
+ body.qx-institution-ui #qxMainNav>button b{font-size:max(14px,var(--qx-menu-size,14px))}
+ body.qx-institution-ui main .view .metric{padding-inline:8px}
+ body.qx-institution-ui main .view .metric b{font-size:22px}
+ body.qx-institution-ui main .view .metric span{font-size:12px}
+ body :is(.field,.toolbar,.qxoc-form-list,.qx-op-search,.pasp-toolbar) :is(input:not([type=checkbox],[type=radio],[type=color],[type=range]),textarea,select):not(td *){font-size:16px;min-height:44px;min-width:0;max-width:100%}
+ body #view-operativo .qx-op-patient .qx-op-allergies{font-size:.875rem}
+ body #view-operativo .qx-op-icon{min-width:42px;min-height:42px}
+ body .modal-card{max-height:92dvh;overflow-y:auto}
+}
 </style>
 <script defer src="/error-notices.js"></script>
 </head>
