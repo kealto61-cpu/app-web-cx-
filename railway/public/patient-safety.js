@@ -33,14 +33,15 @@ async function enter(api,mode='report'){
  const safe=async(fn,keep=current)=>{try{if(keep())live.textContent='';await fn();}catch(e){if(keep()){if(globalThis.appAlert)globalThis.appAlert(e,'error');else{live.setAttribute('role','alert');live.textContent=e.message||'No se completó la solicitud.';}}}};
  const open=fn=>{const n=++seq;view.replaceChildren();const active=()=>current()&&seq===n;return safe(()=>fn(active),active);};
  const submit=(form,text,fn,active)=>{
-  const b=el('button',text);b.className='btn primary';b.type='submit';form.append(b);
+  const b=el('button',text);b.className='btn primary';b.type='submit';form.append(b);window.qxEditIcon?.(b,'save',text);
   form.onsubmit=e=>{e.preventDefault();if(b.disabled)return;b.disabled=true;void safe(fn,active).finally(()=>b.disabled=false);};
  };
  function create(){
   if(reportDialog?.open)return;
-  const d=el('dialog');reportDialog=d;d.className='qxoc-dialog qxoc-surface';d.setAttribute('aria-labelledby','qxSafetyReportHeading');
+  const d=el('dialog');reportDialog=d;d.className='qxoc-dialog qxoc-surface qx-safety-report';d.setAttribute('aria-labelledby','qxSafetyReportHeading');
   const title=el('h2','Notificar un evento de seguridad');title.id='qxSafetyReportHeading';
-  const top=el('div');top.className='qxoc-dialog-head';top.append(title,btn('Cerrar',()=>d.close()));
+  const top=el('div');top.className='qxoc-dialog-head';const close=btn('Cerrar',()=>d.close());close.classList.add('soft');
+  window.qxEditIcon?.(close,'clear','Cerrar reporte');top.append(title,close);
   d.addEventListener('close',()=>{d.remove();if(reportDialog===d)reportDialog=null;});
   document.body.append(d);
   const active=()=>current()&&reportDialog===d&&d.open;
@@ -59,7 +60,7 @@ async function enter(api,mode='report'){
    const e=field(types[k],choices[k]);
    if(!choices[k]&&k!=='occurred')e.maxLength=k==='patientName'||k==='service'?160:k==='patientDocument'?40:k==='patientReason'?300:k==='description'?2500:k==='immediate'?1200:600;
    e.required=['patientState','occurred','service','description','risk'].includes(k);
-   fields[k]=e;boxes[k].append(label(title,e));
+   fields[k]=e;const item=label(title,e);item.dataset.safetyField=k;boxes[k].append(item);
   }
   const toggle=()=>{
    for(const k of [...identifiers,'patientReason']){
@@ -92,12 +93,16 @@ async function enter(api,mode='report'){
   }
   if(!r.rows.length)view.append(el('p','No hay reportes.'));
   for(const t of r.rows){
-   const row=el('div');row.className='qxoc-module-section';
+   const row=el('div');row.className='qxoc-module-section qx-safety-row';
    row.append(el('p',stamp(t.created)+' · '+t.kind+' · '+t.category+' · '+t.status),btn('Abrir reporte',()=>open(a=>detail(t.id,a,mine))));
    view.append(row);
   }
-  if(page)view.append(btn('Anterior',()=>open(a=>rows(a,mine,page-1))));
-  if(r.next!==null)view.append(btn('Siguiente',()=>open(a=>rows(a,mine,r.next))));
+  const navigate=(title,icon,destination)=>{
+   const control=btn(title,()=>open(a=>rows(a,mine,destination)));
+   window.qxEditIcon?.(control,icon,title);view.append(control);
+  };
+  if(page)navigate('Anterior','prev',page-1);
+  if(r.next!==null)navigate('Siguiente','next',r.next);
  }
  function listDetails(data,dictionary){
   const l=el('dl');for(const [k,title] of Object.entries(dictionary)){if(data[k])l.append(el('dt',title),el('dd',data[k]));}return l;
@@ -142,7 +147,7 @@ async function enter(api,mode='report'){
   if(!r.next.length||mine)return;
   const form=el('form'),next=field('',r.next),note=field('textarea'),extra=grid();
   note.required=next.required=true;note.maxLength=1300;
-  form.append(grid(label('Próximo estado',next),label('Justificación y gestión realizada',note)),extra);
+  form.append(el('h3','Gestión y seguimiento'),grid(label('Próximo estado',next),label('Justificación y gestión realizada',note)),extra);
   let more={},key='';
   next.onchange=()=>{
    extra.replaceChildren();more={};key=next.value==='Cerrado'?'closure':next.value==='En plan de mejora'&&t.status==='En análisis'?'analysis':'';
@@ -168,7 +173,11 @@ async function enter(api,mode='report'){
   const row=btn('Nuevo reporte',create);row.className='qxoc-nav-row';
   row.setAttribute('aria-label','Nuevo reporte');
   const content=el('span');content.append(el('strong','Nuevo reporte'),el('small','Registra un indicio, incidente o posible evento adverso.'));
-  const arrow=el('span','›');arrow.setAttribute('aria-hidden','true');row.replaceChildren(content,arrow);view.append(row,btn('Mis reportes',()=>open(a=>rows(a,true))));
+  const arrow=el('span','›');arrow.setAttribute('aria-hidden','true');row.replaceChildren(content,arrow);const mine=btn('Mis reportes',()=>open(a=>rows(a,true)));
+  mine.className='qxoc-nav-row';
+  const info=el('span');info.append(el('strong','Mis reportes'),el('small','Consulta los reportes enviados y su estado.'));
+  mine.replaceChildren(info,arrow.cloneNode(true));
+  const menu=el('div');menu.className='qxoc-list';menu.append(row,mine);view.append(menu);
  });
 }
 window.QxPatientSafety={enter,manage:api=>enter(api,'manage'),reset(){epoch++;if(reportDialog?.open)reportDialog.close();host()?.replaceChildren();q('qxSafetyManagement')?.replaceChildren();q('qxSafetyCaseIndicators')?.replaceChildren();q('qxProphylaxisIndicators')?.replaceChildren();q('qxSafetyDownloads')?.replaceChildren();}};

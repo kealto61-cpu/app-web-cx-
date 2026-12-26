@@ -36,6 +36,15 @@
  const empty=(n,text)=>'<tr><td colspan="'+n+'">'+text+'</td></tr>';
  const safe=(r,k)=>h.esc(r[k]??'');
  const cancellation=r=>r.cancelStatus?'<small>'+h.esc(r.cancelStatus==='DEVUELTA'?'Horas devueltas por Programación':'Cancelación '+r.cancelStatus.toLowerCase())+'</small>':'';
+ function showNotificationCount(total=0){
+  const btn=$('qxSpecManageOpen');if(!btn)return;
+  const count=Number(total);
+  const pending=Number.isSafeInteger(count)&&count>0;
+  if(pending)btn.dataset.pendingCount=count>99?'99+':String(count);
+  else delete btn.dataset.pendingCount;
+  btn.title='Notificaciones de turnos'+(pending?' · '+count+(count===1?' pendiente':' pendientes'):'');
+  btn.setAttribute('aria-label',btn.title);
+ }
  async function notifications({jump=false}={}){
   const btn=$('qxSpecManageOpen'),id=++badgeSequence;
   if(!btn||btn.hidden||(!jump&&!btn.getClientRects().length))return;
@@ -47,7 +56,7 @@
    const m=$('qxSpecManageMonth');
    if(jump&&section==='manage'&&$('qxSpecManage').open&&serial===jump.serial&&m.value===jump.month&&pending.length&&!pending.some(x=>x.month===m.value))m.value=pending[0].month;
    if(id!==badgeSequence)return;
-   btn.textContent='Notificaciones de turnos'+(r.total?' · '+r.total:'');
+   showNotificationCount(r.total);
    const select=$('qxSpecPendingMonths'),selected=select.value;
    select.replaceChildren(new Option('Meses con pendientes',''),...pending.map(x=>new Option(x.month+' ('+x.total+')',x.month)));
    if(pending.some(x=>x.month===selected))select.value=selected;
@@ -314,6 +323,7 @@
   if(dlg.open&&section==='manage'&&serial===opening)load();
  }
  function clear(){
+  showNotificationCount();
   section=null;serial++;detailSerial++;sendSerial++;badgeSequence++;accessEpoch++;busy=false;slots=[];managedResult=null;calendar=null;selected.clear();updateSelection();
   ['qxSpecAvailable','qxSpecMine','qxSpecOffers','qxSpecInbox','qxSpecProgramRows','qxSpecAssigned'].forEach(id=>{if($(id))$(id).textContent=''});
   ['qxSpecManage','qxSpecBid','qxSpecCancel','qxSpecReturn','qxSpecEditBlock','qxSpecBlockCases'].forEach(id=>{if($(id)?.open)$(id).close()});
@@ -329,7 +339,7 @@
   filter.replaceChildren(new Option('Todos los pendientes','pending'),new Option('Turnos pendientes','request'),new Option('Cancelaciones pendientes','cancellation'),new Option('Ver historial','all'));
   filter.onchange=()=>{if(managedResult)renderInbox()};
   $('qxSpecManageRefresh').after(months,filter);
-  $('qxSpecManageOpen').textContent='Notificaciones de turnos';
+  showNotificationCount();
   let timer;const watch=()=>{
    clearTimeout(timer);
    if(document.hidden||!$('view-programacion').classList.contains('active'))return;

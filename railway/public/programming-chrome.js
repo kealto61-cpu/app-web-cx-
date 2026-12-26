@@ -282,7 +282,9 @@
   });
   columns.onclick=()=>{
    const on=$('programAgenda').classList.toggle('qx-show-columns');
-   columns.setAttribute('aria-pressed',String(on));columns.textContent=on?'Menos columnas':'Más columnas';
+   columns.setAttribute('aria-pressed',String(on));
+   columns.title=on?'Menos columnas':'Más columnas';
+   columns.setAttribute('aria-label',columns.title);
   };
   $('programCalendarButton').onclick=()=>{
    if(!$('programCalendar').hidden){closeCalendar();return}

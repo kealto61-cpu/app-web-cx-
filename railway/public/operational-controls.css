@@ -107,3 +107,77 @@
 }
 
 .qxoc-panel:has(> form > .qxoc-fields > .qxoc-grid > label > select[aria-label="Tipo de aseo"]) .qxoc-fields > .qxoc-grid :is(select,input){height:2.3rem}
+
+/* Controles institucionales para capturas de seguridad, soporte y sedes. */
+@media screen{
+ body.qx-institution-ui :is(#qxSiteForm,#qxPatientSafety,#qxSafetyManagement,.qx-safety-report,.qxt-panel,.qxoc-form-list,.qxoc-fields)
+ :is(select,textarea,input:not([type=checkbox],[type=radio],[type=hidden],[type=color],[type=range],[type=file],[type=button],[type=submit])){
+  box-sizing:border-box;width:100%;min-width:0;max-width:100%;min-height:40px;padding:8px 10px;
+  border:1px solid var(--qx-theme-line);border-radius:6px;background:#fff;color:var(--qx-theme-text);
+  font:inherit;font-size:14px;font-weight:450;line-height:1.4;box-shadow:none
+ }
+ body.qx-institution-ui :is(#qxSiteForm,#qxPatientSafety,#qxSafetyManagement,.qx-safety-report,.qxt-panel) textarea{min-height:88px;resize:vertical}
+ body.qx-institution-ui :is(#qxSiteForm,#qxPatientSafety,#qxSafetyManagement,.qx-safety-report,.qxt-panel) :is(select,textarea,input):focus-visible{
+  outline:2px solid var(--qx-theme-focus);outline-offset:2px
+ }
+ body.qx-institution-ui :is(#qxSiteForm,#qxPatientSafety,#qxSafetyManagement,.qx-safety-report,.qxt-panel) :is(select,textarea,input):is([aria-invalid=true],:user-invalid){border-color:var(--danger,#a02636)}
+ body.qx-institution-ui :is(#view-patientsafety,#view-safetymanagement,#view-technical,#view-technicalinbox)>h2{
+  font-size:var(--qx-ui-heading,19px);font-weight:620;color:var(--vr-ink);margin:6px 0 14px;padding-bottom:12px;border-bottom:1px solid var(--vr-edge)
+ }
+ body.qx-institution-ui :is(#qxPatientSafety,#qxSafetyManagement,.qx-safety-report,.qxt-panel){font:inherit;line-height:1.45;color:var(--qx-theme-text)}
+ body.qx-institution-ui :is(#qxPatientSafety,#qxSafetyManagement,.qx-safety-report,.qxt-panel) :is([role=status],[role=alert],.qxoc-actions,.qxoc-grid):empty{display:none}
+ body.qx-institution-ui :is(#qxPatientSafety,#qxSafetyManagement,.qx-safety-report) :is(h3,legend){
+  font-size:15px;font-weight:650;color:var(--qx-theme-strong);line-height:1.35
+ }
+ body.qx-institution-ui :is(#qxPatientSafety,#qxSafetyManagement,.qx-safety-report) [hidden]{display:none!important}
+ body.qx-institution-ui dialog.qx-safety-report{
+  width:min(54rem,calc(100vw - 24px));max-height:92dvh;box-sizing:border-box;padding:clamp(14px,2vw,24px);
+  border:1px solid var(--vr-edge);border-radius:10px;background:#fff;overscroll-behavior:contain;scroll-padding-block:16px
+ }
+ .qx-safety-report .qxoc-dialog-head{justify-content:space-between;gap:12px;padding-bottom:10px}
+ .qx-safety-report #qxSafetyReportHeading{font:inherit;font-weight:650;font-size:19px;color:var(--vr-ink);line-height:1.25}
+ .qx-safety-report>.qxoc-dialog-head+p{background:var(--qx-theme-tint);color:var(--qx-theme-strong);border-inline-start:3px solid var(--qx-theme-accent);border-radius:5px;margin:12px 0 16px;padding:10px 13px;line-height:1.5;font-size:13px}
+ body.qx-institution-ui .qx-safety-report form>label input[readonly]{background:var(--vr-faint);color:var(--vr-ink);font-weight:600}
+ body.qx-institution-ui .qx-safety-report form{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+ body.qx-institution-ui :is(.qx-safety-report fieldset.qxoc-form-list,#qxSafetyManagement form,#qxSafetyManagement form .qxoc-grid){
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:12px 16px;min-width:0;margin:0
+ }
+ body.qx-institution-ui :is(.qx-safety-report fieldset.qxoc-form-list,#qxSafetyManagement form){
+  padding:14px 16px 16px;border:1px solid var(--vr-edge);border-radius:8px;background:var(--qx-theme-surface)
+ }
+ .qx-safety-report legend{padding:0 6px;margin-inline-start:-6px;max-width:100%}
+ body.qx-institution-ui :is(.qx-safety-report,#qxSafetyManagement,.qxt-panel) form label:not(.qxoc-inline):not(:has(input:is([type=checkbox],[type=radio]))){
+  display:grid;grid-template-columns:minmax(0,1fr);gap:5px;min-width:0;padding:0;border:0;font-size:13px;line-height:1.4;font-weight:600;color:var(--vr-ink);overflow-wrap:anywhere
+ }
+ :is(.qx-safety-report,#qxSafetyManagement) label:has(:required)>span:first-child::after{content:" *";color:var(--danger,#a02636)}
+ .qx-safety-report :is([data-safety-field=patientState]:has(+[hidden]),[data-safety-field=patientReason],[data-safety-field=risk]){grid-column:1/-1}
+ .qx-safety-report :is([data-safety-field=description],[data-safety-field=immediate]) textarea{min-height:106px}
+ .qx-safety-report form>button[type=submit]{min-height:42px;justify-self:end;padding-inline:20px}
+ body.qx-institution-ui #qxSafetyManagement form{margin-top:18px}
+ #qxSafetyManagement form>:is(h3,.qxoc-grid,button){grid-column:1/-1}
+ #qxSafetyManagement form>h3{margin:0}
+ #qxSafetyManagement form>button{justify-self:end}
+ :is(#qxSafetyManagement,#qxPatientSafety) dl{display:grid;grid-template-columns:minmax(10rem,30%) minmax(0,1fr);margin:12px 0 18px;overflow-wrap:anywhere}
+ :is(#qxSafetyManagement,#qxPatientSafety) :is(dt,dd){margin:0;border-bottom:1px solid var(--vr-edge);padding:9px 12px;line-height:1.5}
+ :is(#qxSafetyManagement,#qxPatientSafety) dt{background:var(--vr-faint);font-size:13px;font-weight:600;color:var(--vr-ink)}
+ :is(#qxSafetyManagement,#qxPatientSafety) dd{white-space:pre-wrap}
+ :is(#qxSafetyManagement,#qxPatientSafety) .qx-safety-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+ .qx-safety-row p{margin:0;min-width:0;overflow-wrap:anywhere}
+ .qx-safety-row button{flex-shrink:0}
+ #qxPatientSafety .qxoc-nav-row{gap:12px;align-items:center}
+ #qxPatientSafety .qxoc-nav-row>span:last-child{color:var(--qx-theme-strong);font-size:24px}
+}
+@media screen and (max-width:760px){
+ body.qx-institution-ui :is(.qx-safety-report fieldset.qxoc-form-list,#qxSafetyManagement form,#qxSafetyManagement form .qxoc-grid){
+  grid-template-columns:minmax(0,1fr);gap:12px
+ }
+ body.qx-institution-ui :is(.qx-safety-report fieldset.qxoc-form-list,#qxSafetyManagement form){padding:12px}
+ body.qx-institution-ui :is(#qxSiteForm,#qxPatientSafety,#qxSafetyManagement,.qx-safety-report,.qxt-panel,.qxoc-form-list,.qxoc-fields)
+ :is(select,textarea,input:not([type=checkbox],[type=radio],[type=hidden],[type=color],[type=range],[type=file],[type=button],[type=submit])){
+  font-size:16px;min-height:44px
+ }
+ :is(#qxSafetyManagement,#qxPatientSafety) dl{grid-template-columns:minmax(0,1fr)}
+ :is(#qxSafetyManagement,#qxPatientSafety) dt{border:0;padding-bottom:4px}
+ :is(#qxSafetyManagement,#qxPatientSafety) .qx-safety-row{flex-direction:column;align-items:stretch;gap:8px}
+ .qx-safety-report form>button[type=submit]{width:100%;min-height:44px}
+}
