@@ -695,6 +695,28 @@ header .logo{
 @media(max-width:480px){.qx-patient-file-labels>div{grid-template-columns:1fr;gap:.15rem}}
 #view-operativo .qx-op-patient{padding:8px 10px;margin-bottom:6px;min-width:0;border:1px solid var(--line);border-radius:9px;background:var(--surface,#fff)}
 
+#patientModal :is(#fPatologicos,#fQuirurgicos){width:100%;min-height:74px;resize:vertical;line-height:1.45}
+#qxHistory{width:min(92vw,480px);max-height:80dvh;overflow:auto;border:1px solid #c3d6dc;border-radius:14px;color:#153849;padding:22px;overflow-wrap:anywhere}
+#qxHistory::backdrop{background:#0b293c66}
+#qxHistory h3{margin:0;font-size:18px}
+#qxHistory .qx-history-detail{white-space:pre-wrap;background:#edf5f6;border-radius:8px;padding:14px;line-height:1.55}
+#view-operativo .qx-op-clinical{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-top:5px}
+#view-operativo .qx-op-clinical .qx-op-allergies{white-space:normal;flex:1 1 124px;min-width:0;display:block;overflow:visible;max-height:none;line-height:1.4;overflow-wrap:anywhere}
+#view-operativo .qx-op-clinical .confirmed{background:#ffe1b7;color:#763400;border-radius:5px;padding:4px 6px;font-weight:650}
+#view-operativo .qx-history-actions{display:flex;gap:4px}
+#view-operativo .qx-history-actions button.qx-op-icon{border:1px solid #bed5d9;background:#f5fbfc;color:#125564}
+#view-operativo .qx-history-actions button.qx-op-icon:hover{background:#d3ebef}
+body button.btn.qx-edit-icon:not([hidden]):not(.hidden){display:inline-grid;place-items:center;box-sizing:border-box;flex:0 0 42px;width:42px;min-width:42px;height:42px;min-height:42px;padding:0;border-radius:9px;vertical-align:middle;align-self:end;margin-block:3px}
+body button.btn.qx-edit-icon svg{width:21px;height:21px;pointer-events:none}
+body button.btn.qx-edit-icon[hidden]{display:none!important}
+body button.btn.qx-edit-icon:focus-visible{outline:3px solid #258aa3;outline-offset:2px}
+body button.btn.qx-edit-icon[data-edit-icon="save"]{background:var(--navy,#165665);color:white;border:1px solid transparent}
+body button.btn.qx-edit-icon[data-edit-icon="add"]{background:#f1f8fa;color:#154e5b;border:1px solid #b5cfd8}
+body button.btn.qx-edit-icon:hover{filter:brightness(.93)}
+body button.btn.qx-edit-icon:disabled{opacity:.55}
+#qxBasketSettings .qx-basket-active{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:6px}
+#qxBasketSettings .qx-basket-active input[type=checkbox]{width:21px;height:21px;margin:0;accent-color:var(--navy,#165665)}
+#qxBasketSettings [hidden]{display:none!important}
 #fDetalleAlergiasField[hidden]{display:none!important}
 #view-operativo .qx-op-vitals{display:flex;flex-wrap:wrap;gap:.15rem .55rem;font-size:.75rem;margin-top:.25rem}
 #view-operativo .qx-op-allergies{font-size:.76rem;line-height:1.3;margin-top:.2rem;overflow-wrap:anywhere}
@@ -869,7 +891,16 @@ label.qx-checkbox-hit{
  #qxRequestTools label{font-size:14px;font-weight:600}
  #qxRequestTools select{padding:8px 10px;max-width:100%;border:1px solid #b3c4cd;border-radius:5px;background:white;color:#173848}
  #qxRequestTools [data-qx-request-kind]{display:flex;flex-wrap:wrap;gap:8px}
- #qxRequestToggle[aria-expanded=true]{box-shadow:inset 0 -2px #165665}
+ body.qx-institution-ui #view-programacion .program-tabs{flex-wrap:wrap;overflow:visible;gap:6px;border-bottom:0}
+ #view-programacion #programRegistryBtn,#view-programacion .qx-plan-icon{text-decoration:none!important}
+ body #view-programacion :is(button,a).btn.qx-plan-icon:not([hidden]):not(.hidden){display:inline-flex;justify-content:center;align-items:center;align-self:center;width:40px;min-width:40px;height:40px;padding:0;border:1px solid #c2d6dc;border-radius:9px;box-shadow:none;flex:0 0 auto;color:#174f5e;background:#fff}
+ #view-programacion .qx-plan-icon[hidden]{display:none!important}
+ #view-programacion .qx-plan-icon svg{width:20px;height:20px;pointer-events:none}
+ body #view-programacion .btn.qx-plan-icon:is([aria-pressed=true],[aria-expanded=true],#programPublish,[data-qx-send-batch]):not([hidden]):not(.hidden){color:#fff;background:var(--navy,#125564);border-color:transparent}
+ body #view-programacion .qx-plan-icon:hover{filter:brightness(.94)}
+ #view-programacion .qx-plan-icon:focus-visible{outline:3px solid #258aa3;outline-offset:2px}
+ @media(pointer:coarse){body #view-programacion :is(button,a).btn.qx-plan-icon:not([hidden]):not(.hidden){width:44px;min-width:44px;height:44px}}
+
  #qxAgendaTable .qx-agenda-actions{gap:4px;align-items:start;white-space:normal}
  #qxAgendaTable .qx-row-toggle,#qxAgendaTable .qx-row-action{display:flex;align-items:center;gap:5px;min-height:36px;background:transparent;border:0;border-radius:4px;padding:6px;color:#184452;font:550 13px/1.35 system-ui;text-align:left;cursor:pointer}
  #qxAgendaTable .qx-row-toggle::after{content:"";width:5px;height:5px;border:solid currentColor;border-width:0 1px 1px 0;transform:translateY(-2px) rotate(45deg)}
@@ -1493,7 +1524,9 @@ Nombre y cargo de quien registra: [ ]</textarea>
 <div class="field"><label for="fTalla">Talla (cm)</label><input id="fTalla" type="number" inputmode="decimal" min="0.01" max="300" step="0.01"></div>
 <div class="field"><label for="fImc">IMC (kg/m²)</label><input id="fImc" type="text" readonly placeholder="Se calcula con peso y talla"></div>
 <div class="field"><label for="fEstadoAlergias">Alergias</label><select id="fEstadoAlergias"><option value="">Sin registrar</option><option value="SI">Sí, confirmadas</option><option value="NO">No refiere alergias</option><option value="DESCONOCIDAS">Se desconoce</option></select></div>
-<div class="field span2" id="fDetalleAlergiasField" hidden><label for="fDetalleAlergias">¿A qué es alérgico?</label><input id="fDetalleAlergias" maxlength="240" placeholder="Ej.: látex o penicilina"></div><div class="field"><label>Sexo</label><select id="fSexo"><option value=""></option><option>F</option><option>M</option></select></div><div class="field"><label>CUPS</label><input id="fCups"></div><div class="field"><label>QNO</label><select id="fQno"><option value=""></option></select></div>
+<div class="field span2" id="fDetalleAlergiasField" hidden><label for="fDetalleAlergias">¿A qué es alérgico?</label><input id="fDetalleAlergias" maxlength="240" placeholder="Ej.: látex o penicilina"></div>
+<div class="field span2"><label for="fPatologicos">Antecedentes patológicos</label><textarea id="fPatologicos" rows="3" maxlength="2000" autocomplete="off" placeholder="Enfermedades y antecedentes relevantes"></textarea></div>
+<div class="field span2"><label for="fQuirurgicos">Antecedentes quirúrgicos</label><textarea id="fQuirurgicos" rows="3" maxlength="2000" autocomplete="off" placeholder="Cirugías previas, fechas y complicaciones conocidas"></textarea></div><div class="field"><label>Sexo</label><select id="fSexo"><option value=""></option><option>F</option><option>M</option></select></div><div class="field"><label>CUPS</label><input id="fCups"></div><div class="field"><label>QNO</label><select id="fQno"><option value=""></option></select></div>
 <div class="field span2"><label>Procedimiento *</label><input id="fProc"></div><div class="field"><label for="fHoraIngreso">Hora de ingreso</label><input id="fHoraIngreso" type="text" data-qx-clock inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Hora de 00:00 a 23:59"></div>
 <div class="field"><label for="fAnestesia">Tipo de anestesia</label><select id="fAnestesia"><option value="">Sin registrar</option><option value="G">G · General</option><option value="R">R · Regional</option><option value="L">L · Local</option></select></div>
 
@@ -2421,6 +2454,9 @@ function syncClinicalFields(resetAge=false){
 }
 function fillClinicalFields(p={}){
  $("fNacimiento").value=p.fechaNacimiento||"";$("fPeso").value=p.pesoKg??"";$("fTalla").value=p.tallaCm??"";
+ for(const [id,value] of [["fPatologicos",p.antecedentesPatologicos],["fQuirurgicos",p.antecedentesQuirurgicos]]){
+  const field=$(id);field.value=value||"";field.defaultValue=field.value;
+ }
  $("fEstadoAlergias").value=p.estadoAlergias||"";$("fDetalleAlergias").value=p.alergias||"";
  syncClinicalFields();
 }
@@ -2431,7 +2467,12 @@ function readClinicalFields(){
  }
  const status=$("fEstadoAlergias").value,detail=$("fDetalleAlergias").value.trim();
  if(status==="SI"&&!detail){$("fDetalleAlergias").focus();throw new Error("Indica a qué es alérgico el paciente.");}
- return {fechaNacimiento:$("fNacimiento").value,pesoKg:$("fPeso").value,tallaCm:$("fTalla").value,estadoAlergias:status,alergias:status==="SI"?detail:""};
+ const history={};
+ for(const [id,key] of [["fPatologicos","antecedentesPatologicos"],["fQuirurgicos","antecedentesQuirurgicos"]]){
+  const field=$(id);
+  if(!state.editPatientId||field.value!==field.defaultValue)history[key]=field.value.trim();
+ }
+ return {...history,fechaNacimiento:$("fNacimiento").value,pesoKg:$("fPeso").value,tallaCm:$("fTalla").value,estadoAlergias:status,alergias:status==="SI"?detail:""};
 }
 $("fNacimiento").addEventListener("input",()=>syncClinicalFields(true));
 for(const id of ["fFecha","fPeso","fTalla","fEstadoAlergias"])$(id).addEventListener("input",()=>syncClinicalFields());
@@ -2458,10 +2499,11 @@ async function savePatient(){
   if(editingId||pendingEntry){delete payload.fecha;delete payload.hora;delete payload.qno;}
   if(editingId)delete payload.especialista;
   if(pendingCase&&!minutes)delete payload.tiempoQx;
-  const files=Array.from(state.patientFiles||[]),button=$('savePatient'),label=button.textContent,formLock=setPatientFormBusy(true);button.textContent='Guardando…';
+  const files=Array.from(state.patientFiles||[]),button=$('savePatient'),formLock=setPatientFormBusy(true);button.setAttribute('aria-busy','true');
   try{return await runPatientAction(key,async token=>{
     const saved=await api(editingId?'/api/patient/update':'/api/patient',{method:'POST',body:JSON.stringify(editingId?{id:editingId,...payload}:payload)});
     if(!sameActionSession(token))return;
+    for(const id of ["fPatologicos","fQuirurgicos"])$(id).defaultValue=$(id).value;
     const patient=savedPatient(saved),caseId=editingId||patient?.id||saved?.id;
     if(!caseId)throw Error('El servidor no devolvió la identificación del paciente. Actualice la programación antes de reintentar.');
     // A confirmed new patient becomes an edit target even if an attachment later fails.
@@ -2477,7 +2519,7 @@ async function savePatient(){
     if(wasPending||document.body.classList.contains('qx-registry-view'))await window.QxProgrammingWorkspace?.reloadRegistry?.();
     else{$('date').value=saveDate;if(visibleDate!==saveDate||!patient)await loadPatients();else renderPatientCache();}
     appAlert(editingId?'Información del paciente actualizada.':'Paciente guardado correctamente.','success');
-  })}finally{if(setPatientFormBusy(false,formLock))button.textContent=label||'Guardar'}
+  })}finally{if(setPatientFormBusy(false,formLock))button.removeAttribute('aria-busy')}
 }
 
 function metric(n,v){return '<div class="metric"><span>'+esc(n)+'</span><b>'+esc(v)+'</b></div>'}
@@ -2498,6 +2540,8 @@ function populateQnoSelectors(){
 }
 function flowDestinations(stateName){return Array.isArray(state.config?.flow?.[stateName])?state.config.flow[stateName]:[]}
 const opIcons={
+ pathology:'<path d="M6 3H4v6a5 5 0 0 0 10 0V3h-2M9 14v2a5 5 0 0 0 10 0v-2"/><circle cx="19" cy="11" r="2.5"/>',
+ surgery:'<path d="m10 12 9-9a1.5 1.5 0 0 1 2 2l-9 9m-2-2 3 3-4 4c-2 2-5 2-7 1zM14 8l2 2"/>',
  cancel:'<path d="m6 6 12 12M18 6 6 18"/>',
  prep:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M8 12l2 2 5-5m-7 8h8"/>',
  room:'<path d="M14 5h5v14h-5M2 12h12m-4-4 4 4-4 4"/>',
@@ -2509,7 +2553,7 @@ const opIcons={
  move:'<path d="M4 12h16m-6-6 6 6-6 6"/>'
 };
 // Explicit dispatch keeps card identifiers as data, including quotes and accents.
-const qxCommands=new Map(Object.entries({directQno,moveCase,finishCase,openCompanionNotify,openCancel,
+const qxCommands=new Map(Object.entries({openCaseHistory,directQno,moveCase,finishCase,openCompanionNotify,openCancel,
  copyTrackingCode,openEditRole,removeConfigQno,removeCompanionMessage,openEditUser,openResetPin}));
 document.addEventListener('click',event=>{
  const button=event.target.closest?.('button[data-qx-command]');
@@ -2585,12 +2629,27 @@ function clinicalFileReviewMarkup(p){
     return '<small class="qx-clinical-file-review" style="display:block;margin:.2rem 0;overflow-wrap:anywhere">'+esc(line)+'</small>';
   }).join('');
 }
-function clinicalCardMarkup(p){
+function openCaseHistory(id,kind){
+ const p=state.patients.find(row=>row.id===id);
+ if(!state.session||!p||!['pathology','surgery'].includes(kind))return;
+ const surgical=kind==='surgery',dialog=document.createElement('dialog');
+ dialog.id='qxHistory';dialog.setAttribute('aria-labelledby','qxHistoryTitle');
+ const title=document.createElement('h3'),who=document.createElement('p'),detail=document.createElement('p'),close=document.createElement('button');
+ title.id='qxHistoryTitle';title.textContent=surgical?'Antecedentes quirúrgicos':'Antecedentes patológicos';
+ who.textContent=[p.paciente,p.documento].filter(Boolean).join(' · ');
+ detail.className='qx-history-detail';detail.textContent=(surgical?p.antecedentesQuirurgicos:p.antecedentesPatologicos)||'Sin registrar';
+ close.type='button';close.className='btn';close.textContent='Cerrar';close.onclick=()=>dialog.close();
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ dialog.append(title,who,detail,close);document.body.append(dialog);dialog.showModal();
+}
+function clinicalCardMarkup(p,compact=false){
  const unit=(label,value,suffix,number=clinicalNumber)=>label+": "+(value==null||value===""||!Number.isFinite(Number(value))?"—":number.format(value)+suffix);
  const vitals=[unit("Edad",p.edad," años"),unit("Peso",p.pesoKg," kg"),unit("Talla",p.tallaCm," cm"),unit("IMC",p.imc,"",clinicalImc)];
  const allergy=p.estadoAlergias==="SI"?(p.alergias||"Confirmadas, sin detalle"):p.estadoAlergias==="NO"?"No refiere":p.estadoAlergias==="DESCONOCIDAS"?"Se desconoce":"Sin registrar";
- return '<div class="qx-op-vitals">'+vitals.map(v=>'<span>'+esc(v)+'</span>').join('')+'</div>'+
-  '<div class="qx-op-allergies"><strong>Alergias:</strong> '+esc(allergy)+'</div>';
+ return (compact?'':'<div class="qx-op-vitals">'+vitals.map(v=>'<span>'+esc(v)+'</span>').join('')+'</div>')+
+  '<div class="qx-op-clinical"><div class="qx-op-allergies'+(p.estadoAlergias==='SI'?' confirmed':'')+'"><strong>Alergias:</strong> '+esc(allergy)+'</div>'+
+  '<div class="qx-history-actions">'+opIcon('pathology','Antecedentes patológicos','openCaseHistory',p.id,'pathology')+
+  opIcon('surgery','Antecedentes quirúrgicos','openCaseHistory',p.id,'surgery')+'</div></div>';
 }
 function pcard(p){
  const manage=canMoveUi(),qnos=state.config?.qnos||[];
@@ -2646,7 +2705,7 @@ function renderOp(d){
   $("qnoGrid").innerHTML=qnos.map((q,i)=>'<div class="lane"><div class="lane-head">'+esc(q)+' <span class="count" id="count-qno-'+i+'">0</span></div><div id="lane-qno-'+i+'" class="lane-list" tabindex="0" role="region" aria-label="Pacientes en '+esc(q)+'"></div></div>').join("")||'<div class="empty">No hay QNO habilitados.</div>';
   qnos.forEach((q,i)=>{const rows=visible.filter(p=>p.estado==="QUIRÓFANO"&&qnoNorm(p.qno)===q);renderLane("lane-qno-"+i,rows);const c=$("count-qno-"+i);if(c)c.textContent=rows.length});
   const rec=visible.filter(p=>p.estado==="RECUPERACIÓN"),allowed=flowDestinations("RECUPERACIÓN"),manage=canMoveUi();
-  $("recoveryBody").innerHTML=rec.length?rec.map(p=>{let a="";if(manage&&allowed.includes("ALTA"))a+=opIcon("discharge","Dar de alta","finishCase",p.id,"ALTA");if(manage&&allowed.includes("HOSPITALIZACIÓN"))a+=opIcon("hospital","Hospitalizar","finishCase",p.id,"HOSPITALIZACIÓN");if(hasUiPermission("OPERACION_GESTIONAR"))a+=opIcon("bell","Notificar acompañante","openCompanionNotify",p.id);return '<tr data-case-id="'+esc(p.id)+'"><td>'+esc(p.hora)+'</td><td><b>'+esc(p.paciente)+'</b>'+clinicalFileReviewMarkup(p)+'</td><td>'+esc(p.documento)+'</td><td>'+esc(p.procedimiento)+'</td><td>'+esc(p.especialidad)+'</td><td>'+esc(p.especialista)+'</td><td>'+esc(qnoNorm(p.qno)||"—")+'</td><td>'+esc(patientBed(p))+'</td><td>'+esc(p.actualizado||"—")+'</td><td>'+(a||"—")+'</td></tr>'}).join(""):'<tr><td colspan="10">Sin pacientes en recuperación</td></tr>';
+  $("recoveryBody").innerHTML=rec.length?rec.map(p=>{let a="";if(manage&&allowed.includes("ALTA"))a+=opIcon("discharge","Dar de alta","finishCase",p.id,"ALTA");if(manage&&allowed.includes("HOSPITALIZACIÓN"))a+=opIcon("hospital","Hospitalizar","finishCase",p.id,"HOSPITALIZACIÓN");if(hasUiPermission("OPERACION_GESTIONAR"))a+=opIcon("bell","Notificar acompañante","openCompanionNotify",p.id);return '<tr data-case-id="'+esc(p.id)+'"><td>'+esc(p.hora)+'</td><td><b>'+esc(p.paciente)+'</b>'+clinicalCardMarkup(p,true)+clinicalFileReviewMarkup(p)+'</td><td>'+esc(p.documento)+'</td><td>'+esc(p.procedimiento)+'</td><td>'+esc(p.especialidad)+'</td><td>'+esc(p.especialista)+'</td><td>'+esc(qnoNorm(p.qno)||"—")+'</td><td>'+esc(patientBed(p))+'</td><td>'+esc(p.actualizado||"—")+'</td><td>'+(a||"—")+'</td></tr>'}).join(""):'<tr><td colspan="10">Sin pacientes en recuperación</td></tr>';
   sizeOperationalScroll();restoreOperationalScroll(previousScroll);
 }
 
@@ -2706,6 +2765,40 @@ function setupRequestControls(){
  });
 }
 setupRequestControls();
+function qxEditIcon(control,kind,label){
+ if(!control)return control;
+ label=label||control.getAttribute('aria-label')||control.textContent.trim();
+ control.classList.add('qx-edit-icon');control.dataset.editIcon=kind;
+ control.title=label;control.setAttribute('aria-label',label);
+ const path=kind==='add'?'M12 4v16M4 12h16':'M4 3h13l4 4v14H3V3zM8 3v6h8V3M7 21v-8h10v8';
+ control.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
+ return control;
+}
+function installPlanningIcons(){
+ for(const id of ['newPatient','fAddProcedimiento','fAddRequirement'])qxEditIcon($(id),'add');
+ qxEditIcon($('materialAdd'),'add','Agregar insumo');
+ qxEditIcon($('materialSave'),'save','Guardar insumos');
+ qxEditIcon($('savePatient'),'save','Guardar paciente');
+ const icons={
+  '#programRegistryBtn':'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
+  '#programPublish':'<path d="M4 15v5h16v-5M12 16V3m-5 5 5-5 5 5"/>',
+  '#qxCupsRegister':'<path d="M5 3h14v18H5zM8 8l-1 1 1 1m8-2 1 1-1 1M13 7l-2 4M8 15h8M8 18h5"/>',
+  '[data-program-tab="agenda"]':'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M7 14h4m-4 3h8"/>',
+  '[data-program-tab="published"]':'<path d="M14 2H5v20h14V7l-5-5v5h5M8 14l3 3 5-6"/>',
+  '[data-program-tab="grid"]':'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
+  '#qxRequestToggle':'<path d="M8 5H4v16h16V5h-4M8 3h8v4H8zM8 14h8m-4-4v8"/>',
+  '#qxBatchSupplies':'<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10l2 2 4-4"/>',
+  '[data-qx-send-batch="INSUMOS"]':agendaIcons.send
+ };
+ for(const [selector,geometry] of Object.entries(icons)){
+  const control=document.querySelector('#view-programacion '+selector);
+  if(!control||control.classList.contains('qx-plan-icon'))continue;
+  const label=control.id==='programPublish'?'Publicar programa del día':control.textContent.trim();
+  control.title=label;control.setAttribute('aria-label',label);control.classList.add('qx-plan-icon');
+  control.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'+geometry+'</svg>';
+ }
+}
+document.addEventListener('DOMContentLoaded',installPlanningIcons,{once:true});
 function agendaAction(kind,label,id){
  const attr=({edit:"edit",time:"move",archive:"withdraw",materials:"materials",send:"send",basket:"basket",cancel:"cancel"})[kind];
  return '<button type="button" class="qx-row-action'+(kind==="cancel"?' qx-agenda-danger':'')+'" data-program-'+attr+'="'+esc(id)+'"><svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+agendaIcons[kind]+'</svg><span>'+esc(label)+'</span></button>';
@@ -3548,10 +3641,12 @@ function returnToLogin(message){resetQxErrorGuide();setQxPinError("lp","le");set
   mciLine.rows=[];mciLine.date="";mciLine.readId++;$("mciChartPeriod").textContent="";
   stopLiveTracking();
   closeMessageNotice(true);pendingPatientActions.clear();patientRevision++;boardReadId++;state.boardDate="";state.trackingDate="";
-  ["patientModal","cancelModal","intraopModal","companionNotifyModal"].forEach(id=>setPatientFormBusy(false,null,id));$("savePatient").textContent="Guardar";
+  ["patientModal","cancelModal","intraopModal","companionNotifyModal"].forEach(id=>setPatientFormBusy(false,null,id));$("savePatient").removeAttribute('aria-busy');
   clearPreparedDownload();
   sessionStorage.removeItem("QX_TOKEN");
   state.sessionToken="";state.session=null;
+  $('qxHistory')?.close();
+  for(const id of ['fPatologicos','fQuirurgicos'])$(id).value=$(id).defaultValue='';
   state.patients=[];state.users=[];state.trackingRows=[];
   $("trackingSearch").value="";$("trackingSearchCount").textContent="";
   state.patientFiles=[];resetPatientAttachmentNames();state.editPatientId=null;

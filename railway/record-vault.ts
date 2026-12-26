@@ -4,7 +4,7 @@ import { createCipheriv,createDecipheriv,randomBytes,hkdfSync } from 'node:crypt
 // that installation so that authorised site transfers can retain their UUIDs.
 const prefix='qx.v1:';
 const marker='_qxClinicalV1';
-const columns=['FECHA NACIMIENTO','PESO KG','TALLA CM','ESTADO ALERGIAS','ALERGIAS REGISTRADAS'];
+const columns=['FECHA NACIMIENTO','PESO KG','TALLA CM','ESTADO ALERGIAS','ALERGIAS REGISTRADAS','ANTECEDENTES PATOLOGICOS','ANTECEDENTES QUIRURGICOS'];
 function key(scope:string){
  const value=process.env.QX360_RECORD_KEY_V1||'';
  if(!/^[a-f0-9]{64}$/.test(value))throw Error('Falta la llave de registros de QX360.');

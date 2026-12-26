@@ -26,7 +26,7 @@ function items(raw:any,limit:number):Item[]|null{
  if(!Array.isArray(raw)||raw.length>limit)return null;
  const result=[],keys=new Set();
  for(const r of raw){
-  const group=clean(r?.group,80),name=clean(r?.name,170),presentation=clean(r?.presentation,100),unit=clean(r?.unit,30),quantity=r?.quantity;
+  const group=clean(r?.group,80),name=clean(r?.name,170),presentation=clean(r?.presentation,100),unit=clean(r?.unit,135),quantity=r?.quantity;
   const key=[group,name,presentation,unit].join('|').toLocaleLowerCase('es').normalize('NFKC');
   if(!basketGroups.includes(group)||!name||!unit||typeof quantity!=='number'||!Number.isFinite(quantity)||quantity<=0||quantity>100000||keys.has(key))return null;
   keys.add(key);result.push({group,name,presentation,unit,quantity});
@@ -59,6 +59,47 @@ export async function handleSurgicalBaskets(req:Request,url:URL,d:any){
    return json({rows,groups:basketGroups,format:manage?await settings(sql):null});
   }
   if(method==='POST'&&manage){
+   if(Object.hasOwn(payload||{},'batch')){
+    if(payload.site!==site.id)return err('Cambió la sede. Carga la plantilla de nuevo.',409);
+    const batch=payload.batch;
+    if(!Array.isArray(batch)||!batch.length||batch.length>50)return err('Admite entre 1 y 50 canastas por carga.');
+    const prepared=[],names=new Set<string>();let count=0;
+    for(const [index,b] of batch.entries()){
+     const name=clean(b?.name,130),specialty=clean(b?.specialty,80);
+     const key=JSON.stringify([name,specialty]).normalize('NFKC').toLowerCase();
+     const supplies=items(b?.items,300);
+     if(!name||!specialty||name!==b.name||specialty!==b.specialty||names.has(key)||
+        !supplies?.length||
+        !Number.isSafeInteger(b.expectedVersion)||(b.id!==undefined?(!uuid(b.id)||b.expectedVersion<1):b.expectedVersion!==0))
+      return err('Revisa el nombre, los insumos y las cantidades de la canasta '+(index+1)+'.');
+     if(supplies.some((i,n)=>i.name!==b.items[n].name||i.unit!==b.items[n].unit||i.presentation!==b.items[n].presentation))
+      return err('Hay campos de insumos inválidos en la canasta '+(index+1)+'.');
+     count+=supplies.length;
+     if(count>5000)return err('Divide la carga en archivos de hasta 5.000 insumos.');
+     names.add(key);prepared.push({id:b.id,version:b.expectedVersion,name,specialty,supplies});
+    }
+    // The request already runs inside the site's transaction. Validate every
+    // revision before the first write. Database errors roll back the full batch.
+    const imported=await sql.begin(async(tx:any)=>{
+     await tx.unsafe('lock table qx_basket_catalog in share row exclusive mode');
+     for(const b of prepared){
+      const [old]=await tx.unsafe('select id::text,version,items from qx_basket_catalog where lower(name)=lower($1) and lower(specialty)=lower($2)',[b.name,b.specialty]);
+      if(old?old.id!==b.id||old.version!==b.version:b.id!==undefined)return false;
+      const signature=(i:Item)=>JSON.stringify([i.group,i.name,i.presentation,i.unit]).normalize('NFKC').toLocaleLowerCase('es');
+      const keep=new Set(b.supplies.map(signature));
+      if(old?.items.some((i:Item)=>!keep.has(signature(i))))return false;
+     }
+     for(const b of prepared){
+      const args=[b.id||randomUUID(),JSON.stringify(b.supplies)];
+      if(b.id)await tx.unsafe('update qx_basket_catalog set items=$2::jsonb,version=version+1,updated_at=now() where id=$1::uuid',args);
+      else await tx.unsafe('insert into qx_basket_catalog(id,items,name,specialty,active,version) values($1::uuid,$2::jsonb,$3,$4,false,1)',[...args,b.name,b.specialty]);
+      await audit(s,'IMPORTAR CANASTA','CANASTAS',args[0],'Versión '+(b.version+1)+' · '+b.supplies.length+' insumos');
+     }
+     return true;
+    });
+    if(!imported)return err('El catálogo cambió o hay datos incompatibles. Actualiza la pantalla y vuelve a cargar el archivo. No se guardaron cambios.',409);
+    return json({ok:true,total:prepared.length});
+   }
    const {id,expectedVersion,active}=payload||{},name=clean(payload?.name,130),specialty=clean(payload?.specialty,80),rows=items(payload?.items,300),rawCups=payload?.cups??[],cups=Array.isArray(rawCups)?[...new Set(rawCups.map(normalizeCups))]:[];
    if(id&&!uuid(id)||!name||!specialty||!rows||!Array.isArray(rawCups)||rawCups.length>250||cups.includes('')||(active===true&&!rows.length)||!Number.isInteger(expectedVersion)||expectedVersion<0)return err('Revisa nombre, especialidad y cantidades. Para activar una canasta debe tener insumos validados.');
    const existing=(await sql.unsafe('select id::text from qx_basket_catalog where lower(name)=lower($1) and lower(specialty)=lower($2)',[name,specialty]))[0];

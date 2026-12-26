@@ -11,18 +11,25 @@
   const book=xlsx.read(input,{type:'array',raw:true,sheetRows:20026});
   const found=[],errors=[],seen=new Map();let recognized=0,number=0;
   for(const sheet of book.SheetNames){
+   const page=book.Sheets[sheet];
+   if(!page['!ref'])continue;
+   const range=xlsx.utils.decode_range(page['!fullref']||page['!ref']);
+   if(range.e.r-range.s.r>=20025||range.e.c-range.s.c>256)throw Error('El archivo excede el tamaño permitido. Reduce el rango de datos.');
    const matrix=xlsx.utils.sheet_to_json(book.Sheets[sheet],{header:1,raw:true,defval:'',blankrows:true});
    const cols=matrix.slice(0,25).map(row=>[row.findIndex(x=>keys.code.has(header(x))),row.findIndex(x=>keys.procedure.has(header(x)))]);
    const at=cols.findIndex(x=>x.every(i=>i>=0));if(at===-1)continue;
    recognized++;
    const [a,b]=cols[at];
    for(let i=at+1;i<matrix.length;i++){
+    if([a,b].some(c=>page[xlsx.utils.encode_cell({r:i+range.s.r,c:c+range.s.c})]?.f)){
+     errors.push(sheet+' · fila '+(i+range.s.r+1)+': pega los valores sin fórmulas.');continue;
+    }
     const row=matrix[i],source=row[a],p=String(row[b]??'').trim().replace(/\s+/g,' ');
     if(String(source??'').trim()===''&&!p)continue;
     if(++number>20000)throw Error('El archivo excede 20.000 filas. Divídelo en varios archivos.');
     const c=codeOf(typeof source==='number'&&Number.isSafeInteger(source)&&source>0?String(source).padStart(6,'0'):source);
-    if(!validCode(c)||!p||p.length>200){errors.push(sheet+' · fila '+(i+1)+': CUPS o procedimiento inválido.');continue;}
-    if(seen.has(c)&&fold(seen.get(c))!==fold(p)){errors.push(sheet+' · fila '+(i+1)+': el CUPS '+c+' tiene dos descripciones.');continue;}
+    if(!validCode(c)||!p||p.length>200){errors.push(sheet+' · fila '+(i+range.s.r+1)+': CUPS o procedimiento inválido.');continue;}
+    if(seen.has(c)&&fold(seen.get(c))!==fold(p)){errors.push(sheet+' · fila '+(i+range.s.r+1)+': el CUPS '+c+' tiene dos descripciones.');continue;}
     if(!seen.has(c)){seen.set(c,p);found.push({code:c,procedure:p});}
    }
   }
@@ -104,14 +111,30 @@
   const records=newEl('ul','',{className:'qx-cups-records'}), status=newEl('p');status.setAttribute('role','status');
   const code=newEl('input','',{maxLength:32,required:true}), desc=newEl('input','',{maxLength:200,required:true});
   const manual=newEl('form','',{className:'qx-cups-form'}), save=newEl('button','Guardar CUPS',{type:'submit',className:'btn'});
+  window.qxEditIcon?.(save,'save');
   manual.append(buildLabel('CUPS',code),buildLabel('Procedimiento',desc),save);
   const file=newEl('input','',{type:'file',accept:'.xlsx,.xls,.csv'}), preview=newEl('div','',{className:'qx-cups-preview'});
   const importButton=newEl('button','Importar al catálogo',{type:'button',className:'btn',hidden:true});
   const example=newEl('p','Columnas del archivo: CUPS y Procedimiento (o Descripción).');
+  const excel=newEl('button','Descargar plantilla Excel',{type:'button',className:'btn soft sm'});
+  excel.onclick=()=>{
+   try{
+    const xlsx=window.XLSX;
+    if(!xlsx)throw Error('No se cargó el lector de Excel.');
+    const book=xlsx.utils.book_new(),sheet=xlsx.utils.aoa_to_sheet([['CUPS','Procedimiento']]);
+    sheet['!cols']=[{wch:18},{wch:90}];sheet['!autofilter']={ref:'A1:B1'};
+    xlsx.utils.book_append_sheet(book,sheet,'CUPS');
+    const guide=xlsx.utils.aoa_to_sheet([['QX360 · Catálogo de procedimientos'],['Usa una fila por código en la hoja CUPS. Máximo 20.000 filas.'],
+     ['Cada código tiene seis caracteres. Usa texto para conservar ceros iniciales.'],['Procedimiento obligatorio, máximo 200 caracteres. Pega valores sin fórmulas.'],
+     ['Al importar se actualiza la descripción de los códigos que ya existen.']]);
+    guide['!cols']=[{wch:100}];xlsx.utils.book_append_sheet(book,guide,'Guía');
+    xlsx.writeFile(book,'Plantilla_CUPS.xlsx');
+   }catch(e){status.textContent=e.message;}
+  };
   const template=newEl('a','Descargar plantilla CSV',{className:'btn soft sm',download:'Plantilla_CUPS.csv'});
   template.href='data:text/csv;charset=utf-8,%EF%BB%BFCUPS%3BProcedimiento%0D%0A';
   dlg.append(head,newEl('h3','Buscar en el catálogo'),buildLabel('Buscar',query),records,newEl('h3','Registrar un CUPS'),manual,
-   newEl('h3','Importar Excel o CSV'),example,template,buildLabel('Archivo de procedimientos',file),preview,importButton,status);
+   newEl('h3','Importar Excel o CSV'),example,excel,template,buildLabel('Archivo de procedimientos',file),preview,importButton,status);
   document.body.append(dlg);
   let pending=[],read=0,fileRead=0,busy=false;
   function setBusy(x){busy=x;save.disabled=x;file.disabled=x;importButton.disabled=x;close.disabled=x;}

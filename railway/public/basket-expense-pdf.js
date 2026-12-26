@@ -15,7 +15,7 @@ function build(sheet,brand={},options={}){
  const raw=[];let n=0;
  function list(name,rows){
   if(!rows.length)return;raw.push({kind:'group',name});
-  for(const row of rows)raw.push({kind:'item',index:++n,name:[row.name,row.presentation].map(clean).filter(Boolean).join(' · '),unit:clean(row.unit),quantity:formatQuantity.format(row.quantity)});
+  for(const row of rows)raw.push({kind:'item',index:++n,name:clean(row.name),unit:[...new Map([row.unit,row.presentation].map(clean).filter(Boolean).map(v=>[v.toLowerCase(),v])).values()].join(' · '),quantity:formatQuantity.format(row.quantity)});
  }
  for(const g of groups)list(g,sheet.items.filter(i=>g===i.group));
  list('Otros insumos',sheet.items.filter(i=>!groups.includes(i.group)));
@@ -102,7 +102,7 @@ function build(sheet,brand={},options={}){
  }
  function drawColumn(entries,x){
   d.setFillColor(accent);d.rect(x,headY,panel,4.6,'F');
-  for(const [i,title] of ['#','Insumo y presentación','Unidad','E','A','D','T'].entries()){
+  for(const [i,title] of ['#','Insumo','Unidad','E','A','D','T'].entries()){
    const centered=i!==1;
    write(title,x+stops[i]+(centered?width(i)/2:1),headY+3.15,7.2,'#FFFFFF','bold',centered?'center':'left');
   }

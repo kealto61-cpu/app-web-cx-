@@ -1,4 +1,5 @@
-const columns={fechaNacimiento:'FECHA NACIMIENTO',pesoKg:'PESO KG',tallaCm:'TALLA CM',estadoAlergias:'ESTADO ALERGIAS',alergias:'ALERGIAS REGISTRADAS'} as const;
+const columns={fechaNacimiento:'FECHA NACIMIENTO',pesoKg:'PESO KG',tallaCm:'TALLA CM',estadoAlergias:'ESTADO ALERGIAS',alergias:'ALERGIAS REGISTRADAS',
+ antecedentesPatologicos:'ANTECEDENTES PATOLOGICOS',antecedentesQuirurgicos:'ANTECEDENTES QUIRURGICOS'} as const;
 const allergyStates=new Set(['SI','NO','DESCONOCIDAS','']);
 type Values=Record<string,unknown>;
 function validDate(value:unknown): value is string {
@@ -40,6 +41,12 @@ export function clinicalFields(input:Values,today:string,surgeryDay:unknown='',p
   patch[columns.estadoAlergias]=status;
   patch[columns.alergias]=status==='SI'?detail.trim():'';
  }
+ for(const [key,label] of [['antecedentesPatologicos','patológicos'],['antecedentesQuirurgicos','quirúrgicos']] as const){
+  if(!Object.hasOwn(input,key))continue;
+  const text=input[key];
+  if(typeof text!=='string'||text.length>2000||text.includes('\0'))return {error:'Revisa los antecedentes '+label+'. Se admiten hasta 2.000 caracteres.'} as const;
+  patch[columns[key]]=text.trim();
+ }
  return {patch} as const;
 }
 export function clinicalAge(payload:Values,today:string){
@@ -52,6 +59,8 @@ export function caseClinicalFields(payload:Values,today:string){
  const estadoAlergias=typeof rawStatus==='string'&&allergyStates.has(rawStatus)?rawStatus:'';
  return {fechaNacimiento:validDate(birth)&&birth<=today?birth:'',pesoKg,tallaCm,
   imc:pesoKg!==null&&tallaCm!==null?Math.round(pesoKg/(tallaCm/100)**2*10)/10:null,
+  antecedentesPatologicos:String(payload[columns.antecedentesPatologicos]??''),
+  antecedentesQuirurgicos:String(payload[columns.antecedentesQuirurgicos]??''),
   estadoAlergias,alergias:estadoAlergias==='SI'?String(payload[columns.alergias]??'').trim():''};
 }
 // These clinical details are only needed on the authenticated clinical screens.

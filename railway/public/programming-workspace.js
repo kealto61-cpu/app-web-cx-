@@ -237,6 +237,9 @@
    const files=el('section'),fileList=el('div');fileList.setAttribute('aria-live','polite');files.append(el('h4','Documentos adjuntos'),fileList);
    content.replaceChildren(
     section('Identificación',[['Nombre',c.paciente],['Documento',[c.tipoDocumento,c.documento].filter(Boolean).join(' ')],['Teléfono',c.telefono],['Edad',c.edad],['Sexo',c.sexo],['Asegurador',c.asegurador]]),
+    section('Información clínica',[
+     ['Alergias',c.estadoAlergias==='SI'?(c.alergias||'Confirmadas, sin detalle'):c.estadoAlergias==='NO'?'No refiere':c.estadoAlergias==='DESCONOCIDAS'?'Se desconoce':'Sin registrar'],
+     ['Antecedentes patológicos',c.antecedentesPatologicos||'Sin registrar'],['Antecedentes quirúrgicos',c.antecedentesQuirurgicos||'Sin registrar']]),
     section('Cirugía',[['CUPS',c.cups],['Procedimiento',c.procedimiento],['Lateralidad',c.lateralidad],['Procedimientos adicionales',procedures],['Especialidad',c.especialidad],['Especialista',c.especialista],['Quirófano',c.qno],['Fecha y hora',date(c.fecha,c.hora)],['Hora de ingreso',c.horaIngreso],['Tiempo estimado',c.tiempoQx?c.tiempoQx+' min':''],['Tipo de atención',c.tipoAtencion],['Cama / ubicación',c.cama],['Ayudante quirúrgico',c.ayudante],['Estado',c.estado],['Motivo de cancelación',c.motivoCancelacion],['Cita postoperatoria',date(c.fechaCitaPop,c.horaCitaPop)],['Observaciones',c.observaciones]]),
     section('Requerimientos',[['Detalle',requirements],['Insumos',c.insumos],['Equipos',c.equipos],['Instrumental',c.instrumental],['Casa comercial',c.casaComercial]]),
     files);
