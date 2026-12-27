@@ -15,7 +15,7 @@ const table=(headers,rows)=>{const wrap=create('div');wrap.className='qxt-scroll
 const say=(region,text,error=false)=>{if(error&&text&&globalThis.appAlert){region.textContent='';globalThis.appAlert(text,'error');return;}region.textContent=text?.message||text;region.classList.toggle('qxt-error',error)};
 const stamp=x=>x?new Intl.DateTimeFormat('es-CO',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(x)):'—';
 let get,identity,root,epoch=0,renderSeq=0,timer=null,key='',alertState=null,sound=null,active=false,reportDialog=null;
-function reset(){if(reportDialog?.open)reportDialog.close();epoch++;clearTimeout(timer);timer=null;key='';alertState=null;active=false;identity=null;get=null;if(root)root.replaceChildren();for(const badge of document.querySelectorAll('[data-qxt-badge]')){badge.hidden=true;badge.textContent=''}if(sound)sound.close().catch(()=>{});sound=null}
+function reset(){document.getElementById("qxTechnicalCatalog")?.replaceChildren();if(reportDialog?.open)reportDialog.close();epoch++;clearTimeout(timer);timer=null;key='';alertState=null;active=false;identity=null;get=null;if(root)root.replaceChildren();for(const badge of document.querySelectorAll('[data-qxt-badge]')){badge.hidden=true;badge.textContent=''}if(sound)sound.close().catch(()=>{});sound=null}
 const maybeSound=()=>{if(!sound||sound.state!=='running')return;const osc=sound.createOscillator(),gain=sound.createGain(),start=sound.currentTime;osc.frequency.value=570;gain.gain.value=.055;gain.gain.exponentialRampToValueAtTime(.001,start+.25);osc.connect(gain);gain.connect(sound.destination);osc.start(start);osc.stop(start+.28)};
 async function pulse(expected){
  if(expected!==epoch||!get)return;
@@ -142,6 +142,12 @@ async function enter(api,session,mode='report'){
    try{const brand=await api('/api/programming/identity-public').catch(()=>({}));if(current()&&n===drawSeq)pdf(r,brand.identity)}catch(e){if(current())say(live,e,true)}
   });top.append(action('Volver a la bandeja',redrawList),dl);p.append(top);
   p.append(create('p',data.departments[t.department]+' · '+t.area_label+' · '+t.asset_label+(t.asset_code?' · '+t.asset_code:'')),create('p','Reportado por '+t.reporter+' · '+stamp(t.created_at)));
+  if(mode==='inbox'&&t.asset&&t.asset!=='OTHER'){
+   top.append(action('Ficha del dispositivo',async()=>{
+    try{await window.QxDevices.download(api,t.asset,()=>current()&&n===drawSeq,t.id)}
+    catch(e){if(current()&&n===drawSeq)say(live,e,true)}
+   }));
+  }
   const note=create('p',t.description);note.className='qxt-note';p.append(note);
   if(t.referred)p.append(create('p','Compras: '+(t.purchase_ack?'recibido':'pendiente de recibido')));
   if(r.events.length)p.append(table(['Acción','Quién / cuándo','Observación'],r.events.map(e=>[actionNames[e.action],e.actor_name+' · '+stamp(e.created_at),e.note])));
@@ -177,15 +183,8 @@ async function enter(api,session,mode='report'){
   p.append(create('p','Las instalaciones fijas sirven para reportar novedades. No se agregan al conteo diario.'));
   const newArea=create('input');newArea.maxLength=80;
   const createArea=action('Agregar área',()=>withButton(createArea,async()=>{await post('areas',{label:newArea.value});if(current()&&n===drawSeq)await enter(api,session,mode)})());
-  const area=select('Selecciona el área',data.areas.map(a=>[a.id,a.label])),kind=select(null,Object.entries(kindNames)),label=create('input'),tag=create('input');
-  label.maxLength=140;tag.maxLength=60;const items=create('div');let reqNo=0;
-  async function load(){const areaId=area.value,seq=++reqNo;items.replaceChildren();if(!areaId)return;
-   try{const r=await api(endpoint+'assets?area='+encodeURIComponent(areaId));if(!current()||n!==drawSeq||seq!==reqNo)return;
-    items.replaceChildren(r.rows.length?table(['Elemento','Tipo','Código','Acción'],r.rows.map(a=>{const b=action('Archivar',()=>withButton(b,async()=>{if(!confirm('¿Archivar este elemento? Se conserva en los tickets anteriores.'))return;await post('assets',{action:'archive',area:areaId,id:a.id});await load()})());return [a.label,kindNames[a.kind],a.code||'—',b]})):create('p','Esta área aún no tiene elementos.'));
-   }catch(e){if(current()&&seq===reqNo)say(live,e,true)}}
-  area.onchange=load;
-  const add=action('Agregar elemento',()=>withButton(add,async()=>{await post('assets',{area:area.value,label:label.value,code:tag.value,kind:kind.value});label.value='';tag.value='';await load()})(),true);
-  p.append(grid(field('Nombre de nueva área',newArea),createArea),grid(field('Área',area),field('Tipo',kind),field('Elemento',label),field('Código o placa (opcional)',tag),add),items);content.append(p);
+  p.append(grid(field('Nombre de nueva área',newArea),createArea));content.append(p);
+  window.QxDevices.mount(p,{api,data,current:()=>current()&&n===drawSeq});
  }
  await pick({report:destinations,inbox,purchases:inbox,metrics,catalog}[mode]);
 }

@@ -1,3 +1,4 @@
+import {devices,deviceSchema} from './technical-devices.ts';
 import {randomUUID} from 'node:crypto';
 
 export const TICKET_PERMISSIONS=['TICKETS_REPORTAR','TICKETS_GESTIONAR','TICKETS_CATALOGO','TICKETS_INDICADORES'];
@@ -10,6 +11,7 @@ create table if not exists qx_technical_assets(
  id text primary key, area text not null, label text not null, kind text not null check(kind in ('FIJO','EQUIPO','INSUMO')),
  code text not null default '', active boolean not null default true, unique(area,label,code)
 );
+${deviceSchema}
 create table if not exists qx_technical_tickets(
  id text primary key, folio text unique not null, client_key text not null,
  department text not null check(department in ('SISTEMAS','BIOMEDICOS','MANTENIMIENTO')),
@@ -37,10 +39,10 @@ const validId=(s:unknown)=>typeof s==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3
 const dept=(x:unknown)=>typeof x==='string'&&Object.hasOwn(TECH_DEPTS,x)?x:'';
 const padDate=()=>new Intl.DateTimeFormat('sv-SE',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'America/Bogota'}).format().replaceAll('-','');
 const iso=(s:unknown)=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!Number.isNaN(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
-async function readBody(req:Request){
+async function readBody(req:Request,max=8192){
  const reader=req.body?.getReader();if(!reader)return null;
  const parts:Uint8Array[]=[];let count=0;
- try{while(true){const {done,value}=await reader.read();if(done)break;count+=value.length;if(count>8192){await reader.cancel();return null}parts.push(value)}
+ try{while(true){const {done,value}=await reader.read();if(done)break;count+=value.length;if(count>max){await reader.cancel();return null}parts.push(value)}
  const x=JSON.parse(Buffer.concat(parts,count).toString('utf8'));return x&&typeof x==='object'&&!Array.isArray(x)?x:null}
  catch{return null}finally{reader.releaseLock()}
 }
@@ -65,6 +67,7 @@ export async function handleTechnicalTickets(req:Request,url:URL,ctx:any){
   const extra=await sql.unsafe('select id,label from qx_technical_areas order by label limit 200');
   return [...rooms,...BASE_AREAS,...extra];
  };
+ if(path==='devices')return devices(req,url,{sql,s,json,config,assigned,listAreas,readBody,site});
  if(path==='meta'&&req.method==='GET'){
   const canRead=Boolean(reporting||assigned||buying||admin);
   const [rows]=canRead?await sql.unsafe(`select count(*)::int as n,coalesce(max(updated_at)::text,'') as latest from qx_technical_tickets where ${visible}
@@ -117,12 +120,12 @@ export async function handleTechnicalTickets(req:Request,url:URL,ctx:any){
   const area=code(b.area,100),label=code(b.label,140),tag=code(b.code,60),kind=code(b.kind,20);
   if(!(await listAreas()).some(a=>a.id===area))return err('Selecciona el área.');
   if(b.action==='archive'){
-   if(!validId(b.id))return err('Elemento no disponible.',404);
-   const rows=await sql.unsafe('update qx_technical_assets set active=false where id=$1 and area=$2 and active returning id',[b.id,area]);
+   if(!validId(b.id)||b.revision!=null&&(!Number.isSafeInteger(b.revision)||b.revision<1||b.revision>2147483647))return err('Elemento no disponible.',404);
+   const rows=await sql.unsafe('update qx_technical_assets set active=false,revision=revision+1 where id=$1 and area=$2 and active and ($3::int is null or revision=$3) returning id',[b.id,area,b.revision??null]);
    return rows.length?json({ok:true}):err('Elemento no disponible.',404);
   }
   if(!label||!['FIJO','EQUIPO','INSUMO'].includes(kind))return err('Escribe el elemento y selecciona su tipo.');
-  const id=randomUUID(),rows=await sql.unsafe('insert into qx_technical_assets(id,area,label,kind,code) values($1,$2,$3,$4,$5) on conflict(area,label,code) do update set active=true,kind=excluded.kind where not qx_technical_assets.active returning id',[id,area,label,kind,tag]);
+  const id=randomUUID(),rows=await sql.unsafe('insert into qx_technical_assets(id,area,label,kind,code) values($1,$2,$3,$4,$5) on conflict(area,label,code) do update set active=true,kind=excluded.kind,revision=qx_technical_assets.revision+1 where not qx_technical_assets.active returning id',[id,area,label,kind,tag]);
   return rows.length?json({ok:true,id:rows[0].id}):err('El elemento ya está activo.',409);
  }
  if(path==='tickets'){

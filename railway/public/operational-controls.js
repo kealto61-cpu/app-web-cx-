@@ -578,7 +578,7 @@ async function enter(api,session,options={}){
   const cf=el('form');cf.append(label('Enfermero responsable',persons));persons.required=true;const cs=setRecordButton(cf,'Designar responsable');
   cf.onsubmit=e=>{e.preventDefault();void safe(cs,async()=>{await post(api,'chief',{userId:persons.value});await refresh();page(config);say(live,'Jefe responsable asignado.');});};chief.append(cf);root.append(chief);
   const ic=panel('Inventario del servicio · Entrega del puesto'),picker=select(meta.places.filter(p=>p.type==='AREA'&&p.active&&allowsKind(p,'SERVICE_COUNT')).map(p=>[p.key,p.name]),'Selecciona un área'),catalogHost=el('div');
-  ic.append(note('Coordinación define las referencias y la cantidad esperada. El auxiliar solo registra el conteo y firma.'),label('Área del inventario',picker),catalogHost);root.append(ic);
+  ic.append(note('Coordinación define las referencias y la cantidad esperada. El auxiliar solo registra el conteo y firma.'),label('Área del inventario',picker),catalogHost);root.prepend(ic);
   let catalogTurn=0;
   const editCatalog=async()=>{
    const n=++catalogTurn,key=picker.value;catalogHost.replaceChildren();if(!key)return;
@@ -595,6 +595,19 @@ async function enter(api,session,options={}){
     await post(api,'inventory-catalog',{place:key,revision:d.revision,items:items.map(({id,itemName,unit,required})=>({id,name:itemName.value,unit:unit.value,required:required.valueAsNumber}))});
     if(n===catalogTurn){await editCatalog();say(live,'Inventario esperado guardado.');}
    });};
+   let dirty=false;
+   f.addEventListener('input',()=>{dirty=true});
+   f.addEventListener('click',e=>{if(e.target.closest('button[type=button]'))dirty=true});
+   const valid=()=>current()&&catalogHost.isConnected&&n===catalogTurn&&key===picker.value;
+   window.QxCatalogExcel.mount(catalogHost,{
+    site:meta.site,area:{id:key,label:findPlace(key).name},rows:d.items,revision:d.revision,current:valid,
+    save:async changes=>{
+     if(dirty)throw Error('Guarda los cambios manuales antes de importar.');
+     if(!valid())return;
+     await post(api,'inventory-catalog',{place:key,revision:d.revision,items:changes});
+     if(valid()){await editCatalog();say(live,'Inventario actualizado.');}
+    }
+   });
    catalogHost.append(f);
   };
   picker.onchange=()=>void safe(null,editCatalog);

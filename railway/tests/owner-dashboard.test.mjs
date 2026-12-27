@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {ownerDashboard,validLicense,licenseState,moduleNames} from '../owner-dashboard.ts';
+import {ownerDashboard} from '../owner-dashboard.ts';
 import {analyticsPage} from '../analytics-page.ts';
 import {programmingIntakePage} from '../intake-page.ts';
 import {documentManagementPage} from '../document-management-page.ts';
@@ -10,17 +10,16 @@ import {adminRailwayPage} from '../admin-railway-page.ts';
 const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
 const page=analyticsPage(programmingIntakePage(documentManagementPage(cancellationModulePage(adminRailwayPage(read('public/index.html'))))));
 const sites=[{id:'principal',namespace:'clinic',name:'Principal'},{id:'north',namespace:'test_north',name:'Norte'}];
-const license={start:'2026-01-31',end:'2026-12-31',version:0,modules:[moduleNames[0]]};
 function call(path,{role='SUPERADMIN',query,post}={}){
  const url=new URL('https://example.test/api/admin/owner/'+path);
  const req=new Request(url,post?{method:'POST',body:JSON.stringify(post)}:{});
  const db={unsafe:(sql,args)=>sql.includes('.qx_sites')?sites:query(sql,args),begin:f=>f(db)};
  return ownerDashboard(req,url,{s:{role,user:'test'},db,root:'clinic',json:(data,status=200)=>({data,status}),
-  identity:()=>({name:'Clínica de prueba',logo:'omit'}),readConfig:()=>null,mode:'SIMULATED'});
+  identity:()=>({name:'Clínica de prueba',logo:'omit'}),mode:'SIMULATED'});
 }
-test('Solo SUPERADMIN puede consultar el escritorio o modificar la licencia',async()=>{
+test('Solo SUPERADMIN puede consultar el escritorio',async()=>{
  for(const role of ['SISTEMAS','MANTENIMIENTO','BIOMEDICOS','COORDINACION','ENFERMERO','ADMIN']){
-  for(const path of ['summary','support','audit','license'])assert.equal((await call(path,{role,post:path==='license'?license:null})).status,403);
+  for(const path of ['summary','support','audit'])assert.equal((await call(path,{role})).status,403);
  }
  const server=read('server.ts');
  assert.ok(server.indexOf("if(mustChangePin&&")<server.indexOf("if(url.pathname.startsWith('/api/admin/owner/'))"));
@@ -34,7 +33,7 @@ test('Una clínica con varias sedes, sin consultar casos ni exponer espacios de 
   return [{branch:1,working:1,pending:3},{branch:0,working:2,pending:0}];
  }});
  assert.equal(data.name,'Clínica de prueba');assert.equal(data.branches.length,2);assert.equal(data.branches[1].pending,3);
- assert.equal(data.licenseState,'Sin registrar');assert.doesNotMatch(JSON.stringify(data),/namespace|test_north|logo/);
+ assert.doesNotMatch(JSON.stringify(data),/namespace|test_north|logo|license|modules/i);
 });
 test('Filtros y paginación limitados a las sedes registradas y campos administrativos',async()=>{
  for(const path of ['audit?branch=unknown','support?branch=institution','support?status=unknown','audit?page=-1','support?page=2.4'])
@@ -50,31 +49,10 @@ test('Filtros y paginación limitados a las sedes registradas y campos administr
  }});
  assert.equal(audit.data.rows[0].site,'Institucional');
 });
-test('Licencia por instalación, con vigencias reales y módulos únicos',async()=>{
- assert.equal(validLicense(license),true);
- for(const diff of [{start:'2026-02-29'},{end:'2025-01-31'},{modules:[]},{modules:['otro']},{modules:Array(2).fill(moduleNames[0])},{version:-1}]){
-  assert.equal((await call('license',{post:{...license,...diff}})).status,400);
- }
- assert.equal(licenseState(license,'2026-01-01'),'Próxima');
- assert.equal(licenseState(license,'2026-02-28'),'Vigente');
- assert.equal(licenseState(license,'2026-12-31'),'Vence pronto');
- assert.equal(licenseState(license,'2027-01-01'),'Vencida');
- assert.equal(licenseState({...license,end:''},'2027-01-01'),'Sin vencimiento');
-});
-test('Los cambios de licencia se auditan, un cambio concurrente conserva el registro anterior',async()=>{
- let changes=0;
- const created=await call('license',{post:license,query:(sql,args)=>{
-  changes++;
-  if(changes===1){
-   assert.match(sql,/on conflict\(param\) do nothing/);
-   assert.equal(JSON.parse(JSON.parse(args[1]).VALOR).version,1);return [{param:args[0]}];
-  }
-  assert.match(sql,/insert into qx_audit_log/);
- }});
- assert.equal(created.status,200);assert.equal(changes,2);
- assert.equal((await call('license',{post:{...license,version:1},query:(sql,args)=>{
-  assert.match(sql,/payload->>'version'=\$3/);assert.equal(args[2],'1');return [];
- }})).status,409);
+test('Instalación completa sin registro de licencias ni selección de módulos',async()=>{
+ assert.equal((await call('license')).status,404);
+ assert.equal((await call('license',{post:{version:0,modules:['Operación']}})).status,405);
+ assert.doesNotMatch(read('public/owner-dashboard.js'),/licencia|license|vencimiento|módulos contratados/i);
 });
 test('La página ensamblada inicia en el escritorio solo para el superadministrador y respeta enlaces directos',async()=>{
  const nav=page.split('id="qxMainNav"')[1].split('</nav>')[0];
@@ -93,7 +71,7 @@ test('La página ensamblada inicia en el escritorio solo para el superadministra
   assert.equal(target,wanted);
  }
 });
-test('Escritorio con ocho módulos, navegación, escape de texto y cierre de sesión durante carga',async()=>{
+test('Escritorio con siete módulos, navegación, escape de texto y cierre de sesión durante carga',async()=>{
  const elements=new Map(),window={};
  const el=id=>{
   if(!elements.has(id))elements.set(id,{value:'',querySelectorAll:()=>[],addEventListener(k,f){this[k]=f},replaceChildren(){this.innerHTML=''}});
@@ -101,16 +79,19 @@ test('Escritorio con ocho módulos, navegación, escape de texto y cierre de ses
  };
  Function('window','document',read('public/owner-dashboard.js'))(window,{getElementById:el});
  const root=el('view-owner'),panel=el('odPanel');
- const data={branches:[{name:'<img>',id:'principal',pending:1,working:2}],name:'A & B',today:'2026-12-26',counts:{users:1,admins:1,profiles:3},modules:moduleNames,licenseState:'Sin registrar'};
+ const data={branches:[{name:'<img>',id:'principal',pending:1,working:2}],name:'A & B',today:'2026-12-26',counts:{users:1,admins:1,profiles:3}};
  const paths=[],actions=[],click=dataset=>root.click({target:{closest:()=>({dataset})}});
  await window.QxOwner.enter({api:async url=>{paths.push(url);return url.endsWith('summary')?data:{rows:[],qnos:['QNO 1']}},siteId:()=> 'principal',operate:()=>actions.push('operate'),settings:t=>actions.push(t)});
  assert.match(root.innerHTML,/A &amp; B/);assert.doesNotMatch(root.innerHTML,/<img>/);
- assert.equal(root.innerHTML.match(/data-tab=/g).length,8);
- for(const tab of ['users','profiles','license','sites','infra','support','audit','home']){
+ assert.equal(root.innerHTML.match(/data-tab=/g).length,7);
+ for(const tab of ['users','profiles','sites','infra','support','audit','home']){
   click({tab});await new Promise(r=>setImmediate(r));assert.match(panel.innerHTML,/od-heading/);
  }
  assert.ok(!paths.some(p=>p.includes('patient')));
- click({act:'roles'});click({act:'operate'});assert.deepEqual(actions,['roles','operate']);
+ assert.match(panel.innerHTML,/Sede seleccionada/);
+ assert.match(panel.innerHTML,/Equipos y dispositivos/);assert.match(panel.innerHTML,/Inventario del servicio/);
+ click({act:'control-operativo'});click({act:'soporte-tecnico'});click({act:'operacion'});click({act:'roles'});click({act:'operate'});
+ assert.deepEqual(actions,['control-operativo','soporte-tecnico','operacion','roles','operate']);
  let finish;
  const pending=window.QxOwner.enter({api:()=>new Promise(r=>finish=r)});
  window.QxOwner.leave();finish(data);await pending;
