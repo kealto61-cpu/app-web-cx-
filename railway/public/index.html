@@ -464,6 +464,42 @@ main{max-width:1750px;margin:auto;padding:14px 16px 30px}.view{display:none}.vie
 .permissions-grid{display:grid;grid-template-columns:repeat(2,minmax(220px,1fr));gap:7px;margin-top:8px}
 .permission-item{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line2);background:#FAF9FD;border-radius:9px;padding:9px}
 .permission-item input{width:auto;height:auto;margin-top:2px}.permission-item b{display:block;color:var(--navy);font-size:11px}.permission-item small{display:block;color:var(--muted);font-size:9px;line-height:1.35;margin-top:2px}
+#qxProfileSearch,#qxPermissionSearch{width:min(100%,22rem);min-height:40px;border:1px solid var(--qx-theme-line);border-radius:7px;padding:8px 11px;color:var(--vr-ink);background:#fff;font:inherit}
+#qxRoleScope{display:block;line-height:1.45;padding:8px 10px;margin-top:6px;font-size:13px;color:var(--qx-theme-strong);background:var(--qx-theme-tint);border-radius:5px}
+#qxRoleScope.qx-privileged{color:#78410a;background:#fff1d8}
+#rolesBody h4{margin:18px 0 6px;font-size:15px;font-weight:650;color:var(--qx-theme-strong)}
+#rolesBody section{margin-bottom:16px}
+#rolesBody .qx-profile-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(115px,auto) 80px auto;align-items:center;gap:12px;padding:12px 14px;background:#fff;border:1px solid var(--vr-edge);overflow-wrap:anywhere}
+#rolesBody .qx-profile-row+.qx-profile-row{border-top:0}
+#rolesBody .qx-profile-row:first-of-type{border-radius:8px 8px 0 0}
+#rolesBody .qx-profile-row:last-of-type{border-end-start-radius:8px;border-end-end-radius:8px}
+#rolesBody .qx-profile-row b{font-size:15px;color:var(--vr-ink)}
+#rolesBody .qx-profile-row small{font-size:11px;margin-inline-start:8px;color:var(--vr-secondary)}
+#rolesBody .qx-profile-row p{margin:4px 0 0;line-height:1.4;font-size:13px;color:var(--vr-secondary)}
+#rolesBody .qx-profile-row>button{align-self:center}
+#rolesBody .qx-role-state{font-size:11px;color:#8a480d;font-weight:650}
+#rolesBody .qx-role-state[data-active=true]{color:#156450}
+#roleModal .qx-permission-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
+#roleModal .qx-permission-tools input{flex:1 1 200px}
+#roleModal #qxPermissionStatus{margin:8px 0;color:var(--vr-secondary)}
+#rolePermissions .qx-permission-section{padding:12px;border:1px solid var(--vr-edge);background:#fff;border-radius:7px;margin-bottom:8px}
+#rolePermissions .qx-permission-section>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#rolePermissions .qx-permission-section>div label{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--vr-ink);font-weight:620}
+#rolePermissions summary{cursor:pointer;padding:8px 0 0;font-size:13px;color:var(--qx-theme-strong)}
+#rolePermissions input[type=checkbox]{accent-color:var(--qx-theme-strong);width:18px;height:18px;flex:0 0 18px;margin:0}
+#rolePermissions .permission-item{background:var(--qx-theme-surface);padding:10px;border:1px solid var(--vr-edge)}
+#rolePermissions .permission-item:has(:checked){background:var(--qx-theme-tint);border-color:var(--qx-theme-line)}
+#rolePermissions .permission-item b,#rolePermissions small{font-size:13px;line-height:1.4}
+#rolePermissions .permission-item small{font-size:12px}
+#roleModal [hidden],#qxRoleScope[hidden]{display:none!important}
+@media(max-width:760px){
+ #rolesBody .qx-profile-row{grid-template-columns:minmax(0,1fr) auto auto;padding:12px;gap:6px}
+ #rolesBody .qx-profile-row>div{grid-column:1/3}
+ #rolesBody .qx-profile-row>button{grid-row:1/3;grid-column:3}
+ #rolesBody .qx-profile-row small{display:block;margin:3px 0}
+ #qxProfileSearch,#qxPermissionSearch{width:100%;font-size:16px;min-height:44px}
+ #rolePermissions .permissions-grid{grid-template-columns:minmax(0,1fr)}
+}
 .roles-toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:14px 0 8px}
 .roles-toolbar h3{margin:0;color:var(--navy);font-size:16px}
 @media(max-width:760px){.permissions-grid{grid-template-columns:1fr}}
@@ -1095,7 +1131,7 @@ label.qx-checkbox-hit{
 <button type="button" data-view="patientsafety" class="hidden"><svg class="qx-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path d="M12 3l8 3v5c0 5-3 8-8 10-5-2-8-5-8-10V6zM12 8v7M8.5 11.5h7"/></svg><span>Reportes de Seguridad del Paciente</span></button>
 <button type="button" data-view="safetymanagement" class="hidden"><svg class="qx-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path d="M12 3l8 3v5c0 5-3 8-8 10-5-2-8-5-8-10V6zM12 8v7M8.5 11.5h7"/></svg><span>Seguridad del Paciente</span></button>
 <button type="button" data-view="technical" class="hidden"><svg class="qx-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path d="M4 5h16v14H4zM8 9h8m-8 5h5"/></svg><span>Soporte técnico</span></button>
-<button type="button" data-view="technicalinbox" class="hidden"><svg class="qx-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path d="M4 5h16v14H4zM8 9h8m-8 5h5"/></svg><span>Bandeja técnica</span><span data-qxt-badge class="qxt-count" hidden></span></button>
+<button type="button" data-view="technicalinbox" class="hidden"><svg class="qx-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path d="M4 5h16v14H4zM8 9h8m-8 5h5"/></svg><span id="qxInboxName">Bandeja técnica</span><span data-qxt-badge class="qxt-count" hidden></span></button>
 <button type="button" data-view="farmacia" class="hidden"><svg class="qx-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path d="M4 7h16v13H4zM8 7V4h8v3m-4 3v7m-3-3.5h6"/></svg><b id="qxPharmacyNavName">Farmacia</b><span id="qxPharmacyBadge" class="qx-pharm-badge" hidden></span></button><button data-view="indicadores"><svg class="qx-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18M8 17v-5m5 5V7m5 10v-8"/></svg><b>Indicadores</b></button>
 <button data-view="coordinacion"><svg class="qx-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 12a3 3 0 100-6 3 3 0 000 6Zm8 1a3 3 0 100-6M3 20v-2a4 4 0 014-4h4a4 4 0 014 4v2m1-6a4 4 0 015 4v2"/></svg><b>Coordinación</b><small>KPI · MCI · reportes</small></button><button data-view="configuracion" id="configNavBtn" class="hidden"><svg class="qx-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16M9 4v4m6 2v4m-5 2v4"/></svg><b>Configuración</b></button>
 </nav></header>
@@ -1387,8 +1423,8 @@ Nombre y cargo de quien registra: [ ]</textarea>
   <div class="config-panel" id="config-canastas"><div id="qxBasketSettings"></div></div>
   <div class="config-panel" id="config-roles">
     <div id="rolesAdminBlock">
-      <div class="roles-toolbar"><div><h3>Perfiles de acceso</h3><div style="font-size:10px;color:var(--muted)">Permisos funcionales del sistema. SUPERADMIN permanece protegido.</div></div><button class="btn" id="newRoleBtn">Nuevo perfil de permisos</button></div>
-      <div class="panel table-wrap"><table style="min-width:900px"><thead><tr><th>Código</th><th>Nombre</th><th>Descripción</th><th>Permisos</th><th>Estado</th><th>Sistema</th><th>Acciones</th></tr></thead><tbody id="rolesBody"></tbody></table></div>
+      <div class="roles-toolbar"><h3>Perfiles de acceso</h3><input type="search" id="qxProfileSearch" aria-label="Buscar perfiles" placeholder="Buscar perfil, área o código"><button class="btn" id="newRoleBtn">Nuevo perfil de permisos</button></div>
+      <div id="rolesBody"></div>
     </div>
   </div>
   <div class="config-panel" id="config-acompanantes">
@@ -1479,9 +1515,9 @@ Nombre y cargo de quien registra: [ ]</textarea>
   <div class="modal-actions"><button class="btn soft" data-close="companionNotifyModal">Cancelar</button><button class="btn" id="sendCompanionNotifyBtn">Enviar aviso</button></div>
 </div></div>
 <div class="modal" id="changePinModal"><div class="modal-card" style="max-width:520px"><div class="modal-head"><div><span class="kicker">SEGURIDAD</span><h3>Cambiar contraseña</h3></div><button class="btn soft sm" data-close="changePinModal">Cerrar</button></div><div class="field"><label>Contraseña actual</label><input id="cpCurrent" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="64"><p id="qxCurrentPinError" class="qx-pin-error" role="alert"></p></div><div class="field"><label>Nueva contraseña</label><input id="cpNew" minlength="6" placeholder="Letra, número y símbolo" title="De 6 a 64 caracteres sin espacios, con una letra, un número y un símbolo" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="64"></div><div class="field"><label>Confirmar nueva contraseña</label><input id="cpConfirm" minlength="6" placeholder="Letra, número y símbolo" title="De 6 a 64 caracteres sin espacios, con una letra, un número y un símbolo" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="64"></div><div class="notice">Use 4–16 letras o números, sin espacios. Se distinguen mayúsculas y minúsculas. No se permiten secuencias numéricas simples ni un único carácter repetido.</div><div class="modal-actions"><button class="btn soft" data-close="changePinModal">Cancelar</button><button class="btn" id="saveOwnPinBtn">Cambiar contraseña</button></div></div></div>
-<div class="modal" id="userModal"><div class="modal-card" style="max-width:700px"><div class="modal-head"><div><span class="kicker">USUARIOS</span><h3 id="userModalTitle">Nuevo usuario</h3></div><button class="btn soft sm" data-close="userModal">Cerrar</button></div><section id="qxGeoImport" class="panel" hidden><label for="qxGeoPdf">Leer ficha PDF de GEO</label><input id="qxGeoPdf" type="file" accept="application/pdf,.pdf"><p id="qxGeoStatus" role="status"></p><div id="qxGeoPreview"></div></section><input id="uId" type="hidden"><div class="formgrid"><div class="field"><label>Perfil de acceso *</label><select id="uRole"></select></div><div class="field span2 hidden" id="uProfileSignatureField"><label for="uProfileSignature">Firma de perfil (opcional)</label><input type="file" id="uProfileSignature" accept="image/png,image/jpeg,image/webp"><small id="uProfileSignatureStatus"></small><label><input id="uRemoveProfileSignature" type="checkbox" style="width:auto"> Quitar firma guardada</label></div><div class="field"><label>Usuario *</label><input id="uUsername"></div><div class="field span2"><label>Nombre completo *</label><input id="uName" maxlength="160"></div><div class="field"><label for="uJob">Cargo o especialidad</label><input id="uJob" maxlength="120"></div><div class="field" id="uDocumentTypeField"><label for="uDocumentType" id="uDocumentTypeLabel">Tipo de documento</label><select id="uDocumentType"><option value="">Selecciona</option><option value="CC">Cédula de ciudadanía</option><option value="CE">Cédula de extranjería</option><option value="TI">Tarjeta de identidad</option><option value="PA">Pasaporte</option><option value="PPT">Permiso por Protección Temporal</option><option value="PEP">Permiso Especial de Permanencia</option><option value="RC">Registro civil</option><option value="OT">Otro documento</option></select></div><div class="field" id="uDocumentField"><label for="uDocument">Número de documento</label><input id="uDocument" maxlength="40" autocomplete="off"></div><fieldset class="field"><legend>Sedes autorizadas</legend><div id="qxUserSites"></div></fieldset><div class="field"><label>Estado</label><select id="uState"><option>ACTIVO</option><option>INACTIVO</option></select></div><div class="field"><label>Contraseña inicial</label><input id="uPin" minlength="6" placeholder="Letra, número y símbolo" title="De 6 a 64 caracteres sin espacios, con una letra, un número y un símbolo" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="64"></div><div class="field span2"><label><input id="uForceChange" type="checkbox" style="width:auto;height:auto;margin-right:6px"> Exigir cambio de contraseña en próximo ingreso</label></div></div><div class="modal-actions"><button class="btn soft" data-close="userModal">Cancelar</button><button class="btn" id="saveUserBtn">Guardar usuario</button></div></div></div>
+<div class="modal" id="userModal"><div class="modal-card" style="max-width:700px"><div class="modal-head"><div><span class="kicker">USUARIOS</span><h3 id="userModalTitle">Nuevo usuario</h3></div><button class="btn soft sm" data-close="userModal">Cerrar</button></div><section id="qxGeoImport" class="panel" hidden><label for="qxGeoPdf">Leer ficha PDF de GEO</label><input id="qxGeoPdf" type="file" accept="application/pdf,.pdf"><p id="qxGeoStatus" role="status"></p><div id="qxGeoPreview"></div></section><input id="uId" type="hidden"><div class="formgrid"><div class="field span4"><label for="uRole">Perfil de acceso *</label><select id="uRole" required aria-describedby="qxRoleScope"></select><small id="qxRoleScope" role="status" hidden></small></div><div class="field span2 hidden" id="uProfileSignatureField"><label for="uProfileSignature">Firma de perfil (opcional)</label><input type="file" id="uProfileSignature" accept="image/png,image/jpeg,image/webp"><small id="uProfileSignatureStatus"></small><label><input id="uRemoveProfileSignature" type="checkbox" style="width:auto"> Quitar firma guardada</label></div><div class="field"><label>Usuario *</label><input id="uUsername"></div><div class="field span2"><label>Nombre completo *</label><input id="uName" maxlength="160"></div><div class="field"><label for="uJob">Cargo o especialidad</label><input id="uJob" maxlength="120"></div><div class="field" id="uDocumentTypeField"><label for="uDocumentType" id="uDocumentTypeLabel">Tipo de documento</label><select id="uDocumentType"><option value="">Selecciona</option><option value="CC">Cédula de ciudadanía</option><option value="CE">Cédula de extranjería</option><option value="TI">Tarjeta de identidad</option><option value="PA">Pasaporte</option><option value="PPT">Permiso por Protección Temporal</option><option value="PEP">Permiso Especial de Permanencia</option><option value="RC">Registro civil</option><option value="OT">Otro documento</option></select></div><div class="field" id="uDocumentField"><label for="uDocument">Número de documento</label><input id="uDocument" maxlength="40" autocomplete="off"></div><fieldset class="field"><legend>Sedes autorizadas</legend><div id="qxUserSites"></div></fieldset><div class="field"><label>Estado</label><select id="uState"><option>ACTIVO</option><option>INACTIVO</option></select></div><div class="field"><label>Contraseña inicial</label><input id="uPin" minlength="6" placeholder="Letra, número y símbolo" title="De 6 a 64 caracteres sin espacios, con una letra, un número y un símbolo" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="64"></div><div class="field span2"><label><input id="uForceChange" type="checkbox" style="width:auto;height:auto;margin-right:6px"> Exigir cambio de contraseña en próximo ingreso</label></div></div><div class="modal-actions"><button class="btn soft" data-close="userModal">Cancelar</button><button class="btn" id="saveUserBtn">Guardar usuario</button></div></div></div>
 <div class="modal" id="resetPinModal"><div class="modal-card" style="max-width:520px"><div class="modal-head"><div><span class="kicker">USUARIOS</span><h3>Restablecer contraseña</h3></div><button class="btn soft sm" data-close="resetPinModal">Cerrar</button></div><input id="rpUserId" type="hidden"><div class="field"><label>Usuario</label><input id="rpUserName" disabled></div><div id="rpAutoField" class="qx-pin-mode hidden"><label for="rpAuto"><input type="checkbox" id="rpAuto" aria-describedby="rpAutoHint"><span>Generar acceso temporal</span></label><small id="rpAutoHint">La persona entra con la contraseña temporal y la cambia enseguida.</small></div><div class="field"><label for="rpPin">Nueva contraseña</label><input id="rpPin" minlength="6" placeholder="Letra, número y símbolo" title="De 6 a 64 caracteres sin espacios, con una letra, un número y un símbolo" type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" maxlength="64" aria-describedby="rpManualHint"><small id="rpManualHint">De 6 a 64 caracteres sin espacios, con una letra, un número y un símbolo.</small></div><div class="field qx-pin-force"><label for="rpForce"><input id="rpForce" type="checkbox" checked> Exigir cambio de contraseña al próximo ingreso</label></div><div class="modal-actions"><button class="btn soft" data-close="resetPinModal">Cancelar</button><button class="btn" id="saveResetPinBtn">Guardar nueva contraseña</button></div></div></div>
-<div class="modal" id="roleModal"><div class="modal-card" style="max-width:900px"><div class="modal-head"><div><span class="kicker">ROLES Y PERMISOS</span><h3 id="roleModalTitle">Nuevo rol</h3></div><button class="btn soft sm" data-close="roleModal">Cerrar</button></div><input id="roleEditingId" type="hidden"><div class="formgrid"><div class="field"><label>Código del rol *</label><input id="roleId" placeholder="Ej. AUDITOR"></div><div class="field"><label>Nombre *</label><input id="roleName" placeholder="Ej. Auditor clínico"></div><div class="field"><label>Estado</label><select id="roleState"><option>ACTIVO</option><option>INACTIVO</option></select></div><div class="field" id="moveSiteField"><label for="moveSite">Sede destino</label><select id="moveSite"></select></div><div class="field span2" id="moveSiteReasonField" hidden><label for="moveSiteReason">Motivo del traslado</label><input id="moveSiteReason" maxlength="250"></div><div class="field span4"><label>Descripción</label><textarea id="roleDescription"></textarea></div></div><div class="ops-flow-title">Permisos del rol <button type="button" class="btn soft sm" id="qxPresetFlow">Plantilla operativa</button></div><div id="rolePermissions" class="permissions-grid"></div><div class="notice" id="roleProtectionNote" style="margin-top:10px">Los cambios de permisos quedan auditados. El rol SUPERADMIN conserva siempre acceso total.</div><div class="modal-actions"><button class="btn soft" data-close="roleModal">Cancelar</button><button class="btn" id="saveRoleBtn">Guardar rol</button></div></div></div>
+<div class="modal" id="roleModal"><div class="modal-card" style="max-width:900px"><div class="modal-head"><div><span class="kicker">ROLES Y PERMISOS</span><h3 id="roleModalTitle">Nuevo rol</h3></div><button class="btn soft sm" data-close="roleModal">Cerrar</button></div><input id="roleEditingId" type="hidden"><div class="formgrid"><div class="field"><label>Código del rol *</label><input id="roleId" placeholder="Ej. AUDITOR"></div><div class="field"><label>Nombre *</label><input id="roleName" placeholder="Ej. Auditor clínico"></div><div class="field"><label>Estado</label><select id="roleState"><option>ACTIVO</option><option>INACTIVO</option></select></div><div class="field span4"><label>Descripción</label><textarea id="roleDescription"></textarea></div></div><div class="ops-flow-title">Permisos del rol <button type="button" class="btn soft sm" id="qxPresetFlow">Plantilla operativa</button></div><div class="qx-permission-tools"><input type="search" id="qxPermissionSearch" aria-label="Buscar permisos por módulo o acción" placeholder="Buscar módulo o acción"><button type="button" class="btn soft sm" id="qxPermissionClear">Desmarcar todo</button><button type="button" class="btn soft sm" id="qxPermissionReset">Restaurar selección</button></div><p id="qxPermissionStatus" role="status"></p><div id="rolePermissions"></div><div class="notice" id="roleProtectionNote" style="margin-top:10px">Los cambios de permisos quedan auditados. El rol SUPERADMIN conserva siempre acceso total.</div><div class="modal-actions"><button class="btn soft" data-close="roleModal">Cancelar</button><button class="btn" id="saveRoleBtn">Guardar rol</button></div></div></div>
 <div class="modal" id="programPatientModal"><div class="modal-card">
 <div class="modal-head"><div><span class="kicker">PROGRAMACIÓN</span><h2>Base de pacientes</h2></div><div class="program-tabbar"><button type="button" class="btn" id="newPatient">Agregar paciente</button><a class="btn soft sm" id="registryBack" href="/?view=programacion">Volver a la agenda</a></div></div>
 <section id="programPending" aria-labelledby="programPendingTitle"><h3 id="programPendingTitle">Pacientes de la sede</h3>
@@ -1509,7 +1545,7 @@ Nombre y cargo de quien registra: [ ]</textarea>
 <form id="qxSiteForm"><input type="hidden" id="qxSiteEditId"><label class="field">Nombre <input id="qxSiteName" maxlength="80" required></label>
 <label class="field" id="qxSiteRoomsLabel">Quirófanos iniciales <textarea id="qxSiteRooms" placeholder="Un quirófano por línea" required></textarea></label>
 <button type="submit" class="btn" id="qxSiteSave">Guardar sede</button></form><p id="qxSiteStatus" role="status"></p></dialog>
-<div class="modal" id="programMoveModal"><div class="modal-card"><div class="modal-head"><div><span class="kicker">PROGRAMACIÓN</span><h3 id="programMoveTitle">Reprogramar caso</h3></div><button class="btn soft sm" data-close="programMoveModal">Cerrar</button></div><p id="programMoveLabel"></p><div class="program-fields"><label class="field"><span>Nueva fecha</span><input id="moveDate" type="date" maxlength="120"></label><label class="field"><span>Nueva hora</span><input id="moveHour" type="text" data-qx-clock inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Hora de 00:00 a 23:59" maxlength="120"></label><label class="field"><span>Quirófano</span><select id="moveRoom"></select></label><div id="qxMoveDuration" hidden><span>Duración de la cirugía</span><div class="qx-case-duration"><label>Horas <input id="moveDurationHours" type="number" min="0" max="24" step="1" inputmode="numeric"></label><label>Minutos <input id="moveDurationMinutes" type="number" min="0" max="59" step="1" inputmode="numeric"></label></div></div></div><div class="program-tabbar"><button class="btn" id="programMoveSave">Guardar horario</button></div></div></div><dialog id="programIdentityDialog" aria-labelledby="programIdentityTitle"><form id="qxIdentityForm">
+<div class="modal" id="programMoveModal"><div class="modal-card"><div class="modal-head"><div><span class="kicker">PROGRAMACIÓN</span><h3 id="programMoveTitle">Reprogramar caso</h3></div><button class="btn soft sm" data-close="programMoveModal">Cerrar</button></div><p id="programMoveLabel"></p><div class="program-fields"><label class="field"><span>Nueva fecha</span><input id="moveDate" type="date" maxlength="120"></label><label class="field"><span>Nueva hora</span><input id="moveHour" type="text" data-qx-clock inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Hora de 00:00 a 23:59" maxlength="120"></label><label class="field"><span>Quirófano</span><select id="moveRoom"></select></label><div class="field" id="moveSiteField"><label for="moveSite">Sede destino</label><select id="moveSite"></select></div><div class="field span2" id="moveSiteReasonField" hidden><label for="moveSiteReason">Motivo del traslado</label><input id="moveSiteReason" maxlength="250"></div><div id="qxMoveDuration" hidden><span>Duración de la cirugía</span><div class="qx-case-duration"><label>Horas <input id="moveDurationHours" type="number" min="0" max="24" step="1" inputmode="numeric"></label><label>Minutos <input id="moveDurationMinutes" type="number" min="0" max="59" step="1" inputmode="numeric"></label></div></div></div><div class="program-tabbar"><button class="btn" id="programMoveSave">Guardar horario</button></div></div></div><dialog id="programIdentityDialog" aria-labelledby="programIdentityTitle"><form id="qxIdentityForm">
 <h3 id="programIdentityTitle">Identidad institucional</h3>
 <div class="program-fields">
 <label class="field">Nombre de la institución<input id="qxIdentityName" maxlength="100"></label>
@@ -3413,7 +3449,7 @@ function canSeeLogistics(){
  return (["COMPRAS","FARMACIA"].includes(role)&&hasUiPermission("FARMACIA_GESTIONAR"))||(role==="CENTRAL_ESTERILIZACION"&&hasUiPermission("CENTRAL_GESTIONAR"));
 }
 function canReportTechnical(){return Boolean(state.session&&["TICKETS_REPORTAR","OPERACION_FLUJO","OPERACION_GESTIONAR"].some(hasUiPermission))}
-function canOpenTechnicalInbox(){return Boolean(state.session&&["SISTEMAS","MANTENIMIENTO","BIOMEDICOS"].includes(state.session.role)&&hasUiPermission("TICKETS_GESTIONAR"))}
+function canOpenTechnicalInbox(){return Boolean(state.session&&qxTechnicalRole(state.session.role)&&hasUiPermission("TICKETS_GESTIONAR"))}
 function canOpenTechnicalPurchases(){return state.session?.role==="COMPRAS"&&hasUiPermission("FARMACIA_GESTIONAR")}
 function canSeeTechnical(){return canReportTechnical()||canOpenTechnicalInbox()||canOpenTechnicalPurchases()||hasUiPermission("TICKETS_CATALOGO")||hasUiPermission("TICKETS_INDICADORES")}
 
@@ -3446,7 +3482,8 @@ function applyAccessUi(){
   $("qxCareCatalog").hidden=!(isSuperAdmin()||hasUiPermission("PASP_CONFIGURAR"));
 }
 const PERMISSION_LABELS={
-"CANASTAS_CONFIGURAR":["Configurar canastas quirúrgicas","Administrar cantidades previstas, CUPS asociados y formato de la sede."],
+"PASP_CONFIGURAR":["Configurar PASP","Gestionar la configuración del seguimiento postoperatorio."],
+"CANASTAS_CONFIGURAR":["Configurar canastas quirúrgicas","Administrar los insumos, las cantidades y el formato de la sede."],
 "SEGURIDAD_PACIENTE_GESTIONAR":["Gestionar Seguridad del paciente","Revisar, analizar y cerrar reportes de su sede."],
 "CONTROL_REGISTRAR":["Registrar controles de áreas","Medición ambiental, aseos de áreas e inventario de servicio sin acceso a historias."],
 "CONTROL_CARROS":["Registrar controles de carros de paro","Aseo, chequeo, ambiente e inventario del carro."],
@@ -3479,25 +3516,144 @@ const PERMISSION_LABELS={
 "CUIDADOS_POSTOP":["Seguimiento postoperatorio","Consultar y gestionar cuidados postoperatorios."],
 "SINCRONIZAR":["Sincronización","Ejecutar procesos autorizados de sincronización."]
 };
-function roleOptionLabel(r){return r.nombre?(r.nombre+" ("+r.id+")"):r.id}
+const qxDepartments=Object.freeze({SISTEMAS:'Sistemas',MANTENIMIENTO:'Mantenimiento',BIOMEDICOS:'Biomédicos'});
+const qxTechnicalRole=id=>Object.hasOwn(qxDepartments,id);
+function qxProfileName(id,name){
+ if(id==='SUPERADMIN')return 'Superadministrador';
+ if(id==='SISTEMAS')return 'Sistemas · Normal';
+ return qxTechnicalRole(id)?qxDepartments[id]:name||id;
+}
+function qxProfileScope(r){
+ if(r.id==='SUPERADMIN')return 'Acceso total. Administra usuarios, perfiles, permisos y configuración de la plataforma.';
+ if(qxTechnicalRole(r.id)){
+  const manages=r.permisos?.includes('TICKETS_GESTIONAR');
+  return (manages?'Gestiona la bandeja de '+qxDepartments[r.id]+' en las sedes autorizadas.':'Gestión de la bandeja de '+qxDepartments[r.id]+' desactivada.')+' Sin administración de usuarios ni perfiles.';
+ }
+ return r.descripcion||'';
+}
+function qxProfileGroups(rows){
+ const tech=Object.keys(qxDepartments);
+ const list=rows.filter(r=>r.id!=='SUPERADMIN'&&!qxTechnicalRole(r.id));
+ return [
+  ['Soporte técnico',tech.map(id=>rows.find(r=>r.id===id)).filter(Boolean)],
+  ['Superadministración',rows.filter(r=>r.id==='SUPERADMIN')],
+  ['Perfiles institucionales',list.sort((a,b)=>String(a.nombre||a.id).localeCompare(b.nombre||b.id,'es'))]
+ ].filter(([,items])=>items.length);
+}
+function roleOptionLabel(r){
+ const name=qxProfileName(r.id,r.nombre);
+ return name===r.id?name:name+' ('+r.id+')';
+}
+function describeUserProfile(){
+ const id=$('uRole').value,profile=state.roles.find(r=>r.id===id),note=$('qxRoleScope');
+ note.textContent=profile?qxProfileScope(profile):'';
+ note.hidden=!note.textContent;note.classList.toggle('qx-privileged',id==='SUPERADMIN');
+}
+function fillRoleSelect(sel,value){
+ const rows=state.roles.filter(r=>r.estado!=='INACTIVO');
+ sel.innerHTML='<option value="">Selecciona un perfil</option>'+qxProfileGroups(rows).map(([name,items])=>
+  '<optgroup label="'+esc(name)+'">'+items.map(r=>'<option value="'+esc(r.id)+'">'+esc(roleOptionLabel(r))+'</option>').join('')+'</optgroup>').join('');
+ sel.value=rows.some(r=>r.id===value)?value:'';
+ describeUserProfile();
+}
+$('uRole').addEventListener('change',describeUserProfile);
+function renderProfileDirectory(){
+ const query=norm($('qxProfileSearch').value).split(' ');
+ const groups=qxProfileGroups(state.rolesAdmin||[]);
+ $('rolesBody').innerHTML=groups.map(([group,items])=>{
+  const matched=items.filter(r=>{
+   const terms=norm([group,r.id,r.nombre,r.descripcion,qxProfileName(r.id),r.estado].join(' '));
+   return query.every(w=>terms.includes(w));
+  });
+  if(!matched.length)return '';
+  return '<section><h4>'+esc(group)+'</h4>'+matched.map(r=>{
+   const name=qxProfileName(r.id,r.nombre),full=r.id==='SUPERADMIN';
+   const scope=qxProfileScope(r),custom=(full||qxTechnicalRole(r.id))&&r.descripcion&&r.descripcion!==scope?r.descripcion:'';
+   const note=[scope,custom].filter(Boolean).join(' ');
+   const meta=full?'Acceso total · Protegido':(r.permisos||[]).length+' permisos';
+   const title=(full?'Consultar ':'Editar ')+name;
+   return '<div class="qx-profile-row"><div><b>'+esc(name)+'</b><small>'+esc(r.id)+(r.sistema?' · Integrado':'')+'</small>'+
+    (note?'<p>'+esc(note)+'</p>':'')+'</div><span>'+esc(meta)+'</span><span class="qx-role-state" data-active="'+(r.estado==='ACTIVO')+'">'+esc(r.estado)+'</span>'+
+    '<button type="button" class="btn soft qx-edit-icon" aria-label="'+esc(title)+'" title="'+esc(title)+'" data-qx-command="'+esc(JSON.stringify(['openEditRole',r.id]))+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
+    (full?'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>':'<path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4"/>')+'</svg></button></div>';
+  }).join('')+'</section>';
+ }).join('')||'<p>No hay perfiles que coincidan con la búsqueda.</p>';
+}
+$('qxProfileSearch').addEventListener('input',renderProfileDirectory);
+function permissionGroup(key){
+ const families={TICKETS:'Soporte técnico',CONTROL:'Control operativo',SEGURIDAD:'Seguridad del paciente',PASP:'Seguimiento postoperatorio',CUIDADOS:'Seguimiento postoperatorio',PROGRAMACION:'Programación',CASOS:'Base de pacientes',CANASTAS:'Canastas',OPERACION:'Operación',PROFILAXIS:'Profilaxis',COORDINACION:'Coordinación e informes',DESCARGAS:'Coordinación e informes',INDICADORES:'Coordinación e informes',REINTERVENCIONES:'Seguridad del paciente'};
+ return families[key.split('_')[0]]||'Otras funciones';
+}
 function renderRolePermissions(catalog,selected,locked){
-  const selectedSet=new Set(selected||[]);
-  $("rolePermissions").innerHTML=(catalog||[]).map(p=>{const meta=PERMISSION_LABELS[p]||[p,"Permiso funcional del sistema."];return '<label class="permission-item"><input type="checkbox" data-role-permission="'+esc(p)+'" '+(selectedSet.has(p)?'checked':'')+' '+(locked?'disabled':'')+'><span><b>'+esc(meta[0])+'</b><small>'+esc(p)+' · '+esc(meta[1])+'</small></span></label>'}).join("");
+ const root=$('rolePermissions'),search=$('qxPermissionSearch'),reset=$('qxPermissionReset'),clear=$('qxPermissionClear');
+ const original=new Set(selected||[]),technical=qxTechnicalRole($('roleEditingId').value);
+ const groups=new Map();
+ for(const code of new Set(catalog||[])){
+  const group=permissionGroup(code);
+  if(!groups.has(group))groups.set(group,[]);
+  groups.get(group).push(code);
+ }
+ const sections=[...groups].sort(([a],[b])=>Number(b==='Soporte técnico'&&technical)-Number(a==='Soporte técnico'&&technical)||a.localeCompare(b,'es'));
+ root.innerHTML=sections.map(([group,keys])=>'<section class="qx-permission-section"><div><label><input type="checkbox" data-qx-group-check> '+esc(group)+'</label><small></small></div><details'+(technical&&group==='Soporte técnico'?' open':'')+'><summary>Ver acciones</summary><div class="permissions-grid">'+keys.map(p=>{
+  const meta=PERMISSION_LABELS[p]||[p.replaceAll('_',' '),'Permiso funcional del sistema.'];
+  const unavailable=p==='TICKETS_GESTIONAR'&&!technical&&!locked;
+  return '<label class="permission-item"><input type="checkbox" data-role-permission="'+esc(p)+'" '+(original.has(p)?'checked ':'')+(locked||unavailable?'disabled':'')+'><span><b>'+esc(meta[0])+'</b><small>'+esc(meta[1])+'</small></span></label>';
+ }).join('')+'</div></details></section>').join('');
+ search.value='';reset.hidden=clear.hidden=locked;
+ const families=[...root.children].map((box,i)=>{
+  const all=box.querySelector('[data-qx-group-check]'),items=[...box.querySelectorAll('[data-role-permission]')];
+  const rows=items.map(c=>({c,label:c.closest('label'),words:norm(sections[i][0]+' '+c.dataset.rolePermission+' '+c.closest('label').textContent)}));
+  all.onchange=()=>{for(const c of items)if(!c.disabled)c.checked=all.checked;refresh()};
+  return {box,all,items,rows,fold:box.querySelector('details'),count:box.querySelector('small')};
+ });
+ function refresh(){
+  const words=norm(search.value).split(' ');let total=0,changes=0,matches=0;
+  for(const {box,all,items,rows,fold,count} of families){
+   let visible=0,selected=0;
+   for(const row of rows){
+    row.label.hidden=!words.every(term=>row.words.includes(term));
+    if(!row.label.hidden)visible++;
+    if(row.c.checked)selected++;
+    if(original.has(row.c.dataset.rolePermission)!==row.c.checked)changes++;
+   }
+   const editable=items.filter(c=>!c.disabled),enabled=editable.filter(c=>c.checked).length;
+   all.checked=locked||enabled>0&&enabled===editable.length;
+   all.indeterminate=enabled>0&&enabled<editable.length;
+   all.disabled=locked||!editable.length||visible!==items.length;
+   count.textContent=selected+' de '+items.length;
+   box.hidden=!visible;if(words[0]&&visible)fold.open=true;
+   total+=selected;matches+=visible;
+  }
+  $('qxPermissionStatus').textContent=(matches?'':'Sin coincidencias · ')+(locked?'Acceso total protegido':total+' permisos seleccionados'+(changes?' · '+changes+' cambios sin guardar':''));
+ }
+ function setValues(values){
+  if(locked)return;
+  for(const {items} of families)for(const input of items)if(!input.disabled)input.checked=values.has(input.dataset.rolePermission);
+  search.value='';refresh();
+ }
+ search.oninput=refresh;root.onchange=refresh;reset.onclick=()=>setValues(original);clear.onclick=()=>setValues(new Set());refresh();
 }
 async function loadRolesAdmin(){
   const block=$("rolesAdminBlock");if(!block)return;
   const superAdmin=String(state.session?.role||"").toUpperCase()==="SUPERADMIN";block.classList.toggle("hidden",!superAdmin);if(!superAdmin)return;
-  const d=await api("/api/roles-admin");state.rolesAdmin=d.rows||[];state.rolePermissionCatalog=d.catalog||[];
-  $("rolesBody").innerHTML=state.rolesAdmin.map(r=>'<tr><td><b>'+esc(r.id)+'</b></td><td>'+esc(r.nombre)+'</td><td>'+esc(r.descripcion||"—")+'</td><td>'+esc((r.permisos||[]).includes("*")?"Acceso total":(r.permisos||[]).length+" permisos")+'</td><td>'+esc(r.estado)+'</td><td>'+(r.sistema?"Sí":"No")+'</td><td><button class="btn soft sm" data-qx-command="'+esc(JSON.stringify(["openEditRole",r.id]))+'">Editar</button></td></tr>').join("")||'<tr><td colspan="7">Sin roles configurados.</td></tr>';
+  const token=state.sessionToken,d=await api("/api/roles-admin");
+  if(!sameActionSession(token)||!isSuperAdmin())return;
+  state.rolesAdmin=d.rows||[];state.rolePermissionCatalog=d.catalog||[];
+  renderProfileDirectory();
 }
 async function openNewRole(){
+  if(!isSuperAdmin())return;
+  $("roleName").disabled=$("roleDescription").disabled=$("saveRoleBtn").hidden=false;
   if(!state.rolePermissionCatalog?.length)await loadRolesAdmin();
   $("qxPresetFlow").hidden=false;$("roleEditingId").value="";$("roleModalTitle").textContent="Nuevo perfil de permisos";$("roleId").disabled=false;$("roleId").value="";$("roleName").value="";$("roleDescription").value="";$("roleState").value="ACTIVO";$("roleState").disabled=false;renderRolePermissions(state.rolePermissionCatalog,[],false);$("roleProtectionNote").textContent="Seleccione únicamente los permisos necesarios para las funciones de este rol.";openModal("roleModal");
 }
 async function openEditRole(id){
+  if(!isSuperAdmin())return;
   if(!state.rolePermissionCatalog?.length)await loadRolesAdmin();
   const r=(state.rolesAdmin||[]).find(x=>x.id===id);if(!r)return;
-  const locked=id==="SUPERADMIN";$("qxPresetFlow").hidden=true;$("roleEditingId").value=id;$("roleModalTitle").textContent="Editar perfil · "+id;$("roleId").value=id;$("roleId").disabled=true;$("roleName").value=r.nombre||"";$("roleDescription").value=r.descripcion||"";$("roleState").value=r.estado||"ACTIVO";$("roleState").disabled=locked;renderRolePermissions(state.rolePermissionCatalog,locked?state.rolePermissionCatalog:r.permisos,locked);$("roleProtectionNote").textContent=locked?"SUPERADMIN está protegido: permanece ACTIVO y conserva acceso total (*).":"Los cambios se aplicarán a los usuarios que tengan este rol y quedarán auditados.";openModal("roleModal");
+  const locked=id==="SUPERADMIN";
+  $("roleName").disabled=$("roleDescription").disabled=$("saveRoleBtn").hidden=locked;
+  $("qxPresetFlow").hidden=true;$("roleEditingId").value=id;$("roleModalTitle").textContent=(locked?'Perfil protegido · ':'Editar perfil · ')+qxProfileName(id,r.nombre);$("roleId").value=id;$("roleId").disabled=true;$("roleName").value=r.nombre||"";$("roleDescription").value=r.descripcion||"";$("roleState").value=r.estado||"ACTIVO";$("roleState").disabled=locked;renderRolePermissions(state.rolePermissionCatalog,locked?state.rolePermissionCatalog:r.permisos,locked);$("roleProtectionNote").textContent=locked?"El superadministrador permanece activo y conserva la administración de la plataforma.":"Los cambios se aplicarán a los usuarios que tengan este rol y quedarán auditados.";openModal("roleModal");
 }
 $("qxPresetFlow").addEventListener("click",()=>{
   if($("roleEditingId").value||!isSuperAdmin())return;
@@ -3506,6 +3662,7 @@ $("qxPresetFlow").addEventListener("click",()=>{
   renderRolePermissions(state.rolePermissionCatalog,["OPERACION_FLUJO","PASP_LLAMADAS_REGISTRAR"],false);
 });
 async function saveRole(){
+  if(!isSuperAdmin()||$('roleEditingId').value==='SUPERADMIN')return;
   const editing=$("roleEditingId").value,id=(editing||$("roleId").value).trim().toUpperCase(),permisos=[...document.querySelectorAll("[data-role-permission]:checked")].map(x=>x.dataset.rolePermission);
   const payload={id,nombre:$("roleName").value,descripcion:$("roleDescription").value,estado:$("roleState").value,permisos};
   try{if(editing)await api("/api/roles/update",{method:"POST",body:JSON.stringify(payload)});else await api("/api/roles",{method:"POST",body:JSON.stringify(payload)});closeModal("roleModal");await loadRolesAdmin();const rr=await api("/api/roles");state.roles=rr.rows||[];}catch(e){appAlert(e,"error")}
@@ -3598,13 +3755,13 @@ function updateAdminUi(){applyAccessUi();reportPackages.refresh()}
 async function loadUsersAdmin(){
   if(!hasUiPermission("USUARIOS_GESTIONAR")){appAlert("No tiene permiso USUARIOS_GESTIONAR.");return;}
   const [u,r]=await Promise.all([api("/api/users"),api("/api/roles")]);state.users=u.rows||[];state.roles=r.rows||[];
-  const roleMap=Object.fromEntries(state.roles.map(r=>[r.id,r.nombre]));const body=$("usersBody");body.innerHTML=state.users.map(x=>'<tr><td><b>'+esc(x.usuario)+'</b></td><td>'+esc(x.nombre)+'</td><td>'+esc((roleMap[x.rol]||x.rol)+(roleMap[x.rol]?" ("+x.rol+")":""))+'</td><td>'+esc(x.estado)+'</td><td>'+esc(x.ultimoIngreso||"—")+'</td><td>'+(x.cambioPin?"Sí":"No")+'</td><td><button class="btn soft sm" data-qx-command="'+esc(JSON.stringify(["openEditUser",x.id]))+'">Editar</button> <button class="btn sm" data-qx-command="'+esc(JSON.stringify(["openResetPin",x.id]))+'">Restablecer contraseña</button></td></tr>').join("")||'<tr><td colspan="7">Sin usuarios</td></tr>';
+  const roleMap=Object.fromEntries(state.roles.map(r=>[r.id,qxProfileName(r.id,r.nombre)]));const body=$("usersBody");body.innerHTML=state.users.map(x=>'<tr><td><b>'+esc(x.usuario)+'</b></td><td>'+esc(x.nombre)+'</td><td>'+esc((roleMap[x.rol]||x.rol)+(roleMap[x.rol]?" ("+x.rol+")":""))+'</td><td>'+esc(x.estado)+'</td><td>'+esc(x.ultimoIngreso||"—")+'</td><td>'+(x.cambioPin?"Sí":"No")+'</td><td><button class="btn soft sm" data-qx-command="'+esc(JSON.stringify(["openEditUser",x.id]))+'">Editar</button> <button class="btn sm" data-qx-command="'+esc(JSON.stringify(["openResetPin",x.id]))+'">Restablecer contraseña</button></td></tr>').join("")||'<tr><td colspan="7">Sin usuarios</td></tr>';
 }
-function fillRoleSelect(sel,value){sel.innerHTML=state.roles.map(r=>'<option value="'+esc(r.id)+'">'+esc(roleOptionLabel(r))+'</option>').join("");if(value)sel.value=value}
+
 async function openNewUser(){++qxUserEditTicket;if(!state.roles.length)await loadUsersAdmin();QxSites.grants();$("uId").value="";$("userModalTitle").textContent="Nuevo usuario";$("uUsername").disabled=false;$("uUsername").value="";$("uName").value="";$("uJob").value="";$("uForceChange").closest(".field").classList.remove("hidden");fillRoleSelect($("uRole"),"");$("uState").value="ACTIVO";$("uPin").value="";$("uPin").closest(".field").classList.remove("hidden");$("uForceChange").checked=true;window.QxUserProfileFields?.open(null);window.QxFirstAccess?.configureAdmin(true);window.QxGeoPersonnel?.open(true);openModal("userModal")}
 let qxUserEditTicket=0;
 async function openEditUser(id){window.QxGeoPersonnel?.open(false);const ticket=++qxUserEditTicket;window.QxFirstAccess?.configureAdmin(false);const u=state.users.find(x=>x.id===id);if(!u)return;if(!state.roles.length)await loadUsersAdmin();let identity;try{identity=await api("/api/users/identity",{method:"POST",body:JSON.stringify({id})});}catch(e){if(ticket===qxUserEditTicket)appAlert(e,"error");return;}if(ticket!==qxUserEditTicket)return;QxSites.grants(u.sites);$("uId").value=id;$("userModalTitle").textContent="Editar usuario";$("uUsername").disabled=true;$("uUsername").value=u.usuario;$("uName").value=u.nombre;$("uJob").value=u.cargo||"";$("uForceChange").closest(".field").classList.add("hidden");fillRoleSelect($("uRole"),u.rol);$("uState").value=u.estado||"ACTIVO";$("uPin").value="";$("uPin").closest(".field").classList.add("hidden");$("uForceChange").checked=Boolean(u.cambioPin);window.QxUserProfileFields?.open(u,identity);openModal("userModal")}
-async function saveUser(){const id=$("uId").value,button=$("saveUserBtn");if(button.disabled)return;button.disabled=true;try{const profileFields=await window.QxUserProfileFields?.values();if(id){await api("/api/users/update",{method:"POST",body:JSON.stringify({id,sites:QxSites.selectedGrants(),nombre:$("uName").value,cargo:$("uJob").value,...profileFields,rol:$("uRole").value,estado:$("uState").value})});}else{const result=await api("/api/users",{method:"POST",body:JSON.stringify({usuario:$("uUsername").value,sites:QxSites.selectedGrants(),nombre:$("uName").value,cargo:$("uJob").value,...profileFields,rol:$("uRole").value,pin:$("uPin").value,forceChange:$("uForceChange").checked,...window.QxFirstAccess?.adminFields()})});if(result.firstAccess)window.QxFirstAccess?.showReceipt(result);}window.QxUserProfileFields?.clear();closeModal("userModal");await loadUsersAdmin()}catch(e){appAlert(e,"error")}finally{$("saveUserBtn").disabled=false;}}
+async function saveUser(){if(!$("uRole").value){$("uRole").reportValidity();return}const id=$("uId").value,button=$("saveUserBtn");if(button.disabled)return;button.disabled=true;try{const profileFields=await window.QxUserProfileFields?.values();if(id){await api("/api/users/update",{method:"POST",body:JSON.stringify({id,sites:QxSites.selectedGrants(),nombre:$("uName").value,cargo:$("uJob").value,...profileFields,rol:$("uRole").value,estado:$("uState").value})});}else{const result=await api("/api/users",{method:"POST",body:JSON.stringify({usuario:$("uUsername").value,sites:QxSites.selectedGrants(),nombre:$("uName").value,cargo:$("uJob").value,...profileFields,rol:$("uRole").value,pin:$("uPin").value,forceChange:$("uForceChange").checked,...window.QxFirstAccess?.adminFields()})});if(result.firstAccess)window.QxFirstAccess?.showReceipt(result);}window.QxUserProfileFields?.clear();closeModal("userModal");await loadUsersAdmin()}catch(e){appAlert(e,"error")}finally{$("saveUserBtn").disabled=false;}}
 function openResetPin(id){const u=state.users.find(x=>x.id===id);if(!u)return;$("rpUserId").value=id;$("rpUserName").value=u.usuario+" · "+u.nombre;$("rpPin").value="";$("rpForce").checked=true;window.QxFirstAccess?.configureReset(u);openModal("resetPinModal")}
 async function saveResetPin(){const button=$("saveResetPinBtn");if(button.disabled)return;button.disabled=true;try{const result=await api("/api/users/reset-pin",{method:"POST",body:JSON.stringify({id:$("rpUserId").value,pin:$("rpPin").value,forceChange:$("rpForce").checked,...window.QxFirstAccess?.resetFields()})});closeModal("resetPinModal");if(result.firstAccess)window.QxFirstAccess?.showReceipt(result);else appAlert("Contraseña actualizada.");await loadUsersAdmin()}catch(e){appAlert(e,"error")}finally{button.disabled=false}}
 
@@ -3687,6 +3844,8 @@ function returnToLogin(message){resetQxErrorGuide();setQxPinError("lp","le");set
   $('qxHistory')?.close();
   for(const id of ['fPatologicos','fQuirurgicos'])$(id).value=$(id).defaultValue='';
   state.patients=[];state.users=[];state.trackingRows=[];
+  state.roles=[];state.rolesAdmin=[];state.rolePermissionCatalog=[];
+  $("rolesBody").replaceChildren();$("qxProfileSearch").value="";$("rolePermissions").replaceChildren();$("uRole").replaceChildren();describeUserProfile();
   $("trackingSearch").value="";$("trackingSearchCount").textContent="";
   state.patientFiles=[];resetPatientAttachmentNames();state.editPatientId=null;
   document.querySelectorAll(".modal.show").forEach(el=>el.classList.remove("show"));
@@ -3703,7 +3862,9 @@ function returnToLogin(message){resetQxErrorGuide();setQxPinError("lp","le");set
 async function enterSession(session){
   clearSessionRenewal();state.session=session;
   $("sn").textContent=session.name||session.user;
-  $("sr").textContent=session.role||"";
+  $("sr").textContent=qxProfileName(session.role||"");
+  const department=qxTechnicalRole(session.role)?qxDepartments[session.role]:'';
+  $("qxInboxName").textContent=department?'Bandeja de '+department:'Bandeja técnica';
   $("le").textContent="";$("lp").value="";
   updateAdminUi();$("login").classList.add("hidden");
   if(session.mustChangePin){
@@ -3715,6 +3876,7 @@ async function enterSession(session){
   try{await window.QxSites.load(session)}catch(e){showAppStatus(e.message);return}
   if(state.session!==session)return;
   const visible=[...document.querySelectorAll(".nav button[data-view]:not(.hidden)")];
+  if(canOpenTechnicalInbox())visible.sort((a,b)=>Number(b.dataset.view==='technicalinbox')-Number(a.dataset.view==='technicalinbox'));
   const first=visible.find(b=>b.dataset.view===QxSites.savedView())||visible[0];
   if(!first){showAppStatus("No hay módulos disponibles para este perfil.");return}
   await showView(first.dataset.view);
@@ -4159,7 +4321,7 @@ QxSpecialistAvailability.mount({api,esc,alert:appAlert,refreshGrid:()=>QxProgram
   '#qxDocsList table','#qxBatchDialog table','#qxBasketPharmacy table'
  ].join(',');
  const bodies=new Set(['qxGestRows','programGridBody','qxSpecMine','qxSpecProgramRows','qxSpecInbox',
-  'trackingBody','usersBody','rolesBody','companionMessagesConfigBody','reintBody','pendingBody','recoveryBody']);
+  'trackingBody','usersBody','companionMessagesConfigBody','reintBody','pendingBody','recoveryBody']);
  function labelRows(table){
   const body=table.tBodies[0],head=table.tHead;
   if(!body||!head||head.rows.length!==1||table.tBodies.length!==1||table.tFoot)return;
