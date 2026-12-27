@@ -1,3 +1,4 @@
+import {ownerDashboard} from './owner-dashboard.ts';
 import {checkVault,encodeCase,encodeFile} from './record-vault.ts';
 import {getErrorGuide} from './error-guide.ts';
 import {caseClinicalFields,clinicalAge,clinicalFields,stripClinicalFields} from './patient-clinical.ts';
@@ -913,7 +914,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   return json({error:'Origen no autorizado.'},403);
  if(url.pathname==='/api/programming/identity-public'&&req.method==='GET')return json({identity:normalizeProgrammingIdentity(await readSystemConfig('IDENTIDAD PROGRAMACION',identityDefaults))||identityDefaults});if(url.pathname==="/health"){await sql.unsafe('select 1');const count=await sql.unsafe('select count(*)::int as n from qx_pasp_care_catalog');return json(Bun.env.RAILWAY_ENVIRONMENT_ID||DATA_MODE==='PRODUCTION'?{ok:true}:{ok:true,version:'6.0.0-standalone',dataMode:DATA_MODE,schema:DB_SCHEMA,push:false,educationalCards:count[0].n});}if(url.pathname==="/")return html(PAGE);
  if(url.pathname==='/error-notices.js'&&req.method==='GET')return textResponse(await Bun.file(new URL('./public/error-notices.js',import.meta.url)).text(),'application/javascript; charset=utf-8');
- if(['/nursing-notes.js','/nursing-notes.css','/surgical-baskets.js','/basket-expense-pdf.js','/geo-personnel-import.js','/patient-safety.js','/patient-safety-program.js','/operational-controls.js','/operational-controls.css','/operational-controls-pdf.js','/technical-tickets.js','/technical-tickets.css','/administrative-cases.js','/demo-seed.js','/pdf-template-editor.js','/admin-railway.js','/admin-railway.css','/cancellation-module.js','/analytics-tabs.js','/document-management.js','/prophylaxis-import.js','/cups-catalog.js','/cups-catalog.css','/operational-search.js','/user-profile-fields.js','/first-access.js','/account-security.js','/pdf-identity.js','/pasp-pdf-template.js','/pasp-pdf.js','/approved-formats.js','/approved-formats.css','/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/report-packages.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
+ if(['/owner-dashboard.js','/owner-dashboard.css','/nursing-notes.js','/nursing-notes.css','/surgical-baskets.js','/basket-expense-pdf.js','/geo-personnel-import.js','/patient-safety.js','/patient-safety-program.js','/operational-controls.js','/operational-controls.css','/operational-controls-pdf.js','/technical-tickets.js','/technical-tickets.css','/administrative-cases.js','/demo-seed.js','/pdf-template-editor.js','/admin-railway.js','/admin-railway.css','/cancellation-module.js','/analytics-tabs.js','/document-management.js','/prophylaxis-import.js','/cups-catalog.js','/cups-catalog.css','/operational-search.js','/user-profile-fields.js','/first-access.js','/account-security.js','/pdf-identity.js','/pasp-pdf-template.js','/pasp-pdf.js','/approved-formats.js','/approved-formats.css','/sites.js','/sites.css','/specialist-availability.js','/specialist-availability.css','/postop.js','/postop.css','/settings.js','/report-packages.js','/programming-workspace.js','/programming-chrome.js','/programming-chrome.css','/programming-materials.js','/pharmacy.js','/logistics-signature.js','/logistics-batches.js','/programming-indicators.js','/programming-print.js','/programming-template.js','/order-reader.js'].includes(url.pathname))return textResponse(await Bun.file('./public'+url.pathname).text(),url.pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8');
  if(url.pathname==='/api/care-guides-public'&&req.method==='GET'){const catalog=await sql.unsafe('select payload from qx_pasp_care_catalog'),dictionary=await sql.unsafe('select payload from qx_pasp_dictionary');return json(searchCare(catalog.map(r=>r.payload),dictionary.map(r=>r.payload),Object.fromEntries(url.searchParams),true));}
  if(url.pathname==='/api/application-settings/public'){const response=await handleApplicationSettings(req,url,{sql,session:null,json});if(response)return response;}
  if(url.pathname.startsWith("/vendor/")&&(req.method==="GET"||req.method==="HEAD"))return await serveReaderAsset(url.pathname,withSecurity);
@@ -1000,6 +1001,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    const x=login.account;
    const p={issued:Date.now(),uid:x["ID USUARIO"],user:x["USUARIO"],name:x["NOMBRE"],role:x["ROL"],ver:String(x["VERSIÓN SESIÓN"]||"1"),exp:Math.min(Date.now()+SESSION_TTL,x[TEMPORARY_PIN_EXPIRES_FIELD]||Infinity)};
    const t=sign(p),permissions=await getRolePermissions(p.role);
+   await audit(p,'INICIO DE SESIÓN','ACCESO','','');
    return json({ok:true,user:p.user,name:p.name,role:p.role,permissions,mustChangePin:norm(x["CAMBIO PIN REQUERIDO"])==="SI",token:sha(t)},200,{"set-cookie":"qx_session="+encodeURIComponent(t)+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+Math.max(0,Math.floor((p.exp-Date.now())/1000))});
  }
  if(url.pathname==='/api/account/recovery-request'||url.pathname==='/api/account/recovery-reset'){
@@ -1037,6 +1039,13 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   if(!maxAge)return json({error:'Vuelve a iniciar sesión.'},401);
   const renewed=sign({issued:s.issued,uid:s.uid,user:account.payload['USUARIO']||s.user,name:account.payload['NOMBRE']||s.name,role:s.role,ver:String(s.ver||'1'),exp:expiresAt});
   return json({ok:true,renewed:true,expiresAt},200,{'set-cookie':'qx_session='+encodeURIComponent(renewed)+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+maxAge});
+ }
+ if(url.pathname.startsWith('/api/admin/owner/')){
+  if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
+  return await ownerDashboard(req,url,{
+   s,db:institutionDb,root:DB_SCHEMA,json,mode:DATA_MODE,readConfig:readSystemConfig,
+   identity:async()=>normalizeProgrammingIdentity(await readSystemConfig('IDENTIDAD PROGRAMACION',identityDefaults))||identityDefaults
+  });
  }
  if(url.pathname==='/api/admin/railway-access'){
   if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
