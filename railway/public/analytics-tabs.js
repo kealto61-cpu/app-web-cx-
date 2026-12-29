@@ -1,5 +1,8 @@
 (()=>{
  'use strict';
+  const institutional=globalThis.document?.documentElement?.dataset?.paspOrigin==='INSTITUCIONAL';
+  const paspOrigin=institutional?'INSTITUCIONAL':'SIMULADO';
+
  const $=id=>document.getElementById(id),el=(tag,text)=>{const x=document.createElement(tag);if(text!=null)x.textContent=text;return x};
  const can=permission=>hasUiPermission(permission);
  const session=()=>state.sessionToken;
@@ -216,10 +219,10 @@ function periodSeries(month,daily,last){
     ring:['rate','Tickets gestionados'],note:'Estado actual de los tickets creados en cada mes.',
     model:({rows})=>{const sum=(key,status)=>rows.reduce((s,r)=>s+(status&&r.status!==status?0:r[key]),0),total=sum('n'),done=sum('n','GESTIONADO');
      return {total,ABIERTO:sum('n','ABIERTO'),EN_GESTION:sum('n','EN_GESTION'),GESTIONADO:done,rate:periodRatio(done,total),referred:sum('referred'),awaiting:sum('awaiting_purchase')}}},
-   {tab:'pasp',name:'PASP · Simulado',load:(m,signal)=>api('/api/pasp/indicators?from='+range(m).from+'&to='+range(m).to,{signal}),
+   {tab:'pasp',name:institutional?'PASP':'PASP · Simulado',load:(m,signal)=>api('/api/pasp/indicators?from='+range(m).from+'&to='+range(m).to,{signal}),
     metrics:[['episodes','Episodios'],['attempts','Intentos'],['effectiveContacts','Contactos efectivos'],['first','Cobertura de primera llamada','%'],['second','Cobertura de segunda llamada','%'],['attendance','Asistencia a cita','%']],
-    ring:['first','Cobertura de primera llamada'],moreRings:[['second','Cobertura de segunda llamada']],note:'Simulación por fecha de cirugía. No corresponde a pacientes reales.',
-    model:data=>{if(data?.sourceKind!=='SIMULADO')return {note:'Solo disponible en modo simulado.'};
+    ring:['first','Cobertura de primera llamada'],moreRings:[['second','Cobertura de segunda llamada']],note:institutional?'Cohorte por fecha de cirugía.':'Simulación por fecha de cirugía. No corresponde a pacientes reales.',
+    model:data=>{if(data?.sourceKind!==paspOrigin)return {note:'El origen del informe no coincide con la instalación.'};
      const value=id=>{const r=data.metrics?.find(r=>r.id===id&&r.unit==='%');return r?.value==null||r.value===''?null:Number(r.value)};
      return {...data.totals,first:value('first_call_coverage'),second:value('second_call_coverage'),attendance:value('appointment_attendance')}}}
   ];

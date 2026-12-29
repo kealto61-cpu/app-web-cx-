@@ -1,15 +1,18 @@
 /* Three independent spreadsheet consolidations. Individual exports remain unchanged. */
 (() => {
   "use strict";
+  const institutional=globalThis.document?.documentElement?.dataset?.paspOrigin==='INSTITUCIONAL';
+  const paspOrigin=institutional?'INSTITUCIONAL':'SIMULADO';
+
   const packs={
     kpi:{label:"KPI completo",file:"KPI_completo",type:"KPI_COMPLETO"},
     mci:{label:"MCI completo",file:"MCI_completo",type:"MCI_COMPLETO"},
-    pasp:{label:"Seguimiento postoperatorio completo",file:"PASP_consolidado_SIMULADO"}
+    pasp:{label:"Seguimiento postoperatorio completo",file:"PASP_consolidado_"+paspOrigin}
   };
   const section=(title,headers,rows)=>({title,headers,rows});
   const rowValues=(row,keys)=>keys.map(key=>row?.[key]);
   function paspSections(data,range){
-    if(data?.sourceKind!=="SIMULADO")throw Error("El consolidado PASP solo admite datos simulados.");
+    if(data?.sourceKind!==paspOrigin)throw Error("El consolidado PASP corresponde a otro entorno.");
     if(data.filters?.from!==range.from||data.filters?.to!==range.to)throw Error("El periodo de PASP no coincide con la selección.");
     const v=data.totals||{},p=data.productivity?.totals||{},metrics=Array.isArray(data.metrics)?data.metrics:[];
     const labels={
@@ -18,7 +21,7 @@
     };
     const result=[
       section("Periodo",["Periodo","Desde (incluido)","Hasta (incluido)","Modo","Alcance"],
-        [[range.period,range.from,range.to,"SIMULADO","Consolidado agregado; no contiene fichas ni identificación personal."]]),
+        [[range.period,range.from,range.to,paspOrigin,"Consolidado agregado; no contiene fichas ni identificación personal."]]),
       section("Resumen de la cohorte",["Indicador","Resultado","Base de fecha"],Object.entries(labels).map(([key,label])=>[label,v[key],"Fecha de cirugía"]))
     ];
     const metricHeaders=["Indicador","Resultado","Unidad","Numerador","Denominador","Meta","Fórmula","Definición","Frecuencia"];

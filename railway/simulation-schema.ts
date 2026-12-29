@@ -11,3 +11,6 @@ if(production&&(!/^[a-z_][a-z0-9_]{0,62}$/.test(live)||live==='qx_simulation'||l
 }
 export const simulationSchema=production?live:(explicit||'qx_simulation');
 export const simulationSql=(sql:string)=>simulationSchema==='qx_simulation'?sql:sql.replace(/\bqx_simulation\b/g,simulationSchema);
+
+// The database origin is fixed at process start, never selected by a client.
+export const paspOrigin=production?'INSTITUCIONAL':'SIMULADO';

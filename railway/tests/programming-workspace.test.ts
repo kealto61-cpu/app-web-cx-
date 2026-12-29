@@ -170,3 +170,20 @@ test('Enviar a Base pide motivo solo si el caso figura en la última revisión p
  expect((await req('pending',{...published,reason:'Reprogramación ficticia'})).status).toBe(200);
  expect((await req('publication?date='+day)).value.publication.rows.map((x:any)=>x.id)).toEqual([published.id]);
 });
+
+test('Afiliación cifrada en ficha, rango condicional y consulta por documento',async()=>{
+ const document='EPS-FICT',patient={document,name:'Paciente QA',phone:'',sex:''};
+ const a={eps:'Entidad ficticia',regimen:'Subsidiado',sisben:'D21',copago:'Sí',rango:'A',version:0};
+ expect((await req('patient',{...patient,affiliation:a},reader)).status).toBe(403);
+ for(const invalid of [{copago:'No'},{sisben:'B8'},{rango:''},{regimen:'xxx'}]){
+  expect((await req('patient',{...patient,affiliation:{...a,...invalid}})).status).toBe(400);
+ }
+ const save=await req('patient',{...patient,affiliation:a});
+ expect(save.value.patient.affiliation).toEqual({...a,version:1});
+ const raw=await sql.unsafe('select affiliation from qx_program_patient where document=$1',[document]);
+ expect(raw[0].affiliation).not.toContain(a.eps);
+ await req('patient',patient);
+ expect((await req('patient?document='+document)).value.patient.affiliation).toEqual({...a,version:1});
+ const ex={...a,copago:'Exento',rango:'',version:1};
+ expect((await req('patient',{...patient,affiliation:ex})).value.patient.affiliation).toEqual({...ex,version:2});
+});

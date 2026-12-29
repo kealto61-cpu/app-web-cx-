@@ -1,6 +1,9 @@
 /* Resumen de Coordinación: reutiliza los resultados agregados autorizados del servidor. */
 (() => {
   "use strict";
+  const institutional=globalThis.document?.documentElement?.dataset?.paspOrigin==='INSTITUCIONAL';
+  const paspOrigin=institutional?'INSTITUCIONAL':'SIMULADO';
+
 
   const css=`
     .qx-ind-dashboard{display:grid;gap:.65rem;margin-block:.7rem}
@@ -71,7 +74,7 @@
     return family("mci","MCI","Datos del consolidado institucional.",metrics);
   }
   function summarizePasp(response){
-    if(response?.sourceKind!=="SIMULADO")return family("pasp","Seguimiento posoperatorio (PASP)","No disponible. Este módulo solo está habilitado con datos simulados.");
+    if(response?.sourceKind!==paspOrigin)return family("pasp","Seguimiento posoperatorio (PASP)","No disponible. El origen no coincide con esta instalación.");
     const totals=response.totals||{};
     const selected=[
       count("episodes","Episodios",totals),count("attempts","Fichas / intentos",totals),count("effectiveContacts","Contactos efectivos",totals)
@@ -85,7 +88,7 @@
       const detail={key,label:rawText(item.label),value};
       (featured.has(key)?selected:details).push(detail);
     }
-    return family("pasp","Seguimiento posoperatorio (PASP)","Cohorte por fecha de cirugía. No corresponde a pacientes reales.",selected,details,"SIMULADO");
+    return family("pasp","Seguimiento posoperatorio (PASP)",institutional?"Cohorte por fecha de cirugía.":"Cohorte por fecha de cirugía. No corresponde a pacientes reales.",selected,details,paspOrigin);
   }
   function printModel(groups,month,format={}){
     const rows=[];
@@ -121,7 +124,7 @@
         measure('Contacto efectivo L1','Contactados / plazo cumplido'),measure('Contacto efectivo L2','Contactados / plazo cumplido'),
         measure('Asistencia a cita POP','Asistencias / citas vencidas aplicables'),measure('Escalamiento prioritario oportuno','Alertas oportunas / prioritarias'),
         measure('Cierre por seguimiento','Cerrados por seguimiento / elegibles'),measure('Cierre por imposibilidad de contacto','Cerrados por no contacto / elegibles')
-      ],notes:[pasp?.badge==='SIMULADO'?'PASP disponible en modo simulado. No se sustituyen indicadores por métricas de otro denominador.':'Sin fuente PASP validada para estos indicadores.','Hallazgos y acciones prioritarias PASP: ____________________________________________________________']},
+      ],notes:[pasp?.badge==='INSTITUCIONAL'?'Cohorte institucional por fecha de cirugía.':pasp?.badge==='SIMULADO'?'PASP disponible en modo simulado. No se sustituyen indicadores por métricas de otro denominador.':'Sin fuente PASP validada para estos indicadores.','Hallazgos y acciones prioritarias PASP: ____________________________________________________________']},
       {name:'03 · Seguridad del paciente y plan de mejora',rows:[
         measure('Consultas no programadas','Casos de seguimiento'),measure('Reingresos','Casos en la cohorte'),measure('Reportes de seguridad','Con registro en Seguridad del Paciente'),measure('Alertas prioritarias','Total de alertas con clasificación prioritaria')
       ],actionPlan:true,notes:['Conclusión gerencial / decisión de dirección: ______________________________________________________']}
@@ -209,7 +212,7 @@
         const [key,title,,transform]=definitions[i];
         if(r.status==="fulfilled")return transform(r.value);
         const reason=String(r.reason?.message||r.reason||"");
-        return family(key,title,key==="pasp"&&reason.includes("SIMULADOS")?"No disponible en este entorno. El PASP solo acepta datos simulados.":"No se pudo cargar. Usa Actualizar para reintentar.");
+        return family(key,title,"No se pudo cargar. Usa Actualizar para reintentar.");
       });
       currentMonth=chosen;currentUser=user;
       cards.replaceChildren(...current.map(renderCard));

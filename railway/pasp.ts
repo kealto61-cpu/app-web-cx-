@@ -1,5 +1,5 @@
 import {encodePasp} from './record-vault.ts';
-import {simulationSchema,simulationSql} from './simulation-schema.ts';
+import {simulationSchema,simulationSql,paspOrigin} from './simulation-schema.ts';
 // No patient seed, legacy migration, public-schema fallback, or external messaging.
 import { buildCallQueue, followupState } from './followup.ts';
 import { searchCare } from './care-search.ts';
@@ -7,6 +7,7 @@ import { calculateCallProductivity, callProductivityReport } from './nursing-pro
 export const PASP_PERMISSION_CATALOG = [
   'PASP_LLAMADAS_REGISTRAR', 'PASP_COORDINACION_GESTIONAR', 'PASP_SEGURIDAD_GESTIONAR', 'PASP_CONFIGURAR'
 ];
+const institutional=paspOrigin==='INSTITUCIONAL';
 const P=simulationSchema+'.qx_pasp_';
 let FORM_SCHEMA=null;
 let INDICATOR_DEFINITIONS={};
@@ -17,7 +18,7 @@ const EVENT_CLASSES=['POR_ANALIZAR','INCIDENTE_SIN_DANO','EVENTO_ADVERSO','COMPL
 const PRIORITIES=['INMEDIATA','PRIORITARIA','NO_URGENTE','ADMINISTRATIVA'];
 const CLINICAL_KEYS=['feelsWell','painControlled','painScore','fever','bleeding','discharge','rednessSwelling','badOdor','oralTolerance','urinaryElimination','bowelElimination','medicationsTaken','dischargeUnderstood','questions','dyspnea','chestPain','consciousnessChange','uncontrolledBleeding','severeUncontrolledPain','unableToUrinate','neurovascularChange','alteredConsciousness','urinaryRetention','progressiveLimbDeficit','catheterDrainageFailure','woundDeepOpening','persistentVomiting','liquidTolerance','clinicalDeterioration','abdominalDistension','unilateralLegSwelling'];
 const PASP_PROTOCOL='POSTOPERATIVE_24H_DAY5';
-const DEFAULT_CONFIG={sourceKind:'SIMULADO',maxContactAttempts:null,responseTimesMinutes:{},escalationDirectory:[],appointmentExemptProcedures:[],simulationNotice:'Datos SIMULADOS. No corresponde a pacientes reales.',scheduling:{defaultMode:'SHEET_COMPATIBILITY'}};
+const DEFAULT_CONFIG={sourceKind:paspOrigin,maxContactAttempts:null,responseTimesMinutes:{},escalationDirectory:[],appointmentExemptProcedures:[],simulationNotice:institutional?'':'Datos SIMULADOS. No corresponde a pacientes reales.',scheduling:{defaultMode:'SHEET_COMPATIBILITY'}};
 class PaspError extends Error { constructor(message,status=400){super(message);this.status=status;} }
 function fail(message,status=400){throw new PaspError(message,status);}
 function object(x){if(typeof x==='string'){try{x=JSON.parse(x);}catch{return {};}}return x&&typeof x==='object'&&!Array.isArray(x)?x:{};}
@@ -27,7 +28,9 @@ function id(){return globalThis.crypto.randomUUID();}
 function now(){return new Date().toISOString();}
 function bogota(){const parts=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());return {date:parts.slice(0,10),time:parts.slice(11,16)};}
 function mode(){return String(globalThis.Bun?.env?.DATA_MODE||'').toUpperCase();}
-function simulation(){if(mode()!=='SIMULATED')fail('El módulo PASP está disponible solo con datos SIMULADOS en esta fase.',503);}
+function checkMode(){
+ if(mode()!==(institutional?'PRODUCTION':'SIMULATED'))fail('El entorno de PASP no coincide con el esquema activo.',503);
+}
 function permission(ctx,p){return Array.isArray(ctx.permissions)&&(ctx.permissions.includes('*')||ctx.permissions.includes(p));}
 function admin(ctx){return ['ADMIN','SUPERADMIN'].includes(String(ctx.session?.role||'').toUpperCase());}
 function configPermission(ctx){return String(ctx.session?.role||'').toUpperCase()==='SUPERADMIN'||permission(ctx,'PASP_CONFIGURAR');}
@@ -46,15 +49,27 @@ async function body(req){const t=await req.text();if(t.length>65536)fail('Formul
 async function readJson(path,required=false){const f=globalThis.Bun?.file(path);if(f&&await f.exists())return object(await f.json());if(required)throw new Error('Falta el archivo de esquema PASP '+path);return {};}
 function seedRows(data,dict=false){const rows=Array.isArray(data.rows)?data.rows:Array.isArray(data.guides)?data.guides:Array.isArray(data.dictionary)?data.dictionary:[];const headers=data.headers||data.dictionaryHeaders||[];return rows.map((row,i)=>Array.isArray(row)?Object.fromEntries(headers.map((h,j)=>[h,row[j]??''])):object(row)).map((p,i)=>({id:txt(p.id||p['ID FICHA']||(dict?'DICT_'+norm(p.concept||p.CONCEPTO).replace(/ /g,'_'):'CARE_'+(i+1)),140),payload:p})).filter(x=>x.id);}
 export async function initPasp(sql){
-  simulation();
+  checkMode();
   const migration=await globalThis.Bun.file('./pasp-migration.sql').text();
-  await sql.unsafe(simulationSql(migration));
+  // Bootstrap only the installation schema. Never relabel existing episodes.
+  const ddl=simulationSql(migration).replaceAll("'SIMULADO'", "'"+paspOrigin+"'");
+  await sql.unsafe(ddl);
+  const [meta]=await sql.unsafe(`select pg_get_expr(d.adbin,d.adrelid) as origin
+    from pg_attrdef d join pg_attribute a on a.attrelid=d.adrelid and a.attnum=d.adnum
+    where d.adrelid='${P}episodes'::regclass and a.attname='source_kind'`);
+  if(!meta?.origin?.startsWith("'"+paspOrigin+"'"))throw Error('Origen PASP incompatible con el esquema. No se migraron episodios.');
   FORM_SCHEMA=await readJson('./data/pasp-schema.json',true);
   INDICATOR_DEFINITIONS=await readJson('./data/pasp-indicators.json');
+  if(institutional){
+    FORM_SCHEMA.sourceKind=INDICATOR_DEFINITIONS.sourceKind=paspOrigin;
+    FORM_SCHEMA.audit={...FORM_SCHEMA.audit,simulationOnly:false};
+    INDICATOR_DEFINITIONS.implementationNotes=(INDICATOR_DEFINITIONS.implementationNotes||[]).filter(n=>!/datos simulados/i.test(n));
+  }
   if(!Array.isArray(FORM_SCHEMA.headers)||FORM_SCHEMA.headers.length!==70)throw new Error('El esquema PASP debe conservar exactamente 70 encabezados.');
   await sql.unsafe(`insert into ${P}config(id,payload) values('SCHEMA',$1::jsonb) on conflict(id) do nothing`,[JSON.stringify(FORM_SCHEMA)]);
   const cfg=Object.assign({},DEFAULT_CONFIG,{scheduling:{...(FORM_SCHEMA.scheduling||DEFAULT_CONFIG.scheduling),defaultMode:PASP_PROTOCOL}});
   await sql.unsafe(`insert into ${P}config(id,payload) values('SETTINGS',$1::jsonb) on conflict(id) do nothing`,[JSON.stringify(cfg)]);
+  if(institutional)return; // Only locally approved care materials in production.
   const care=await readJson('./data/care-catalog.json'),dictionary=await readJson('./data/care-dictionary.json');
   for(const x of seedRows(care))await sql.unsafe(`insert into ${P}care_catalog(id,payload) values($1,$2::jsonb) on conflict(id) do nothing`,[x.id,JSON.stringify(x.payload)]);
   for(const x of seedRows(dictionary,true))await sql.unsafe(`insert into ${P}dictionary(id,payload) values($1,$2::jsonb) on conflict(id) do nothing`,[x.id,JSON.stringify(x.payload)]);
@@ -87,8 +102,8 @@ function firstPlan(episode,config,s){
  return {scheduledDate:scheduledAt.slice(0,10),scheduledTime:scheduledAt.slice(11,16)};
 }
 function secondScheduled(episode,config,s){if(episode.schedulingPolicy===PASP_PROTOCOL)return episode.call1?.realDate?datePlusDays(episode.surgeryEndDate||episode.surgeryDate,approvedFollowupOffsets(episode.followupOffsets).secondDay):'';const r=schedulingConfig(config,s),base=r.second.base==='firstCall.scheduledDate'?episode.call1?.scheduledDate:episode.call1?.realDate;return scheduled(base,'second',config,s);}
-async function history(tx,ctx,episodeId,escalationId,action,details={}){const a=actor(ctx),entry=Object.assign({id:id(),episodeId:episodeId||'',escalationId:escalationId||'',action,actor:a.user,actorName:a.name,actorRole:a.role,timestamp:now(),sourceKind:'SIMULADO'},details);await tx.unsafe(`insert into ${P}history(id,episode_id,escalation_id,payload) values($1,$2,$3,$4::jsonb)`,[entry.id,episodeId||null,escalationId||null,encodePasp(entry)]);await tx.unsafe(`insert into ${simulationSchema}.qx_event_outbox(entity_type,entity_id,action,payload) values('PASP',$1,$2,$3::jsonb)`,[episodeId||escalationId||'',action,JSON.stringify({episodeId:episodeId||'',escalationId:escalationId||'',version:details.version||null,sourceKind:'SIMULADO'})]);return entry;}
-async function lockEpisode(tx,episodeId){const rows=await tx.unsafe(`select id,version,payload from ${P}episodes where id=$1 for update`,[episodeId]);if(!rows.length)fail('Episodio PASP no encontrado.',404);if(object(rows[0].payload).sourceKind!=='SIMULADO')fail('Este módulo no puede modificar pacientes reales.',403);return rows[0];}
+async function history(tx,ctx,episodeId,escalationId,action,details={}){const a=actor(ctx),entry=Object.assign({id:id(),episodeId:episodeId||'',escalationId:escalationId||'',action,actor:a.user,actorName:a.name,actorRole:a.role,timestamp:now(),sourceKind:paspOrigin},details);await tx.unsafe(`insert into ${P}history(id,episode_id,escalation_id,payload) values($1,$2,$3,$4::jsonb)`,[entry.id,episodeId||null,escalationId||null,encodePasp(entry)]);await tx.unsafe(`insert into ${simulationSchema}.qx_event_outbox(entity_type,entity_id,action,payload) values('PASP',$1,$2,$3::jsonb)`,[episodeId||escalationId||'',action,JSON.stringify({episodeId:episodeId||'',escalationId:escalationId||'',version:details.version||null,sourceKind:paspOrigin})]);return entry;}
+async function lockEpisode(tx,episodeId){const rows=await tx.unsafe(`select id,version,payload from ${P}episodes where id=$1 for update`,[episodeId]);if(!rows.length)fail('Episodio PASP no encontrado.',404);if(object(rows[0].payload).sourceKind!==paspOrigin)fail('El origen de la ficha no corresponde a esta instalación.',403);return rows[0];}
 async function updateEpisode(tx,row,payload){const version=Number(row.version)+1;payload.version=version;payload.updatedAt=now();await tx.unsafe(`update ${P}episodes set version=$1,payload=$2::jsonb,updated_at=now() where id=$3`,[version,encodePasp(payload),row.id]);return payload;}
 function redactSafetyEscalation(ctx,item){
   if(safetyPermission(ctx))return item;
@@ -125,10 +140,13 @@ async function fullEpisode(sql,episodeId,s,ctx){
   e.matrix=matrix(e,s);
   return e;
 }
-function validateEpisode(b){if(b.sourceKind!=='SIMULADO'||b.simulationConfirmed!==true)fail('Confirme que los datos son SIMULADOS.');if(b.surgeryConfirmed!==true)fail('Confirme que la cirugía ya fue realizada.');const p={sourceKind:'SIMULADO',surgeryConfirmed:true,sourceCaseId:txt(b.sourceCaseId,140)};for(const key of ['patientName','documentNumber','phone','specialist','specialty','procedure'])p[key]=txt(b[key],key==='procedure'?500:180);if(!p.patientName||!p.documentNumber||!p.procedure)fail('Nombre, documento y procedimiento SIMULADOS son obligatorios.');p.surgeryDate=date(b.surgeryDate,'Fecha de cirugía',false);p.patientStatus=txt(b.patientStatus)||'Ambulatorio';if(!['Ambulatorio','Hospitalizado','Fallecido'].includes(p.patientStatus))fail('Estado de usuario inválido.');const a=object(b.appointment);p.appointment={date:date(a.date,'Cita POP'),time:time(a.time),sameSpecialist:txt(a.sameSpecialist)||'',status:txt(a.status)||(a.date?'Programada':'Pendiente')};if(!['Pendiente','Programada','Reprogramar cita','Asistió','No aplica','Fallecido'].includes(p.appointment.status))fail('Estado de cita inválido.');return p;}
+function validateEpisode(b){if(b.sourceKind!==paspOrigin)fail('El origen del episodio no corresponde a esta instalación.');
+ if(!institutional&&b.simulationConfirmed!==true)fail('Confirme que los datos son SIMULADOS.');
+ if(institutional&&b.simulationConfirmed===true)fail('No se admiten fichas de simulación.');
+ if(b.surgeryConfirmed!==true)fail('Confirme que la cirugía ya fue realizada.');const p={sourceKind:paspOrigin,surgeryConfirmed:true,sourceCaseId:txt(b.sourceCaseId,140)};for(const key of ['patientName','documentNumber','phone','specialist','specialty','procedure'])p[key]=txt(b[key],key==='procedure'?500:180);if(!p.patientName||!p.documentNumber||!p.procedure)fail('Nombre, documento y procedimiento son obligatorios.');p.surgeryDate=date(b.surgeryDate,'Fecha de cirugía',false);p.patientStatus=txt(b.patientStatus)||'Ambulatorio';if(!['Ambulatorio','Hospitalizado','Fallecido'].includes(p.patientStatus))fail('Estado de usuario inválido.');const a=object(b.appointment);p.appointment={date:date(a.date,'Cita POP'),time:time(a.time),sameSpecialist:txt(a.sameSpecialist)||'',status:txt(a.status)||(a.date?'Programada':'Pendiente')};if(!['Pendiente','Programada','Reprogramar cita','Asistió','No aplica','Fallecido'].includes(p.appointment.status))fail('Estado de cita inválido.');return p;}
 function initializeEpisode(episode,config,s,ctx){
   const e={...episode,id:id(),registeredAt:bogota().date,createdAt:now(),createdBy:actor(ctx).user,version:1,caseStatus:'Abierto',coordinationStatus:'Activo',coordination:{status:'Activo',spNotified:'No'},safetyAlert:'No',schedulingPolicy:config.scheduling?.defaultMode||'SHEET_COMPATIBILITY'};
-  e.paspCode='SIM-PASP-'+e.id.slice(0,8).toUpperCase();
+  e.paspCode=(institutional?'PASP-':'SIM-PASP-')+e.id.slice(0,8).toUpperCase();
   if(e.schedulingPolicy===PASP_PROTOCOL)e.followupOffsets=approvedFollowupOffsets(config.scheduling);
   e.call1=firstPlan(e,config,s);
   e.call2={scheduledDate:secondScheduled(e,config,s)};
@@ -147,7 +165,7 @@ async function insertEpisode(tx,ctx,e,action){
 }
 // Called only after scoping and authorizing the source surgical case.
 export async function syncAdministrativePaspAppointment(tx,session,caseId,appointmentDate,appointmentTime){
- if(mode()!=='SIMULATED')return true;
+ checkMode();
  const [row]=await tx.unsafe(`select id,version,payload from ${P}episodes where payload->>'sourceCaseId'=$1 for update`,[caseId]);
  if(!row)return true;
  const e=object(row.payload),previous=object(e.appointment);
@@ -158,13 +176,14 @@ export async function syncAdministrativePaspAppointment(tx,session,caseId,appoin
  return true;
 }
 export async function enrollDischargedPasp(tx,session,source){
-  if(mode()!=='SIMULATED'||source?.estado!=='ALTA'||!source.operado)return false;
+  checkMode();
+  if(source?.estado!=='ALTA'||!source.operado)return false;
   if(!source.id||!txt(source.paciente)||!txt(source.documento)||!txt(source.procedimiento)||!source.fecha)return false;
   // Incomplete legacy records must not prevent a valid operational discharge.
   // Leave them for the existing queue/manual correction path, never invent dates.
   let e;
   try{
-    e=validateEpisode({sourceKind:'SIMULADO',simulationConfirmed:true,surgeryConfirmed:true,sourceCaseId:source.id,
+    e=validateEpisode({sourceKind:paspOrigin,simulationConfirmed:!institutional,surgeryConfirmed:true,sourceCaseId:source.id,
       patientName:source.paciente,documentNumber:source.documento,phone:source.telefono,specialist:source.especialista,specialty:source.especialidad,
       procedure:source.procedimiento,surgeryDate:source.fecha,patientStatus:'Ambulatorio',
       appointment:{date:source.fechaCitaPop,time:source.horaCitaPop}});
@@ -174,12 +193,12 @@ export async function enrollDischargedPasp(tx,session,source){
   }
   const ctx={session},s=await schema(tx),cfg=(await config(tx)).config;
   const episode=initializeEpisode({...e,...actualEnd(source)},cfg,s,ctx);
-  return insertEpisode(tx,ctx,episode,'EPISODIO_SIMULADO_CREADO_AL_ALTA');
+  return insertEpisode(tx,ctx,episode,institutional?'EPISODIO_CREADO_AL_ALTA':'EPISODIO_SIMULADO_CREADO_AL_ALTA');
 }
 function validateClinical(value,connected){const c=object(value),out={};if(!connected&&Object.values(c).some(x=>x!==''&&x!==null&&x!==undefined))fail('No hubo contacto: deje la evaluación clínica sin diligenciar.');if(!connected)return out;for(const key of CLINICAL_KEYS){if(c[key]===null||c[key]===undefined||c[key]==='')continue;const v=typeof c[key]==='boolean'?(c[key]?'Sí':'No'):txt(c[key],500);if(key==='painScore'&&!/^(?:[0-9]|10|No aplica|No contesta|Hospitalizado)$/.test(v))fail('EVA debe estar entre 0 y 10 o indicar que no pudo evaluarse.');out[key]=v;}return out;}
 function urgent(c,classification){return norm(classification)==='HALLAZGO CLINICO URGENTE PRIORITARIO'||['dyspnea','chestPain','consciousnessChange','uncontrolledBleeding','severeUncontrolledPain','unableToUrinate','neurovascularChange','alteredConsciousness','urinaryRetention','progressiveLimbDeficit','catheterDrainageFailure','woundDeepOpening','clinicalDeterioration'].some(k=>norm(c[k])==='SI')||(norm(c.persistentVomiting)==='SI'&&norm(c.liquidTolerance)==='NO');}
 function safeExtra(raw){const e=object(raw),out={};for(const k of ['identityVerified','authorizationConfirmed','respondent','contactMedium','educationProvided','teachBack','safetyInstruction']){const v=e[k];if(v!==undefined)out[k]=typeof v==='boolean'?v:txt(v,3000);}const details=object(e.details);out.details=Object.fromEntries(Object.entries(details).slice(0,30).filter(([k])=>/^[A-Za-z0-9_-]{1,60}$/.test(k)).map(([k,v])=>[k,txt(v,3000)]));return out;}
-function validateCall(b,ctx,s){const c={},a=actor(ctx),stamp=bogota();c.id=id();c.episodeId=txt(b.episodeId,140);c.sourceKind='SIMULADO';c.number=b.number===undefined?null:Number(b.number);if(c.number!==null&&(!Number.isInteger(c.number)||c.number<1||c.number>1000))fail('Número de llamada inválido.');c.realDate=date(b.realDate||stamp.date,'Fecha real',false);
+function validateCall(b,ctx,s){const c={},a=actor(ctx),stamp=bogota();c.id=id();c.episodeId=txt(b.episodeId,140);c.sourceKind=paspOrigin;c.number=b.number===undefined?null:Number(b.number);if(c.number!==null&&(!Number.isInteger(c.number)||c.number<1||c.number>1000))fail('Número de llamada inválido.');c.realDate=date(b.realDate||stamp.date,'Fecha real',false);
 if(c.realDate>stamp.date)fail('La fecha real de una llamada realizada no puede estar en el futuro.');
 if(c.realDate!==stamp.date){
   const reason=txt(b.realDateReason||b.dateOverrideReason,4000);
@@ -203,7 +222,7 @@ async function createEscalation(tx,ctx,episode,call,raw){
   const policy=(await config(tx)).config,minutes=policy.responseTimesMinutes?.[priority];
   const deadline=Number.isInteger(minutes)&&minutes>=0?new Date(Date.parse(sentAt)+minutes*60000).toISOString():'';
   const p={
-    id:id(),episodeId:episode.id,callId:call?.id||null,sourceKind:'SIMULADO',version:1,area,
+    id:id(),episodeId:episode.id,callId:call?.id||null,sourceKind:paspOrigin,version:1,area,
     recipient:txt(b.recipient||call?.escalationResponsible,180),priority,status:'NUEVO',
     situation:txt(b.situation||call?.observations,10000),background:txt(b.background,4000),
     assessment:txt(b.assessment||call?.classification,4000),recommendation:txt(b.recommendation||call?.conduct,4000),
@@ -240,6 +259,7 @@ async function saveThirdPlan(ctx,episodeId,b,s){
   });
 }
 async function saveCall(ctx,b,s){
+  if(b.sourceKind!==undefined&&b.sourceKind!==paspOrigin)fail('El origen de la llamada no corresponde a esta instalación.');
   requireAccess(callsPermission(ctx));const episodeId=txt(b.episodeId,140),clientKey=txt(b.idempotencyKey,140);
   return ctx.sql.begin(async tx=>{
     const row=await lockEpisode(tx,episodeId),episode=object(row.payload);
@@ -268,7 +288,7 @@ async function saveCall(ctx,b,s){
     return {ok:true,episode:await fullEpisode(tx,episode.id,s,ctx),call,escalation};
   });
 }
-async function saveAddendum(ctx,callId,b,s){requireAccess(callsPermission(ctx)||coordinationPermission(ctx)||safetyPermission(ctx));if(!txt(b.reason)||!txt(b.content))fail('La adenda requiere motivo y contenido.');return ctx.sql.begin(async tx=>{const row=await lockEpisode(tx,txt(b.episodeId,140));checkVersion(b,row);const calls=await tx.unsafe(`select payload from ${P}calls where id=$1 and episode_id=$2`,[callId,row.id]);if(!calls.length)fail('Ficha de llamada no encontrada.',404);const original=object(calls[0].payload),a=actor(ctx),entry={id:id(),episodeId:row.id,callId,sourceKind:'SIMULADO',reason:txt(b.reason,4000),content:txt(b.content,12000),author:a.name,authorUser:a.user,authorRole:a.role,recordedAt:now()};if(b.clinical!==undefined)entry.clinical=validateClinical(b.clinical,original.contactResult==='Sí');if(b.classification!==undefined){const value=txt(b.classification);if(!(s.lists?.['Clasificación hallazgo']||[]).includes(value))fail('Clasificación de adenda inválida.');if(original.contactResult!=='Sí'&&value==='Evolución esperada')fail('No puede concluir recuperación normal sin contacto.');entry.classification=value;entry.eventAssessment=value==='Evento o incidente'?'SOSPECHA':'NO_DETERMINADO';}if(b.conduct!==undefined){const value=txt(b.conduct);if(!(s.lists?.Conducta||[]).includes(value))fail('Conducta de adenda inválida.');entry.conduct=value;}await tx.unsafe(`insert into ${P}addenda(id,episode_id,call_id,payload) values($1,$2,$3,$4::jsonb)`,[entry.id,row.id,callId,encodePasp(entry)]);const e=object(row.payload),updated=await updateEpisode(tx,row,e);await history(tx,ctx,row.id,null,'ADENDA_LLAMADA_REGISTRADA',{callId,addendumId:entry.id,reason:entry.reason,version:updated.version});return {ok:true,addendum:entry,episode:await fullEpisode(tx,row.id,s,ctx)};});}
+async function saveAddendum(ctx,callId,b,s){requireAccess(callsPermission(ctx)||coordinationPermission(ctx)||safetyPermission(ctx));if(!txt(b.reason)||!txt(b.content))fail('La adenda requiere motivo y contenido.');return ctx.sql.begin(async tx=>{const row=await lockEpisode(tx,txt(b.episodeId,140));checkVersion(b,row);const calls=await tx.unsafe(`select payload from ${P}calls where id=$1 and episode_id=$2`,[callId,row.id]);if(!calls.length)fail('Ficha de llamada no encontrada.',404);const original=object(calls[0].payload),a=actor(ctx),entry={id:id(),episodeId:row.id,callId,sourceKind:paspOrigin,reason:txt(b.reason,4000),content:txt(b.content,12000),author:a.name,authorUser:a.user,authorRole:a.role,recordedAt:now()};if(b.clinical!==undefined)entry.clinical=validateClinical(b.clinical,original.contactResult==='Sí');if(b.classification!==undefined){const value=txt(b.classification);if(!(s.lists?.['Clasificación hallazgo']||[]).includes(value))fail('Clasificación de adenda inválida.');if(original.contactResult!=='Sí'&&value==='Evolución esperada')fail('No puede concluir recuperación normal sin contacto.');entry.classification=value;entry.eventAssessment=value==='Evento o incidente'?'SOSPECHA':'NO_DETERMINADO';}if(b.conduct!==undefined){const value=txt(b.conduct);if(!(s.lists?.Conducta||[]).includes(value))fail('Conducta de adenda inválida.');entry.conduct=value;}await tx.unsafe(`insert into ${P}addenda(id,episode_id,call_id,payload) values($1,$2,$3,$4::jsonb)`,[entry.id,row.id,callId,encodePasp(entry)]);const e=object(row.payload),updated=await updateEpisode(tx,row,e);await history(tx,ctx,row.id,null,'ADENDA_LLAMADA_REGISTRADA',{callId,addendumId:entry.id,reason:entry.reason,version:updated.version});return {ok:true,addendum:entry,episode:await fullEpisode(tx,row.id,s,ctx)};});}
 async function saveCoordination(ctx,episodeId,b,s){
   requireAccess(coordinationPermission(ctx));
   return ctx.sql.begin(async tx=>{
@@ -339,8 +359,8 @@ async function escalationAction(ctx,escalationId,b){return ctx.sql.begin(async t
 function listValue(x){return Array.isArray(x)?x.map(v=>String(v)):String(x||'').split(/[;\n]+/).map(v=>v.trim()).filter(Boolean);}
 function normalizeGuide(raw,idValue,version){const p=object(raw);return {id:idValue,version,title:p.title||p.TITULO||'',state:p.state||p.ESTADO||'',approval:p.approval||p.APROBACION||'',audience:p.audience||p.AUDIENCIA||'',type:p.type||p.TIPO||'',coverage:p.coverage||p.COBERTURA||'',procedures:listValue(p.procedures||p.PROCEDIMIENTOS),anesthesias:listValue(p.anesthesias||p.ANESTESIAS),topics:listValue(p.topics||p.TEMAS),keywords:listValue(p.keywords||p['PALABRAS CLAVE']),recommendations:listValue(p.recommendations||p.RECOMENDACIONES),alarms:listValue(p.alarms||p['SIGNOS DE ALARMA']),restrictions:listValue(p.restrictions||p.RESTRICCIONES),source:p.source||p.FUENTE||'',pages:p.pages||p.PAGINAS||'',contentVersion:p.contentVersion||p.VERSION||'',sourceUrls:listValue(p.sourceUrls||p['ENLACES FUENTES']),reviewNote:p.reviewNote||p['NOTA DE REVISION']||''};}
 function normalizeDictionary(raw,idValue,version){const p=object(raw);return {id:idValue,version,concept:p.concept||p.CONCEPTO||'',type:p.type||p.TIPO||'',family:p.family||p.FAMILIA||'',synonyms:listValue(p.synonyms||p.SINONIMOS),state:p.state||p.ESTADO||''};}
-async function careGuides(ctx,url){const staff=legacyClinicalPermission(ctx)&&!!ctx.session;const results=await Promise.all([ctx.sql.unsafe(`select id,version,payload from ${P}care_catalog order by id`),ctx.sql.unsafe(`select id,version,payload from ${P}dictionary order by id`)]);const all=results[0].map(x=>normalizeGuide(x.payload,x.id,Number(x.version))),dict=results[1].map(x=>normalizeDictionary(x.payload,x.id,Number(x.version)));if(url.searchParams.get('all')==='1'){requireAccess(!!ctx.session&&configPermission(ctx));return {ok:true,rows:all,checkedAt:now(),educationalOnly:true,sourceKind:'SIMULADO'};}let found;try{found=searchCare(all,dict,Object.fromEntries(url.searchParams.entries()),!staff);}catch(e){fail(txt(e.message)||'Selección de cuidados inválida.');}const versions=new Map(all.map(x=>[x.id,x.version]));found.rows=found.rows.map(row=>Object.assign({},row,{contentVersion:row.version,version:versions.get(row.id)||1}));return Object.assign({ok:true,educationalOnly:true,sourceKind:'SIMULADO'},found);}
-function validateSchema(next,current){if(!Array.isArray(next.headers)||next.headers.length!==70)fail('Conserve los 70 campos de la Matriz PASP.');for(let i=0;i<70;i++){const before=current.headers[i],after=next.headers[i];if(after.id!==before.id||after.column!==before.column||after.label!==before.label)fail('Los encabezados y las relaciones de la matriz son campos protegidos; edite las etiquetas de los formularios.');}if(!next.forms||!next.lists||!next.scheduling)fail('Conserve formularios, listas y calendario.');const ids=(value,set=new Set())=>{if(Array.isArray(value))value.forEach(v=>ids(v,set));else if(value&&typeof value==='object'){if(typeof value.id==='string')set.add(value.id);Object.values(value).forEach(v=>ids(v,set));}return set;};const original=ids(current.forms),updated=ids(next.forms);if([...original].some(x=>!updated.has(x)))fail('Conserve los identificadores de los campos de formulario; sus etiquetas y ayudas son editables.');const base=current.lists||{};for(const key of ['Estado usuario','Sí / No / No aplica','Estado cita POP','Respuesta clínica','Estado pendiente','Estado caso','Seguridad del paciente','EVA dolor / estados'])if(next.lists[key]&&next.lists[key].length!==base[key]?.length)fail('Las opciones clínicas y estados base conservan su significado. Puede reordenarlas o editar la etiqueta del campo.');for(const key of Object.keys(base))if(!Array.isArray(next.lists[key])||next.lists[key].length>250||base[key].some(value=>!next.lists[key].map(String).includes(String(value)))||new Set(next.lists[key].map(String)).size!==next.lists[key].length)fail('Conserve las opciones base de '+key+' para mantener trazabilidad.');next.sourceKind='SIMULADO';return next;}
+async function careGuides(ctx,url){const staff=legacyClinicalPermission(ctx)&&!!ctx.session;const results=await Promise.all([ctx.sql.unsafe(`select id,version,payload from ${P}care_catalog order by id`),ctx.sql.unsafe(`select id,version,payload from ${P}dictionary order by id`)]);const all=results[0].map(x=>normalizeGuide(x.payload,x.id,Number(x.version))),dict=results[1].map(x=>normalizeDictionary(x.payload,x.id,Number(x.version)));if(url.searchParams.get('all')==='1'){requireAccess(!!ctx.session&&configPermission(ctx));return {ok:true,rows:all,checkedAt:now(),educationalOnly:true,sourceKind:paspOrigin};}let found;try{found=searchCare(all,dict,Object.fromEntries(url.searchParams.entries()),!staff);}catch(e){fail(txt(e.message)||'Selección de cuidados inválida.');}const versions=new Map(all.map(x=>[x.id,x.version]));found.rows=found.rows.map(row=>Object.assign({},row,{contentVersion:row.version,version:versions.get(row.id)||1}));return Object.assign({ok:true,educationalOnly:true,sourceKind:paspOrigin},found);}
+function validateSchema(next,current){if(!Array.isArray(next.headers)||next.headers.length!==70)fail('Conserve los 70 campos de la Matriz PASP.');for(let i=0;i<70;i++){const before=current.headers[i],after=next.headers[i];if(after.id!==before.id||after.column!==before.column||after.label!==before.label)fail('Los encabezados y las relaciones de la matriz son campos protegidos; edite las etiquetas de los formularios.');}if(!next.forms||!next.lists||!next.scheduling)fail('Conserve formularios, listas y calendario.');const ids=(value,set=new Set())=>{if(Array.isArray(value))value.forEach(v=>ids(v,set));else if(value&&typeof value==='object'){if(typeof value.id==='string')set.add(value.id);Object.values(value).forEach(v=>ids(v,set));}return set;};const original=ids(current.forms),updated=ids(next.forms);if([...original].some(x=>!updated.has(x)))fail('Conserve los identificadores de los campos de formulario; sus etiquetas y ayudas son editables.');const base=current.lists||{};for(const key of ['Estado usuario','Sí / No / No aplica','Estado cita POP','Respuesta clínica','Estado pendiente','Estado caso','Seguridad del paciente','EVA dolor / estados'])if(next.lists[key]&&next.lists[key].length!==base[key]?.length)fail('Las opciones clínicas y estados base conservan su significado. Puede reordenarlas o editar la etiqueta del campo.');for(const key of Object.keys(base))if(!Array.isArray(next.lists[key])||next.lists[key].length>250||base[key].some(value=>!next.lists[key].map(String).includes(String(value)))||new Set(next.lists[key].map(String)).size!==next.lists[key].length)fail('Conserve las opciones base de '+key+' para mantener trazabilidad.');next.sourceKind=paspOrigin;return next;}
 async function catalogWrite(ctx,b,kind){requireAccess(configPermission(ctx));if(!txt(b.reason))fail('Documente el motivo de cambio.');const rowId=txt(b.id,140)||id();const fields=kind==='care_catalog'?['title','state','approval','audience','type','coverage','procedures','anesthesias','topics','keywords','recommendations','alarms','restrictions','source','pages','contentVersion','sourceUrls','reviewNote']:['concept','type','family','synonyms','state'];const p={};for(const key of fields)if(b[key]!==undefined)p[key]=Array.isArray(b[key])?b[key].slice(0,100).map(v=>txt(v,5000)):txt(b[key],20000);if(kind==='care_catalog'){if(!p.title||!['ACTIVO','INACTIVO','BORRADOR'].includes(norm(p.state))||!['APROBADO','REVISADO','PENDIENTE'].includes(norm(p.approval))||!['AMBOS','ENFERMERIA','ACOMPANANTES'].includes(norm(p.audience)))fail('Complete título, estado, revisión y audiencia válidos.');if(!['GENERAL','PROCEDIMIENTO','ANESTESIA','TEMA'].includes(norm(p.type))||!['GENERAL','PARCIAL','ESPECIFICA'].includes(norm(p.coverage)))fail('Tipo o cobertura de ficha inválidos.');if(norm(p.approval)==='REVISADO'&&!p.source)fail('Una ficha REVISADA requiere fuente verificable.');}else if(!p.concept||!['REGION','PROCEDIMIENTO','ANESTESIA','TEMA'].includes(norm(p.type))||!['ACTIVO','INACTIVO'].includes(norm(p.state)))fail('Complete concepto, tipo y estado válidos.');return ctx.sql.begin(async tx=>{const rows=await tx.unsafe(`select id,version,payload from ${P}${kind} where id=$1 for update`,[rowId]);let version=1;if(rows.length){checkVersion(b,rows[0]);version=Number(rows[0].version)+1;await tx.unsafe(`update ${P}${kind} set version=$1,payload=$2::jsonb,updated_at=now() where id=$3`,[version,JSON.stringify(p),rowId]);}else await tx.unsafe(`insert into ${P}${kind}(id,payload) values($1,$2::jsonb)`,[rowId,JSON.stringify(p)]);await history(tx,ctx,null,null,kind==='care_catalog'?'CATALOGO_EDITADO':'DICCIONARIO_EDITADO',{entityId:rowId,version,reason:txt(b.reason,4000)});return {ok:true,row:kind==='care_catalog'?normalizeGuide(p,rowId,version):normalizeDictionary(p,rowId,version),version};});}
 const INDICATOR_SOURCE='Matriz PASP institucional: definiciones sin identificador del documento privado';
 export function calculatePaspIndicators(inputEpisodes,inputCalls,inputEscalations,filters={},definitionFile=INDICATOR_DEFINITIONS,criteria={}){
@@ -407,7 +427,7 @@ export function calculatePaspIndicators(inputEpisodes,inputCalls,inputEscalation
   metric('appointment_overdue_without_date',`Sin cita y plazo >${maxPopDays} días`,appointmentEligible.filter(e=>!validDate(e.appointment?.date)&&validDate(e.surgeryDate)&&(Date.parse(today+'T12:00:00Z')-Date.parse(e.surgeryDate+'T12:00:00Z'))/86400000>maxPopDays).length,null,'casos',`Episodios elegibles sin cita con más de ${maxPopDays} días desde cirugía`,'Evalúa a fecha actual de Bogotá; no aplica a procedimientos exentos.','AMPLIACION');
   const seriesMap=new Map();for(const e of episodes){const key=e.surgeryDate||'SIN_FECHA';if(!seriesMap.has(key))seriesMap.set(key,{date:key,episodes:0,attempts:0,effectiveContacts:0,firstCalls:0,secondCalls:0,escalations:0});const row=seriesMap.get(key);row.episodes++;const ec=calls.filter(c=>c.episodeId===e.id);row.attempts+=ec.length;row.effectiveContacts+=ec.filter(effective).length;row.firstCalls+=ec.filter(c=>Number(c.number)===1&&recorded(c)).length;row.secondCalls+=ec.filter(c=>Number(c.number)===2&&recorded(c)).length;row.escalations+=escalations.filter(s=>s.episodeId===e.id).length;}
   const distributions={coordination:['Abierto','En seguimiento','Cerrado','No aplica'].map(label=>({label,count:coordination.filter(x=>x.state===label).length})),patientRoute:['Ambulatorio','Hospitalizado','Fallecido'].map(label=>({label,count:episodes.filter(e=>e.patientStatus===label).length})),contactResult:CONTACT.map(label=>({label,count:calls.filter(c=>c.contactResult===label).length})),classifications:[...new Set(firstTwo.map(c=>c.classification).filter(Boolean))].map(label=>({label,count:firstTwo.filter(c=>c.classification===label).length})),appointment:['Pendiente','Programada','Reprogramar cita','Asistió','No aplica','Fallecido'].map(label=>({label,count:episodes.filter(e=>e.appointment?.status===label).length}))};
-  return {ok:true,sourceKind:'SIMULADO',checkedAt:now(),filters:{from,to,dateBasis:'SURGERY_DATE',inclusive:true},dateBasis:'SURGERY_DATE',totals:{episodes:episodes.length,attempts:calls.length,effectiveContacts:effectiveCalls.length,contactedEpisodes:contacted.size,firstCalls:firstRecorded.length,secondCalls:secondRecorded.length,escalations:escalations.length},metrics,series:[...seriesMap.values()].sort((a,b)=>a.date.localeCompare(b.date)),distributions,notes:definitionFile.implementationNotes||['Indicadores de llamadas 1 y 2 preservan la fórmula institucional; los intentos y contactos adicionales se presentan por separado.','Activo sin revisión se representa como Abierto; Activo con revisión, En seguimiento.','Sin denominador, resultado no evaluable.','Datos simulados. Sin pacientes reales ni información clínica individual en esta respuesta.'],source:{url:INDICATOR_SOURCE,readOnlyDefinitions:true,realPatientDataImported:false}};
+  return {ok:true,sourceKind:paspOrigin,checkedAt:now(),filters:{from,to,dateBasis:'SURGERY_DATE',inclusive:true},dateBasis:'SURGERY_DATE',totals:{episodes:episodes.length,attempts:calls.length,effectiveContacts:effectiveCalls.length,contactedEpisodes:contacted.size,firstCalls:firstRecorded.length,secondCalls:secondRecorded.length,escalations:escalations.length},metrics,series:[...seriesMap.values()].sort((a,b)=>a.date.localeCompare(b.date)),distributions,notes:definitionFile.implementationNotes||['Indicadores de llamadas 1 y 2 preservan la fórmula institucional; los intentos y contactos adicionales se presentan por separado.','Activo sin revisión se representa como Abierto; Activo con revisión, En seguimiento.','Sin denominador, resultado no evaluable.','Datos simulados. Sin pacientes reales ni información clínica individual en esta respuesta.'],source:{url:INDICATOR_SOURCE,readOnlyDefinitions:true,realPatientDataImported:false}};
 }
 async function indicators(ctx,url){
   requireAccess(legacyClinicalPermission(ctx)||escalationReadPermission(ctx));
@@ -420,7 +440,7 @@ async function indicators(ctx,url){
   }
   const settings=ctx.readApplicationSettings?await ctx.readApplicationSettings():{config:{}};
   const report=await ctx.sql.begin(async tx=>{
-    const data=await Promise.all([tx.unsafe(`select payload from ${P}episodes where source_kind='SIMULADO'`),tx.unsafe(`select c.payload from ${P}calls c join ${P}episodes e on e.id=c.episode_id where e.source_kind='SIMULADO'`),tx.unsafe(`select c.payload from ${P}escalations c join ${P}episodes e on e.id=c.episode_id where e.source_kind='SIMULADO'`)]);
+    const data=await Promise.all([tx.unsafe(`select payload from ${P}episodes where source_kind='${paspOrigin}'`),tx.unsafe(`select c.payload from ${P}calls c join ${P}episodes e on e.id=c.episode_id where e.source_kind='${paspOrigin}'`),tx.unsafe(`select c.payload from ${P}escalations c join ${P}episodes e on e.id=c.episode_id where e.source_kind='${paspOrigin}'`)]);
     const datasets=data.map(rows=>rows.map(r=>object(r.payload)));
     const report=calculatePaspIndicators(...datasets,filters,INDICATOR_DEFINITIONS,settings.config?.criteria);
     report.metrics=report.metrics.map(m=>({...m,...settings.config?.indicatorMetadata?.["PASP_"+m.id.toUpperCase()],criterionDays:settings.config?.criteria?.appointmentMaxDays||10}));
@@ -435,17 +455,17 @@ async function indicators(ctx,url){
 export async function handlePasp(req,url,ctx){
   if(!url.pathname.startsWith('/api/pasp/'))return null;
   try{
-    simulation();
+    checkMode();
     const path=url.pathname.slice('/api/pasp'.length),method=req.method.toUpperCase();
     const respond=(payload,status=200)=>ctx.json(payload,status);
     if(path==='/care-guides'&&method==='GET')return respond(await careGuides(ctx,url));
     if(!ctx.session)fail('Sesión no autorizada o vencida.',401);
     const s=await schema(ctx.sql);
-    if(path==='/schema'&&method==='GET'){requireAccess(configPermission(ctx));return respond({ok:true,...s,sourceKind:'SIMULADO'});}
-    if(path==='/call-form'&&method==='GET'){requireAccess(callsPermission(ctx));return respond({ok:true,...Object.fromEntries(['fields','lists','forms','conditionalRules','routing','urgentSafety','scheduling'].map(k=>[k,s[k]])),sourceKind:'SIMULADO'});}
+    if(path==='/schema'&&method==='GET'){requireAccess(configPermission(ctx));return respond({ok:true,...s,sourceKind:paspOrigin});}
+    if(path==='/call-form'&&method==='GET'){requireAccess(callsPermission(ctx));return respond({ok:true,...Object.fromEntries(['fields','lists','forms','conditionalRules','routing','urgentSafety','scheduling'].map(k=>[k,s[k]])),sourceKind:paspOrigin});}
     if(path==='/matrix-layout'&&method==='GET'){
       requireAccess((callsPermission(ctx)||escalationReadPermission(ctx))&&(admin(ctx)||permission(ctx,'DESCARGAS')));
-      return respond({ok:true,headers:s.headers.map(h=>typeof h==='string'?h:h.label),sourceKind:'SIMULADO'});
+      return respond({ok:true,headers:s.headers.map(h=>typeof h==='string'?h:h.label),sourceKind:paspOrigin});
     }
     const pdfAccess=()=>requireAccess((callsPermission(ctx)||escalationReadPermission(ctx))&&permission(ctx,'DESCARGAS'));
     if(path==='/print/consolidated'&&method==='GET'){
@@ -453,7 +473,7 @@ export async function handlePasp(req,url,ctx){
       if(from>to||Date.parse(to)-Date.parse(from)>366*86400000)fail('Seleccione un intervalo de cirugías de hasta un año.');
       const records=await ctx.sql.unsafe(`select e.payload,(select count(*)::int from ${P}calls c where c.episode_id=e.id) as call_count,
         (select count(*)::int from ${P}escalations x where x.episode_id=e.id and coalesce(x.payload->>'status','') not in ('RESUELTO','CERRADO')) as open_escalations
-        from ${P}episodes e where e.source_kind='SIMULADO' and e.payload->>'surgeryDate' between $1 and $2 order by e.payload->>'surgeryDate',e.id limit 501`,[from,to]);
+        from ${P}episodes e where e.source_kind='${paspOrigin}' and e.payload->>'surgeryDate' between $1 and $2 order by e.payload->>'surgeryDate',e.id limit 501`,[from,to]);
       if(records.length>500)fail('Se encontraron más de 500 episodios. Reduzca el intervalo.',422);
       const today=bogota().date,totals={episodes:records.length,pending:0,late:0,escalations:0,closed:0};
       const compact=(...v)=>v.filter(Boolean).join(' · ');
@@ -462,17 +482,17 @@ export async function handlePasp(req,url,ctx){
         const last=[e.call3,e.call2,e.call1].find(c=>c?.id)||{};
         return [e.paspCode,compact(e.surgeryDate,e.specialty),when(e.call1),when(e.call2),f.nextNumber?compact(f.nextNumber+'ª',f.nextScheduledDate,f.nextScheduledTime):'',compact(e.appointment?.date,e.appointment?.status),compact(last.classification,Number(row.open_escalations)>0?'Escalamiento abierto':''),compact(e.coordination?.reviewer,f.pending?'Seguimiento':''),e.caseStatus];});
       await ctx.audit?.(ctx.session,'DESCARGAR CONSOLIDADO PASP','PASP','',from+' / '+to);
-      return respond({ok:true,sourceKind:'SIMULADO',from,to,rows,totals,site:ctx.site?.name||'',cut:now(),author:actor(ctx).name});
+      return respond({ok:true,sourceKind:paspOrigin,from,to,rows,totals,site:ctx.site?.name||'',cut:now(),author:actor(ctx).name});
     }
     const printableEpisode=path.match(/^\/print\/episodes\/([^/]+)$/);
     if(printableEpisode&&method==='GET'){
       pdfAccess();const e=await fullEpisode(ctx.sql,printableEpisode[1],s,ctx);
-      if(e.sourceKind!=='SIMULADO')fail('Ficha no disponible.',404);
+      if(e.sourceKind!==paspOrigin)fail('Ficha no disponible.',404);
       const {matrix,history,...episode}=e;
       if(!coordinationPermission(ctx)&&!safetyPermission(ctx)&&episode.coordination){const {notificationEvidence,...visible}=episode.coordination;episode.coordination=visible;}
       episode.followup=followupState(episode,bogota().date);
       await ctx.audit?.(ctx.session,'DESCARGAR FICHA PASP','PASP',episode.id,'');
-      return respond({ok:true,sourceKind:'SIMULADO',site:ctx.site?.name||'',episode});
+      return respond({ok:true,sourceKind:paspOrigin,site:ctx.site?.name||'',episode});
     }
     if(path==='/indicators'&&method==='GET')return respond(await indicators(ctx,url));
     if(path==='/productivity'&&method==='GET'){
@@ -482,37 +502,42 @@ export async function handlePasp(req,url,ctx){
       const filters={from:date(url.searchParams.get('from'),'Desde'),to:date(url.searchParams.get('to'),'Hasta')};
       if(filters.from&&filters.to&&filters.from>filters.to)fail('La fecha inicial no puede ser posterior a la final.');
       return respond(await ctx.sql.begin(async tx=>{
-        const [episodes,calls]=await Promise.all([tx.unsafe(`select payload from ${P}episodes where source_kind='SIMULADO'`),tx.unsafe(`select c.payload from ${P}calls c join ${P}episodes e on e.id=c.episode_id where e.source_kind='SIMULADO'`)]);
+        const [episodes,calls]=await Promise.all([tx.unsafe(`select payload from ${P}episodes where source_kind='${paspOrigin}'`),tx.unsafe(`select c.payload from ${P}calls c join ${P}episodes e on e.id=c.episode_id where e.source_kind='${paspOrigin}'`)]);
         const data=calculateCallProductivity(episodes.map(r=>object(r.payload)),calls.map(r=>object(r.payload)),filters);
         return download?callProductivityReport(data,url.searchParams.get('period')||'RANGO'):data;
       }));
     }
-    if(path==='/config'&&method==='GET'){requireAccess(callsPermission(ctx)||escalationReadPermission(ctx)||configPermission(ctx));if(url.searchParams.get('scope')==='SCHEMA'){requireAccess(configPermission(ctx));const rows=await ctx.sql.unsafe(`select version,payload from ${P}config where id='SCHEMA'`);return respond({ok:true,config:object(rows[0]?.payload),version:Number(rows[0]?.version||1),scope:'SCHEMA',sourceKind:'SIMULADO'});}const c=await config(ctx.sql);return respond({ok:true,...c,sourceKind:'SIMULADO'});}
-    if(path==='/config'&&method==='POST'){requireAccess(configPermission(ctx));const b=await body(req);if(!txt(b.reason))fail('Documente el motivo de cambio.');const cfg=object(b.config),schemaEdit=b.scope==='SCHEMA'||url.searchParams.get('scope')==='SCHEMA',configId=schemaEdit?'SCHEMA':'SETTINGS';if(!schemaEdit&&cfg.maxContactAttempts!==null&&cfg.maxContactAttempts!==undefined&&(!Number.isInteger(Number(cfg.maxContactAttempts))||Number(cfg.maxContactAttempts)<1||Number(cfg.maxContactAttempts)>100))fail('Número de intentos inválido.');const result=await ctx.sql.begin(async tx=>{const rows=await tx.unsafe(`select id,version,payload from ${P}config where id=$1 for update`,[configId]);if(!rows.length)fail('Configuración PASP no inicializada.',503);checkVersion(b,rows[0]);const current=object(rows[0].payload),next=schemaEdit?validateSchema(cfg,current):validateSettings(Object.assign({},current,cfg,{sourceKind:'SIMULADO',maxContactAttempts:cfg.maxContactAttempts!==undefined?cfg.maxContactAttempts:cfg.minimumAttempts!==undefined?cfg.minimumAttempts:current.maxContactAttempts}),s),version=Number(rows[0].version)+1;await tx.unsafe(`update ${P}config set version=$1,payload=$2::jsonb,updated_at=now() where id=$3`,[version,JSON.stringify(next),configId]);await history(tx,ctx,null,null,schemaEdit?'ESQUEMA_PASP_EDITADO':'CONFIG_PASP_EDITADA',{version,reason:txt(b.reason,4000)});return {ok:true,config:next,version,scope:configId,sourceKind:'SIMULADO'};});return respond(result);}
+    if(path==='/config'&&method==='GET'){requireAccess(callsPermission(ctx)||escalationReadPermission(ctx)||configPermission(ctx));if(url.searchParams.get('scope')==='SCHEMA'){requireAccess(configPermission(ctx));const rows=await ctx.sql.unsafe(`select version,payload from ${P}config where id='SCHEMA'`);return respond({ok:true,config:object(rows[0]?.payload),version:Number(rows[0]?.version||1),scope:'SCHEMA',sourceKind:paspOrigin});}const c=await config(ctx.sql);return respond({ok:true,...c,sourceKind:paspOrigin});}
+    if(path==='/config'&&method==='POST'){requireAccess(configPermission(ctx));const b=await body(req);if(!txt(b.reason))fail('Documente el motivo de cambio.');const cfg=object(b.config),schemaEdit=b.scope==='SCHEMA'||url.searchParams.get('scope')==='SCHEMA',configId=schemaEdit?'SCHEMA':'SETTINGS';if(!schemaEdit&&cfg.maxContactAttempts!==null&&cfg.maxContactAttempts!==undefined&&(!Number.isInteger(Number(cfg.maxContactAttempts))||Number(cfg.maxContactAttempts)<1||Number(cfg.maxContactAttempts)>100))fail('Número de intentos inválido.');const result=await ctx.sql.begin(async tx=>{const rows=await tx.unsafe(`select id,version,payload from ${P}config where id=$1 for update`,[configId]);if(!rows.length)fail('Configuración PASP no inicializada.',503);checkVersion(b,rows[0]);const current=object(rows[0].payload),next=schemaEdit?validateSchema(cfg,current):validateSettings(Object.assign({},current,cfg,{sourceKind:paspOrigin,maxContactAttempts:cfg.maxContactAttempts!==undefined?cfg.maxContactAttempts:cfg.minimumAttempts!==undefined?cfg.minimumAttempts:current.maxContactAttempts}),s),version=Number(rows[0].version)+1;await tx.unsafe(`update ${P}config set version=$1,payload=$2::jsonb,updated_at=now() where id=$3`,[version,JSON.stringify(next),configId]);await history(tx,ctx,null,null,schemaEdit?'ESQUEMA_PASP_EDITADO':'CONFIG_PASP_EDITADA',{version,reason:txt(b.reason,4000)});return {ok:true,config:next,version,scope:configId,sourceKind:paspOrigin};});return respond(result);}
     if(path==='/dictionary'&&method==='GET'){requireAccess(legacyClinicalPermission(ctx)||configPermission(ctx));const rows=await ctx.sql.unsafe(`select id,version,payload from ${P}dictionary order by id`);return respond({ok:true,rows:rows.map(x=>normalizeDictionary(x.payload,x.id,Number(x.version)))});}
     if((path==='/dictionary'||path==='/care-guides')&&method==='POST')return respond(await catalogWrite(ctx,await body(req),path==='/dictionary'?'dictionary':'care_catalog'));
     if(path==='/call-queue'&&method==='GET'){
       requireAccess(callsPermission(ctx)||escalationReadPermission(ctx));
       const cfg=(await config(ctx.sql)).config;
-      const rows=await ctx.sql.unsafe(`select e.version,e.payload,(select count(*)::int from ${P}calls c where c.episode_id=e.id) as call_count,(select c.payload from ${P}calls c where c.episode_id=e.id order by c.call_number desc limit 1) as last_call from ${P}episodes e where e.source_kind='SIMULADO'`);
+      const rows=await ctx.sql.unsafe(`select e.version,e.payload,(select count(*)::int from ${P}calls c where c.episode_id=e.id) as call_count,(select c.payload from ${P}calls c where c.episode_id=e.id order by c.call_number desc limit 1) as last_call from ${P}episodes e where e.source_kind='${paspOrigin}'`);
       const episodes=rows.map(r=>({...object(r.payload),version:Number(r.version),callCount:Number(r.call_count),lastContactResult:object(r.last_call).contactResult||''}));
       const sources=ctx.listOperatedCases?await ctx.listOperatedCases():[];
-      return respond({ok:true,rows:buildCallQueue(episodes,sources,bogota().date,(d,c)=>firstPlan({surgeryDate:d,schedulingPolicy:cfg.scheduling?.defaultMode,followupOffsets:approvedFollowupOffsets(cfg.scheduling),...actualEnd(c||{})},cfg,s)),sourceKind:'SIMULADO',today:bogota().date});
+      return respond({ok:true,rows:buildCallQueue(episodes,sources,bogota().date,(d,c)=>firstPlan({surgeryDate:d,schedulingPolicy:cfg.scheduling?.defaultMode,followupOffsets:approvedFollowupOffsets(cfg.scheduling),...actualEnd(c||{})},cfg,s),paspOrigin),sourceKind:paspOrigin,today:bogota().date});
     }
     const thirdMatch=path.match(/^\/episodes\/([^/]+)\/third-call$/);if(thirdMatch&&method==='POST')return respond(await saveThirdPlan(ctx,thirdMatch[1],await body(req),s));
-    if(path==='/episodes'&&method==='GET'){requireAccess(callsPermission(ctx)||escalationReadPermission(ctx));const limit=Math.min(250,Math.max(1,Number(url.searchParams.get('limit'))||100)),offset=Math.max(0,Number(url.searchParams.get('offset'))||0);const rows=await ctx.sql.unsafe(`select e.id,e.version,e.payload,(select count(*)::int from ${P}calls c where c.episode_id=e.id) as call_count from ${P}episodes e where e.source_kind='SIMULADO' order by e.created_at desc,e.id limit $1 offset $2`,[limit,offset]);const query=norm(url.searchParams.get('q')||''),list=rows.map(r=>Object.assign({},object(r.payload),{version:Number(r.version),callCount:Number(r.call_count||0)})).filter(e=>!query||norm([e.patientName,e.documentNumber,e.paspCode,e.procedure].join(' ')).includes(query)).map(e=>Object.assign(e,{matrix:matrix(e,s)}));return respond({ok:true,episodes:list,rows:list,limit,offset,sourceKind:'SIMULADO'});}
+    if(path==='/episodes'&&method==='GET'){requireAccess(callsPermission(ctx)||escalationReadPermission(ctx));const limit=Math.min(250,Math.max(1,Number(url.searchParams.get('limit'))||100)),offset=Math.max(0,Number(url.searchParams.get('offset'))||0);const rows=await ctx.sql.unsafe(`select e.id,e.version,e.payload,(select count(*)::int from ${P}calls c where c.episode_id=e.id) as call_count from ${P}episodes e where e.source_kind='${paspOrigin}' order by e.created_at desc,e.id limit $1 offset $2`,[limit,offset]);const query=norm(url.searchParams.get('q')||''),list=rows.map(r=>Object.assign({},object(r.payload),{version:Number(r.version),callCount:Number(r.call_count||0)})).filter(e=>!query||norm([e.patientName,e.documentNumber,e.paspCode,e.procedure].join(' ')).includes(query)).map(e=>Object.assign(e,{matrix:matrix(e,s)}));return respond({ok:true,episodes:list,rows:list,limit,offset,sourceKind:paspOrigin});}
     if(path==='/episodes'&&method==='POST'){
       requireAccess(callsPermission(ctx));
       const e=validateEpisode(await body(req)),cfg=(await config(ctx.sql)).config;
+      if(institutional&&!e.sourceCaseId)fail('Seleccione una cirugía realizada en esta sede.');
       if(e.sourceCaseId){
         const source=ctx.findCase?await ctx.findCase(e.sourceCaseId):null;
         if(!source||!['TRUE','SI','SÍ','1'].includes(String(source.payload?.OPERADO||'').toUpperCase()))fail('Solo se pueden registrar pacientes con cirugía realizada.');
         if(String(source.payload['DOCUMENTO']||'')!==e.documentNumber||String(source.payload['FECHA CIRUGÍA']||'')!==e.surgeryDate)fail('El paciente y la fecha deben corresponder a la cirugía realizada seleccionada.');
+        if(institutional){
+          const current=ctx.mapCase(source.payload);
+          if(current.paciente!==e.patientName||current.procedimiento!==e.procedure)fail('Revise el nombre y el procedimiento de la cirugía seleccionada.');
+        }
         Object.assign(e,actualEnd({fecha:e.surgeryDate,horaInicioCirugia:source.payload['HORA INICIO CIRUGÍA / INCISIÓN'],horaFinCirugia:source.payload['HORA FIN CIRUGÍA']}));
       }
       const episode=initializeEpisode(e,cfg,s,ctx);
       const result=await ctx.sql.begin(async tx=>{
-        if(!await insertEpisode(tx,ctx,episode,'EPISODIO_SIMULADO_CREADO'))fail('Esta cirugía ya tiene un episodio. Registre una nueva llamada en su ficha existente.',409);
+        if(!await insertEpisode(tx,ctx,episode,institutional?'EPISODIO_CREADO':'EPISODIO_SIMULADO_CREADO'))fail('Esta cirugía ya tiene un episodio. Registre una nueva llamada en su ficha existente.',409);
         return {ok:true,episode:Object.assign(episode,{calls:[],escalations:[],history:[],matrix:matrix(episode,s)})};
       });
       return respond(result,201);
@@ -521,7 +546,7 @@ export async function handlePasp(req,url,ctx){
     if(path==='/calls'&&method==='POST')return respond(await saveCall(ctx,await body(req),s));
     const addendumMatch=path.match(/^\/calls\/([^/]+)\/addenda$/);if(addendumMatch&&method==='POST')return respond(await saveAddendum(ctx,addendumMatch[1],await body(req),s));
     const coordinationMatch=path.match(/^\/episodes\/([^/]+)\/coordination$/);if(coordinationMatch&&method==='POST')return respond(await saveCoordination(ctx,coordinationMatch[1],await body(req),s));
-    if(path==='/escalations'&&method==='GET'){requireAccess(escalationReadPermission(ctx));const rows=await ctx.sql.unsafe(`select id,version,payload from ${P}escalations order by created_at desc,id limit 500`);const status=url.searchParams.get('status')||'',area=url.searchParams.get('area')||'';return respond({ok:true,rows:rows.map(r=>Object.assign({},object(r.payload),{version:Number(r.version)})).filter(x=>(!status||x.status===status)&&(!area||x.area===area)),sourceKind:'SIMULADO'});}
+    if(path==='/escalations'&&method==='GET'){requireAccess(escalationReadPermission(ctx));const rows=await ctx.sql.unsafe(`select id,version,payload from ${P}escalations order by created_at desc,id limit 500`);const status=url.searchParams.get('status')||'',area=url.searchParams.get('area')||'';return respond({ok:true,rows:rows.map(r=>Object.assign({},object(r.payload),{version:Number(r.version)})).filter(x=>(!status||x.status===status)&&(!area||x.area===area)),sourceKind:paspOrigin});}
     const escalationMatch=path.match(/^\/escalations\/([^/]+)\/action$/);if(escalationMatch&&method==='POST')return respond(await escalationAction(ctx,escalationMatch[1],await body(req)));
     return respond({error:'Ruta PASP no encontrada.'},404);
   }catch(e){if(e instanceof PaspError)return ctx.json({error:e.message},e.status);return ctx.json({error:'No se pudo completar la operación PASP. El registro no se modificó.'},500);}

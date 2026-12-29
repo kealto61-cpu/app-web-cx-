@@ -1,3 +1,4 @@
+import {saveAffiliation,validateAffiliation} from './programming-workspace.ts';
 import {ownerDashboard} from './owner-dashboard.ts';
 import {checkVault,encodeCase,encodeFile} from './record-vault.ts';
 import {getErrorGuide} from './error-guide.ts';
@@ -24,7 +25,7 @@ import {serveReaderAsset} from "./reader-assets.ts";
 import {PIN_ALGORITHM,hashPin,verifyPin,validPinShape,challengeHash,validChallenge,newCode,validEmail,sendSecurityCode,newTotpSecret,sealSecret,openSecret,totpStep,consumeSecond,generateRecoveryCodes} from './auth-security.ts';
 import {FIRST_ACCESS_FIELD,TEMPORARY_PIN_EXPIRES_FIELD,TEMPORARY_PIN_USED_FIELD,issueTemporaryPin,temporaryPinUsable,supportsFirstAccess,verifyFirstAccess} from './first-access.ts';
 import {AsyncLocalStorage} from 'node:async_hooks';
-import {simulationSchema} from './simulation-schema.ts';
+import {simulationSchema,paspOrigin} from './simulation-schema.ts';
 import {PRIMARY_SITE,ident,siteRows,initSites,siteAdmin,allowedSites,chooseSite,siteGrants,inSite,adaptSiteSql} from './sites.ts';
 import {transferCase,crossSiteConflict,crossSiteSpecialistBusy} from './site-transfer.ts';
 import {specialistRole,handleSpecialistAvailability} from './specialist-availability.ts';
@@ -70,7 +71,9 @@ const AUTH_PEPPER_V2=String(Bun.env.AUTH_PEPPER||Bun.env.RAILWAY_AUTH_PEPPER_V2|
 if(SESSION_SECRET.length<32)throw new Error("SESSION_SECRET missing or too short");
 if(AUTH_PEPPER_V2.length<32)throw new Error("AUTH_PEPPER missing or too short");
 const sessionKey=createHash("sha256").update(SESSION_SECRET).digest();
-const PAGE=analyticsPage(programmingIntakePage(documentManagementPage(cancellationModulePage(adminRailwayPage(await Bun.file("./public/index.html").text())))));
+const assembledPage=analyticsPage(programmingIntakePage(documentManagementPage(cancellationModulePage(adminRailwayPage(await Bun.file("./public/index.html").text())))));
+const renderedPage=DATA_MODE==='SIMULATED' ? assembledPage : assembledPage.replace(/<div id="simulationNotice"[^>]*>[^<]*<\/div>/,'');
+const PAGE=renderedPage.replace('Versión CX 5.9 PASP','Versión QX360 6.0.0 r6').replace('CX 5.9 · PASP','QX360 · 6.0.0 r6').replace('<html lang="es">','<html lang="es" data-pasp-origin="'+paspOrigin+'">');
 const SW=await Bun.file("./public/sw.js").text();
 const MANIFEST=await Bun.file("./public/manifest.webmanifest").text();
 await sql.unsafe(programmingSchema+cupsSchema);
@@ -169,14 +172,8 @@ const clinicalSchema=`
 await sql.unsafe(clinicalSchema);
 await sql.unsafe(documentManagementSchema+pdfEditorSchema);
 await initSites(institutionDb,DB_SCHEMA);
-// The synthetic PASP schema must never be installed into a client's database.
-async function prepareClinicalCatalogs(db:any){
- if(DATA_MODE==='SIMULATED')return initPasp(db);
- // Clinical guides must be approved locally. Never seed simulation data.
- for(const table of ['qx_pasp_care_catalog','qx_pasp_dictionary']){
-  await db.unsafe('create table if not exists '+table+' (id text primary key,version integer not null default 1,payload jsonb not null,updated_at timestamptz not null default now())');
- }
-}
+// Site initialization is additive. Clinical deployments never seed demo records.
+const prepareClinicalCatalogs=initPasp;
 await prepareClinicalCatalogs(sql);
 await initApplicationSettings(sql);
 if(DATA_MODE==='SIMULATED')await repairSimulationJson(sql);
@@ -265,7 +262,7 @@ async function updateCase(s,id,patch,action,expectedState=''){
  const apply=async(db,old)=>{
   const p=Object.assign({},old,patch,{"FECHA/HORA ÚLTIMO MOVIMIENTO":nowBog(),"USUARIO ÚLTIMO MOVIMIENTO":s.user||"Railway","ÚLTIMA ACTUALIZACIÓN WEB":nowBog(),"ESTADO ANTERIOR":old["ESTADO ACTUAL"]||""});
   await saveCasePayload(p,db);
-  if(DATA_MODE==='SIMULATED'&&patch["ESTADO ACTUAL"]==="ALTA"&&old["ESTADO ACTUAL"]!=="ALTA")await enrollDischargedPasp(db,s,mapCase(p));
+  if(patch["ESTADO ACTUAL"]==="ALTA"&&old["ESTADO ACTUAL"]!=="ALTA")await enrollDischargedPasp(db,s,mapCase(p));
   return p;
  };
  let p;
@@ -1227,10 +1224,10 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  }
  if(url.pathname.startsWith('/api/pharmacy/'))return await handlePharmacy(req,url,{sql,s,permissions,hasPermission,json,body,audit,signatureResolver:resolveProfileSignature});
  if(url.pathname.startsWith('/api/programming/'))return await handleProgrammingWorkspace(req,url,{sql,s,permissions,hasPermission,permissionDenied,json,body,readSystemConfig,writeSystemConfig,operationalConfig,mapCase,outbox,audit,nowBog,randomUUID,notifyLogisticsChange,registrySql:localSite.getStore()?.raw||institutionDb,registryTable:ident(DB_SCHEMA)+'.qx_program_patient',userTable:ident(DB_SCHEMA)+'.qx_users',site:activeSite(),across:crossConflict,duplicate:patientConflict});
- if(url.pathname==='/api/pasp/operated-cases'&&req.method==='GET'){if(DATA_MODE!=='SIMULATED')return json({error:'El módulo PASP está disponible solo con datos SIMULADOS en esta fase.'},503);if(!hasPermission(permissions,'CUIDADOS_POSTOP')&&!hasPermission(permissions,'PASP_LLAMADAS_REGISTRAR'))return permissionDenied('CUIDADOS_POSTOP');const rows=(await casesFor(url.searchParams.get('date')||'')).filter(p=>p.operado);return json({ok:true,rows,sourceKind:'SIMULADO'});}
+ if(url.pathname==='/api/pasp/operated-cases'&&req.method==='GET'){if(!hasPermission(permissions,'CUIDADOS_POSTOP')&&!hasPermission(permissions,'PASP_LLAMADAS_REGISTRAR'))return permissionDenied('CUIDADOS_POSTOP');const rows=(await casesFor(url.searchParams.get('date')||'')).filter(p=>p.operado);return json({ok:true,rows,sourceKind:paspOrigin});}
  if(url.pathname==='/api/prophylaxis-rules'){if(!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);const response=await handleProphylaxisConfiguration(req,url,{sql,session:s,json});if(response)return response;}
  if(['/api/application-settings','/api/indicator-definitions'].includes(url.pathname)){const response=await handleApplicationSettings(req,url,{sql,session:s,json});if(response)return response;}
- if(url.pathname.startsWith('/api/pasp/')&&DATA_MODE!=='SIMULATED')return json({error:'PASP se encuentra en validación y solo admite datos simulados.'},503);
+
  if(url.pathname.startsWith('/api/pasp/')){const response=await handlePasp(req,url,{sql,session:s,site:activeSite(),permissions,json,audit,outbox,findCase,mapCase,listOperatedCases:async()=>{const rows=await sql.unsafe('select payload from qx_cases order by surgery_date,surgery_time,case_id');return rows.map(r=>mapCase(r.payload)).filter(c=>c.operado)},readSystemConfig,writeSystemConfig,readApplicationSettings:()=>readApplicationSettings(sql)});if(response)return response;}
  if(url.pathname==='/api/care-guides'&&req.method==='GET'){if(!hasPermission(permissions,'CUIDADOS_POSTOP'))return permissionDenied('CUIDADOS_POSTOP');const catalog=await sql.unsafe('select payload from qx_pasp_care_catalog'),dictionary=await sql.unsafe('select payload from qx_pasp_dictionary');return json(searchCare(catalog.map(r=>r.payload),dictionary.map(r=>r.payload),Object.fromEntries(url.searchParams),false));}
  if(['/api/mci','/api/kpi','/api/download','/api/reinterventions'].includes(url.pathname)&&req.method==='GET'){
@@ -1543,7 +1540,10 @@ Bun.serve({port:PORT,async fetch(req,server){try{
   const notice=await autoNotifyCompanion(s,b.id,d);if(notice)c=notice;return json(c);
  }
  if(url.pathname==="/api/patient/update"&&req.method==="POST"){if(!hasPermission(permissions,"PROGRAMACION_EDITAR"))return permissionDenied("PROGRAMACION_EDITAR");
-   const b=await body(req),ucfg=await operationalConfig();delete b.anestesiologo;if(b.qno&&!ucfg.qnos.includes(String(b.qno).trim().toUpperCase()))return json({error:"QNO no habilitado."},400);const duration=optionalDuration(b.tiempoQx),requirements=Object.hasOwn(b,'requirements')?normalizeCaseRequirements(b.requirements):undefined,expected=b.requirementsVersion;
+   const b=await body(req),ucfg=await operationalConfig();delete b.anestesiologo;
+   const affiliationIssue=validateAffiliation(b.affiliation);
+   if(affiliationIssue)return json({error:affiliationIssue},400);
+   if(b.qno&&!ucfg.qnos.includes(String(b.qno).trim().toUpperCase()))return json({error:"QNO no habilitado."},400);const duration=optionalDuration(b.tiempoQx),requirements=Object.hasOwn(b,'requirements')?normalizeCaseRequirements(b.requirements):undefined,expected=b.requirementsVersion;
    if(duration===null||(Object.hasOwn(b,'tiempoQx')&&!duration))return json({error:'Indique una duración entre 1 minuto y 24 horas.'},400);
    if(requirements===null||(requirements!==undefined&&(!Number.isSafeInteger(expected)||expected<0)))return json({error:'Revise los requerimientos del caso.'},400);
    const result=await sql.begin(async db=>{
@@ -1579,6 +1579,11 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    const requirementsVersion=requirements===undefined?undefined:await saveCaseRequirements(db,hit.case_id,expected,requirements,nowBog(),s.user||'');
    if(requirementsVersion===null)return {error:'Los requerimientos cambiaron. Vuelve a abrir la ficha.',status:409};
    await saveCasePayload(p,db);
+   if(b.affiliation!==undefined){
+    const registry=localSite.getStore()?.raw||db,table=ident(DB_SCHEMA)+'.qx_program_patient';
+    await registry.unsafe('insert into '+table+'(document,name,phone,sex,document_type) values($1,$2,$3,$4,$5) on conflict(document) do nothing',[p.DOCUMENTO,p.PACIENTE,p['TELÉFONO']||'',p.SEXO||'',p['TIPO DOCUMENTO PACIENTE']||'']);
+    await saveAffiliation(registry,table,p.DOCUMENTO,b.affiliation);
+   }
    return {p,requirementsVersion};
    });
    if(result.error)return json({error:result.error},result.status);
@@ -1592,6 +1597,8 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  if(limited&&!(hasPermission(permissions,'CASOS_ADMIN_VER')&&hasPermission(permissions,'CASOS_ADMIN_ORDENES')))return permissionDenied("CASOS_ADMIN_ORDENES");
  if(limited&&!sameAuthOrigin(req,url))return json({error:'Solicitud no autorizada.'},403);
  let b=await body(req);
+ const affiliationIssue=validateAffiliation(b.affiliation);
+ if(affiliationIssue)return json({error:affiliationIssue},400);
  if(limited){
   if(!b||b.pending!==true)return permissionDenied('PROGRAMACION_EDITAR');
   const {pending,...input}=b,checked=administrativeOrderInput(input);
@@ -1617,6 +1624,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
    if(requirements?.length)await saveCaseRequirements(tx,id,0,requirements,stamp,s.user||'');
    await tx.unsafe("insert into qx_program_pending(case_id,prior_day,prior_time,prior_room,reason,pending_at) values($1,'','','','Ingreso sin programación',$2)",[id,stamp]);
    await (localSite.getStore()?.raw||tx).unsafe('insert into '+ident(DB_SCHEMA)+'.qx_program_patient(document,name,phone,sex,document_type) values($1,$2,$3,$4,$5) on conflict(document) do nothing',[document,p['PACIENTE'],p['TELÉFONO'],p['SEXO'],documentType||'']);
+ await saveAffiliation(localSite.getStore()?.raw||tx,ident(DB_SCHEMA)+'.qx_program_patient',p['DOCUMENTO'],b.affiliation);
    return null;
   });
   if(duplicate)return json({error:duplicate},409);
@@ -1634,6 +1642,7 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  await saveCasePayload(p,db);
  if(requirements?.length)await saveCaseRequirements(db,id,0,requirements,nowBog(),s.user||'');
  await (localSite.getStore()?.raw||db).unsafe('insert into '+ident(DB_SCHEMA)+'.qx_program_patient(document,name,phone,sex,document_type) values($1,$2,$3,$4,$5) on conflict(document) do nothing',[p['DOCUMENTO'],p['PACIENTE'],p['TELÉFONO'],String(p['SEXO']),documentType||'']);
+ await saveAffiliation(localSite.getStore()?.raw||db,ident(DB_SCHEMA)+'.qx_program_patient',p['DOCUMENTO'],b.affiliation);
  return null;
 });if(conflict)return json({error:conflict},409);await outbox("PACIENTE",id,"CREAR",p);await audit(s,"CREAR PACIENTE","PROGRAMACIÓN",id,"Nuevo paciente");const notice=await autoNotifyCompanion(s,id,"PROGRAMADO");const [item]=await enrichProgramPrint(sql,[{...(notice||mapCase(p)),...caseClinicalFields(p,nowBog().slice(0,10))}]);return json({ok:true,id,trackingCode:track,case:item,requirementsVersion:requirements===undefined?undefined:requirements.length?1:0})}
  if(url.pathname==="/api/bulk"&&req.method==="POST")return json({error:"La carga masiva ya no está disponible. Programe cada caso en la agenda."},410);
@@ -1655,4 +1664,4 @@ Bun.serve({port:PORT,async fetch(req,server){try{
  return json({error:"Not found"},404);
  }
 }catch(error){console.error('request_failed',error?.code||error?.name||'error');return json({error:error?.status?error.message:'No se pudo completar la acción. Intente nuevamente.'},error?.status||500)} }});
-console.log("APP WEB CX Railway 5.9 PASP operational",PORT,"push",PUSH_READY?"enabled":"disabled","storage","domain-separated");
+console.log("QX360 6.0.0 r6",PORT,"push",PUSH_READY?"enabled":"disabled","storage","domain-separated");

@@ -193,10 +193,12 @@
  }
  function readFields(){
   const result=Object.fromEntries(Object.entries(fields).map(([k,id])=>[k,el(id).value]));
+  Object.assign(result,window.QxAffiliation?.read());
   result.procedimientosAdicionales=[...el('fProcedimientosAdicionales').children].map(row=>Object.fromEntries([...row.querySelectorAll('input')].map(x=>[x.dataset.proc,x.value])));
   return result;
  }
  function fillFields(row){
+  window.QxAffiliation?.fill(row);
   fillDuration(row.tiempoQx);
   for(const [key,id] of Object.entries(fields))el(id).value=row[key]??'';
   el('fProcedimientosAdicionales').replaceChildren();

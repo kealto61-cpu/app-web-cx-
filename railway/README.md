@@ -1,4 +1,4 @@
-# Railway · 5.9.5-pasp
+# Railway · QX360 6.0.0 r6
 
 El servicio existente publica este directorio desde GitHub `main`, con `Dockerfile`, Bun 1.3.6 y PostgreSQL. No necesita Apps Script ni una conexión a Google Drive.
 
@@ -7,13 +7,22 @@ El servicio existente publica este directorio desde GitHub `main`, con `Dockerfi
 Configure en Railway, sin guardarlas en Git:
 
 - `DATABASE_URL`: conexión privada a PostgreSQL.
-- `DATA_MODE=SIMULATED`: modo obligatorio en esta entrega.
+- `DATA_MODE=SIMULATED` para demostraciones. Conservar el piloto separado de la instalación institucional.
+- `DATA_MODE=PRODUCTION` para la instalación institucional con esquema dedicado, por defecto `qx_app`. Configurar claves propias, credencial de arranque y dominio HTTPS. No reutilizar un esquema de prueba ni cambiar de modo sobre la misma base de datos.
 - `DEMO_ADMIN_PIN`: PIN alfanumérico de 4 a 16 caracteres para la cuenta ficticia `demo` en su primera inicialización. El código valida el PIN y almacena su hash; no lo muestra en registros.
 - `PORT`: Railway lo proporciona al contenedor.
 
 `qx_simulation` se crea de forma aditiva. Al iniciar se conservan los registros y ediciones ya existentes en ese esquema. Se inicializan seis pacientes claramente ficticios, la cuenta `demo`, un catálogo educativo y series MCI simuladas. Las llamadas PASP se crean desde la página. No se leen tablas de pacientes reales ni se importan datos históricos.
 
 La cuenta se conserva entre despliegues: cambiar `DEMO_ADMIN_PIN` no reemplaza un PIN que ya fue cambiado dentro de la aplicación.
+
+## Ficha y seguimiento posoperatorio
+
+La afiliación vigente se registra en la ficha del paciente por documento. Se cifra en el registro institucional y se edita con permiso de Programación. El rango lo registra el usuario según la información de la entidad, sin calcular tarifas ni inferir exenciones.
+
+En producción PASP inicia sin episodios ni guías de ejemplo. La institución configura sus guías. El alta de una cirugía realizada genera un episodio si los datos son suficientes. La cola permite completar el registro desde una cirugía verificada de la sede. El servidor separa los orígenes por esquema. La creación de tablas es aditiva y no convierte pacientes ficticios.
+
+Para comprobar la ruta institucional sin consultar servidores, ejecutar `bun tests/pasp-institutional.ts` en un proceso independiente con PGlite. En el entorno de destino, validar permisos, horarios, fichas, descargas y recuperación de respaldos con datos ficticios antes del uso asistencial.
 
 ## Ejecución local
 

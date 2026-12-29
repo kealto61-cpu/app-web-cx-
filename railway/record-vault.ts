@@ -99,3 +99,11 @@ export function openSafety(site:string,id:string,row:any){
  row.detail=read(row.detail,false);
  if(Array.isArray(row.history))row.history=row.history.map((x:any)=>read(x,true));
 }
+
+// The current patient affiliation belongs to the institution, not the public agenda.
+export function sealAffiliation(document:string,value:object){
+ return wrap('affiliation',document,Buffer.from(JSON.stringify(value)));
+}
+export function readAffiliation(document:string,value?:string){
+ return value?JSON.parse(unwrap('affiliation',document,value).toString('utf8')):null;
+}

@@ -1,4 +1,4 @@
-import {encodeCase,decodeFile} from './record-vault.ts';
+import {encodeCase,decodeFile,sealAffiliation,readAffiliation} from './record-vault.ts';
 import {caseClinicalFields} from './patient-clinical.ts';
 import {createHash} from 'node:crypto';
 import {casePreviewMime,casePreviewMimes} from './case-attachment-preview.ts';
@@ -19,6 +19,8 @@ create table if not exists qx_program_patient(
 );
 alter table qx_program_patient add column if not exists document_type text not null default '';
 alter table qx_program_patient add column if not exists age text not null default '';
+alter table qx_program_patient add column if not exists affiliation text;
+alter table qx_program_patient add column if not exists affiliation_version integer not null default 0;
 alter table qx_program_patient add column if not exists specialty text not null default '';
 
 create table if not exists qx_program_slot(
@@ -354,11 +356,14 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   const document=bounded(b.document,64);
   if(!/^[\p{L}\p{N}][\p{L}\p{N} .-]{2,31}$/u.test(document))return json({error:'Ingrese el documento completo.'},400);
   if(read){
-   const saved=await registry.unsafe('select document,name,phone,sex,document_type as "documentType",age,specialty from '+registryTable+' where document=$1',[document]);
+   const saved=await registry.unsafe('select document,name,phone,sex,document_type as "documentType",age,specialty,affiliation,affiliation_version from '+registryTable+' where document=$1',[document]);
    const archived=await sql.unsafe('select payload from qx_cases where document=$1 order by updated_at desc,case_id limit 1',[document]);
    const x=archived[0]?mapCase(archived[0].payload):null;
-   const record=saved[0]||(x?{document:x.documento,name:x.paciente,phone:x.telefono,sex:x.sexo}:null);
-   return json({patient:record?{...record,age:record.age||String(x?.edad??''),specialty:record.specialty||x?.especialidad||''}:null});
+   const reference=saved[0];
+   const affiliation=affiliationOf(reference,document);
+   if(reference)delete reference.affiliation_version;
+   const record=reference||(x?{document:x.documento,name:x.paciente,phone:x.telefono,sex:x.sexo}:null);
+   return json({patient:record?{...record,affiliation,age:record.age||String(x?.edad??''),specialty:record.specialty||x?.especialidad||''}:null});
   }
   if(req.method!=='POST')return json({error:'Método no permitido.'},405);
   const name=upper(bounded(b.name,160)),phone=bounded(b.phone,40),sex=bounded(b.sex,24);
@@ -367,11 +372,16 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   const age=b.age===undefined?null:bounded(b.age,8),specialty=b.specialty===undefined?null:upper(bounded(b.specialty,120));
   if(documentType&&!['CC','CE','TI','RC','PA','PPT','PEP','CN','AS','MS','DE'].includes(documentType))return json({error:'Selecciona un tipo de documento válido.'},400);
   if(age&&!/^[0-9]{1,3}$/.test(age)||age&&Number(age)>130)return json({error:'La edad debe estar entre 0 y 130 años.'},400);
+  const error=validateAffiliation(b.affiliation);
+  if(error)return json({error},400);
   const records=await registry.unsafe(`insert into ${registryTable} as ficha(document,name,phone,sex,document_type,age,specialty)
    values($1,$2,$3,$4,coalesce($5,''),coalesce($6,''),coalesce($7,'')) on conflict(document) do update
    set name=excluded.name,phone=excluded.phone,sex=excluded.sex,document_type=coalesce($5,ficha.document_type),
    age=coalesce($6,ficha.age),specialty=coalesce($7,ficha.specialty),updated_at=now()
    returning document,name,phone,sex,document_type as "documentType",age,specialty`,[document,name,phone,sex,documentType,age,specialty]);
+  await saveAffiliation(registry,registryTable,document,b.affiliation);
+  const [active]=await registry.unsafe('select affiliation,affiliation_version from '+registryTable+' where document=$1',[document]);
+  records[0].affiliation=affiliationOf(active,document);
   await audit(s,'ACTUALIZAR FICHA','PROGRAMACIÓN','','Ficha de paciente');
   return json({ok:true,patient:records[0]});
  }
@@ -540,10 +550,10 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   const result=Object.fromEntries(keys.map(k=>[k,record[k]??'']));
   Object.assign(result,caseClinicalFields(row.payload,nowBog().slice(0,10)));
   if(undatedCase(record))result.estado=pendingState;
-  if(record.tipoDocumento)result.tipoDocumento=record.tipoDocumento;
-  else {
-   const [demographics]=await (d.registrySql||sql).unsafe('select document_type from '+(d.registryTable||'qx_program_patient')+' where document=$1',[record.documento]);
-   result.tipoDocumento=demographics?.document_type||'';
+  {
+   const [demographics]=await (d.registrySql||sql).unsafe('select document_type,affiliation,affiliation_version from '+(d.registryTable||'qx_program_patient')+' where document=$1',[record.documento]);
+   result.tipoDocumento=record.tipoDocumento||demographics?.document_type||'';
+   result.affiliation=affiliationOf(demographics,record.documento);
   }
   if(view){
    const [requirements]=await sql.unsafe('select items from qx_program_material_request where case_id=$1',[id]);
@@ -712,4 +722,31 @@ export async function handleProgrammingWorkspace(req:Request,url:URL,d:any) {
   await audit(s,'IMPRIMIR '+mode,'PROGRAMACIÓN','',ref);return json({ok:true});
  }
  return json({error:'Acción no disponible.'},404);
+}
+
+export function validateAffiliation(a:any):string{
+ if(a===undefined)return '';
+ if(!a||typeof a!=='object'||Array.isArray(a)||!Number.isSafeInteger(a.version)||a.version<0)return 'Consulta la ficha de afiliación antes de modificarla.';
+ const fields=['eps','regimen','sisben','copago','rango'];
+ if(fields.some(k=>typeof a[k]!=='string'||/[\x00-\x1f\x7f]/.test(a[k]))||Object.keys(a).some(k=>k!=='version'&&!fields.includes(k)))return 'Revisa los datos de afiliación.';
+ if(a.eps.length>120||a.rango.length>45)return 'Revisa la longitud de la EPS y el rango.';
+ if(!['','Contributivo','Subsidiado','Especial o de excepción','Particular','Otro'].includes(a.regimen))return 'Régimen inválido.';
+ if(!['','Sin clasificación','No aplica'].includes(a.sisben)&&!/^(A[1-5]|B[1-7]|C([1-9]|1[0-8])|D([1-9]|1[0-9]|2[01]))$/.test(a.sisben))return 'Selecciona un grupo de Sisbén IV válido.';
+ if(!['','Sí','No','Exento','No aplica','Por verificar'].includes(a.copago))return 'Revisa si aplica copago.';
+ if(a.copago==='Sí'&&!a.rango.trim())return 'Indica el rango de copago confirmado por la entidad.';
+ if(a.copago!=='Sí'&&a.rango)return 'Solo se registra rango si hay copago.';
+ return '';
+}
+function affiliationOf(row:any,document:string){
+ return {...readAffiliation(document,row?.affiliation),version:row?.affiliation_version||0};
+}
+export async function saveAffiliation(db:any,table:string,document:string,a:any){
+ if(a===undefined)return;
+ const error=validateAffiliation(a);
+ if(error)throw Object.assign(Error(error),{status:400});
+ const {version,eps,rango,...rest}=a;
+ const encrypted=sealAffiliation(document,{...rest,eps:eps.trim(),rango:rango.trim()});
+ const rows=await db.unsafe(`update ${table} set affiliation=$1,affiliation_version=affiliation_version+1,updated_at=now()
+   where document=$2 and affiliation_version=$3 returning document`,[encrypted,document,version]);
+ if(!rows.length)throw Object.assign(Error('La afiliación cambió. Consulta la ficha de nuevo antes de guardar.'),{status:409});
 }

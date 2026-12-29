@@ -189,12 +189,84 @@
   $('pendingProcedure').focus();
   void loadPending();
  }
+ const coverageFields=['eps','regimen','sisben','copago','rango'];
+ let registryCoverage,caseCoverage,lookupId=0;
+ function mountCoverage(prefix,anchor){
+  const card=document.createElement('fieldset');
+  card.className='qx-coverage';
+  const title=document.createElement('legend');title.textContent='Afiliación y copago';card.append(title);
+  const body=document.createElement('div');card.append(body);
+  const fields={};
+  function field(key,label,options){
+   const wrap=document.createElement('label');wrap.className='field';
+   const caption=document.createElement('span');caption.textContent=label;
+   const input=document.createElement(options?'select':'input');
+   input.id=prefix+key;input.autocomplete='off';
+   if(options)for(const item of ['',...options])input.add(new Option(item||'Sin registrar',item));
+   wrap.append(caption,input);body.append(wrap);fields[key]=input;
+   return input;
+  }
+  const eps=field('eps','EPS');eps.placeholder='Nombre de la EPS';eps.maxLength=120;
+  field('regimen','Régimen',['Contributivo','Subsidiado','Especial o de excepción','Particular','Otro']);
+  field('sisben','Sisbén IV',['Sin clasificación','No aplica',...Object.entries({A:5,B:7,C:18,D:21}).flatMap(([group,n])=>Array.from({length:n},(_,i)=>group+(i+1)))]);
+  const copay=field('copago','¿Aplica copago?',['Sí','No','Exento','No aplica','Por verificar']);
+  const range=field('rango','Rango de copago');range.maxLength=45;range.placeholder='A, B, C u otro';
+  const options=document.createElement('datalist');options.id=prefix+'ranges';range.setAttribute('list',options.id);
+  for(const item of ['A','B','C'])options.append(new Option(item,item));card.append(options);
+  function sync(){
+   const applies=copay.value==='Sí';
+   range.parentElement.hidden=!applies;range.required=applies;
+   if(!applies)range.value='';
+  }
+  copay.addEventListener('change',sync);
+  anchor.after(card);
+  const values=()=>Object.fromEntries(coverageFields.map(k=>[k,fields[k].value.trim()]));
+  let version=0,initial='',force=false;
+  const dirty=()=>force||JSON.stringify(values())!==initial;
+  function fill(a={},fromRegistry=false){
+   for(const k of coverageFields)fields[k].value=a?.[k]||'';
+   sync();version=a?.version||0;initial=JSON.stringify(values());force=fromRegistry;
+  }
+  function read(){
+   return dirty()?{affiliation:{...values(),version}}:{};
+  }
+  fill();return {fill,read,dirty,values,eps,card,snapshot:()=>({...values(),version})};
+ }
+ function setupCoverage(){
+  const style=document.createElement('style');
+  style.textContent='.qx-coverage{grid-column:1/-1;min-width:0;margin:8px 0;padding:10px 12px 14px;border:1px solid var(--line,#d7e3e7);border-radius:12px}.qx-coverage legend{padding:0 6px;font-size:14px;font-weight:700}.qx-coverage>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(148px,100%),1fr));gap:10px}.qx-coverage .field{min-width:0;display:grid;gap:5px}.qx-coverage .field[hidden]{display:none!important}.qx-coverage .field>span{font-size:13px;font-weight:600}.qx-coverage :is(input,select){width:100%;min-width:0;min-height:38px}';
+  style.textContent+="@media(max-width:660px){#patientModal .formgrid{grid-template-columns:repeat(2,minmax(0,1fr))!important}#patientModal .formgrid>*{min-width:0;max-width:100%;grid-column:1/-1!important}#patientModal .qx-coverage>div,#programRegistryPage .qx-coverage>div{grid-template-columns:minmax(0,1fr)}#patientModal .qx-coverage{width:100%;box-sizing:border-box}#programRegistryPage .program-fields{grid-template-columns:minmax(0,1fr)}}";
+  document.head.append(style);
+  registryCoverage=mountCoverage('registry_', $('registrySpecialty').closest('.program-fields'));
+  caseCoverage=mountCoverage('patient_', $('fQuirurgicos').closest('.field'));
+  const doc=$('fDoc');
+  async function lookup(){
+   const number=doc.value.trim(),token=++lookupId;
+   if(!canEdit()||number.length<3||caseCoverage.dirty())return;
+   try{
+    const data=await hooks.api('/api/programming/patient?document='+encodeURIComponent(number));
+    if(token!==lookupId||number!==doc.value.trim()||caseCoverage.dirty()||!canEdit())return;
+    caseCoverage.fill(data.patient?.affiliation);
+   }catch(error){if(token===lookupId)status(error,'error');}
+  }
+  doc.addEventListener('input',()=>{lookupId++;caseCoverage.fill();});
+  doc.addEventListener('change',lookup);
+  window.QxAffiliation={
+   fill(row){
+    lookupId++;caseCoverage.fill(row.affiliation);
+    caseCoverage.card.hidden=!canEdit();
+    if(row.documento&&!row.affiliation)void lookup();
+   },
+   read:()=>canEdit()?caseCoverage.read():{}
+  };
+ }
  function fillRegistry(p){
+  registryCoverage.fill(p?.affiliation);
   set('registryDocumentType',p?.documentType);set('registryName',p?.name);set('registryPhone',p?.phone);
   set('registryAge',p?.age);set('registrySex',p?.sex);set('registrySpecialty',p?.specialty);
   $('programPatientStatus').textContent=p?'Ficha encontrada.':'No hay ficha para ese documento.';
  }
- function registryPayload(){return {document:$('registryDocument').value.trim(),documentType:$('registryDocumentType').value,
+ function registryPayload(){return {...registryCoverage.read(),document:$('registryDocument').value.trim(),documentType:$('registryDocumentType').value,
   name:$('registryName').value.trim(),phone:$('registryPhone').value.trim(),age:$('registryAge').value,
   sex:$('registrySex').value,specialty:$('registrySpecialty').value.trim()}}
  async function lookupRegistry(document){
@@ -237,6 +309,7 @@
    const files=el('section'),fileList=el('div');fileList.setAttribute('aria-live','polite');files.append(el('h4','Documentos adjuntos'),fileList);
    content.replaceChildren(
     section('Identificación',[['Nombre',c.paciente],['Documento',[c.tipoDocumento,c.documento].filter(Boolean).join(' ')],['Teléfono',c.telefono],['Edad',c.edad],['Sexo',c.sexo],['Asegurador',c.asegurador]]),
+    section('Afiliación y copago',[['EPS',c.affiliation?.eps],['Régimen',c.affiliation?.regimen],['Sisbén IV',c.affiliation?.sisben],['Aplica copago',c.affiliation?.copago],...(c.affiliation?.copago==='Sí'?[['Rango de copago',c.affiliation.rango]]:[])]),
     section('Información clínica',[
      ['Alergias',c.estadoAlergias==='SI'?(c.alergias||'Confirmadas, sin detalle'):c.estadoAlergias==='NO'?'No refiere':c.estadoAlergias==='DESCONOCIDAS'?'Se desconoce':'Sin registrar'],
      ['Antecedentes patológicos',c.antecedentesPatologicos||'Sin registrar'],['Antecedentes quirúrgicos',c.antecedentesQuirurgicos||'Sin registrar']]),
@@ -280,6 +353,7 @@
   $('pendingBody').innerHTML="";$('pendingStatus').textContent="";set('pendingProcedure','');set('pendingProcedureName','');set('pendingCups','');mode="agenda";
   $('publishedTable').querySelector('thead').innerHTML="";$('publishedTable').querySelector('tbody').innerHTML="";$('publishedMeta').textContent="";$('publishedRevision').replaceChildren();
   for(const id of ['programGridBody','programGridStatus','programMoveLabel','programPatientStatus'])$(id).textContent='';
+  lookupId++;registryCoverage?.fill();caseCoverage?.fill();
   for(const id of [...registryFields,'registryFilterSpecialty','programGridSpecialist','programMonth'])set(id,'');
   set('registryFilterStatus','all');$('programRegistryPage').hidden=true;document.body.classList.remove('qx-registry-view');
   $('programMoveModal')._record=null;
@@ -325,6 +399,7 @@
  }
  function mount(o){
   hooks=o;
+  setupCoverage();
   mountFormatSettings();
   const registry=document.createElement('section');registry.id='programRegistryPage';registry.className='panel';registry.hidden=true;
   registry.append($('programPatientModal').querySelector('.modal-card'));$('view-programacion').append(registry);
@@ -375,6 +450,7 @@
    const p=registryPayload();
    if(!p.document||!p.name)return status('Busca o diligencia la ficha.','error');
    hooks.newPatient();
+   caseCoverage.fill(registryCoverage.snapshot(),Boolean(p.affiliation));
    for(const [k,v] of Object.entries({fTipoDocumento:p.documentType,fDoc:p.document,fPaciente:p.name,fTel:p.phone,fSexo:p.sex,fEdad:p.age,fEsp:p.specialty}))set(k,v);
   };
   const accountSelect=document.createElement('select');accountSelect.id='blockSpecialistAccount';
