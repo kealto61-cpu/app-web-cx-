@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   const institutional=globalThis.document?.documentElement?.dataset?.paspOrigin==='INSTITUCIONAL';
-  const paspOrigin=institutional?'INSTITUCIONAL':paspOrigin;
+  const paspOrigin=institutional?'INSTITUCIONAL':'SIMULADO';
 
   const P = { schema: null, schemaVersion: null, config: null, configVersion: null, queue: [], submodule: 'calls', detail: null, guides: [], dictionary: [], escalations: [], initialized: false, configField: null };
   const q = id => document.getElementById(id);
